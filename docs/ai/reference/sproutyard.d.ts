@@ -1526,7 +1526,7 @@ type CrowdMember = {
   row: number;
 };
 
-/** Put beside [`CrowdParts`] (decision 0993): copies between `near` and `mid` draw from this library instead, made for the same bake with fewer, larger places (a whole limb), so they cost fewer instances. Each body names its variants there in a row of its own ([`BodyTable::set_mid_parts`]); a body with parts and no such row draws as without this component. A limb a body ends stays ended. */
+/** Put beside [`CrowdParts`] (decision 0993): copies between `near` and `mid` draw from this library instead, made for the same bake with fewer, larger places (a whole limb), so they cost fewer instances; its pieces draw as given, small ones too. Each body names its variants there in a row of its own ([`BodyTable::set_mid_parts`]); a body with parts and no such row draws as without this component. A limb a body ends stays ended. */
 type CrowdMidParts = {
   library: string;
 };

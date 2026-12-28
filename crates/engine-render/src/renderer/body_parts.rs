@@ -133,7 +133,7 @@ impl GpuLibrary {
                     .iter()
                     .chain(&place.worn[0])
                     .chain(&place.worn[1])
-                    .map(|v| (&v.mesh, v.large || v.name == engine_assets::parts::CAP)),
+                    .map(|v| (&v.mesh, v.large || engine_assets::parts::is_cap(&v.name))),
             );
             for (m, big) in all {
                 let base_vertex = vertices.len() as u32;

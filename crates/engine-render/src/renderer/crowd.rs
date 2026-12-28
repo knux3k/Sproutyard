@@ -1237,7 +1237,8 @@ pub(super) fn prepare(
         }
         // Near and mid copies of a crowd with a part library draw as parts (decision 0834):
         // per place the mesh its body names, grouped by mesh in copy order.
-        // At mid from the middle library where the crowd has one (decision 0993).
+        // At mid from the middle library where the crowd has one (decision 0993), whose pieces
+        // are made for that distance: all of them draw, as given, as near ones do.
         if let Some(lib) = lib {
             let parts = frame.body_parts.as_deref().map(Vec::as_slice);
             let mid_parts = frame.body_mid_parts.as_deref().map(Vec::as_slice);
@@ -1252,12 +1253,12 @@ pub(super) fn prepare(
                         // A body with parts but no middle row: as without a middle library.
                         Some((_, coarse, homes)) if chosen.is_empty() || !named.is_empty() => {
                             if !chosen.contains(&engine_assets::parts::NOTHING) {
-                                crowds.parts.add(coarse, 1, k, named, true, None);
+                                crowds.parts.add(coarse, 1, k, named, false, None);
                                 continue;
                             }
                             let ends = &mut crowds.mid_row;
                             let whole = ends.end_limbs(&lib.places, &coarse.places, homes, chosen, named);
-                            crowds.parts.add(coarse, 1, k, &ends.row, true, None);
+                            crowds.parts.add(coarse, 1, k, &ends.row, false, None);
                             if whole {
                                 crowds.parts.add(lib, 0, k, chosen, true, Some(&ends.keep));
                             }

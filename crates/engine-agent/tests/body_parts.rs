@@ -790,12 +790,33 @@ fn a_middle_library_draws_between_near_and_mid_and_keeps_limbs_ended() {
         r: 0.2,
         closed: true,
     };
-    write_gltf(&a.join("parts/low"), "none", &[("p", stump())], false);
+    let sleeve = || Tube {
+        ys: vec![(0.1, 0), (0.9, 1)],
+        r: 0.25,
+        closed: false,
+    };
+    // A piece the simplifier would take, were it to run: eight straight rings of 24 triangles
+    // and a top of 12.
+    let fine = Tube {
+        ys: (0..9).map(|i| (i as f32 * 0.25, (i / 4) as u16)).collect(),
+        r: 0.2,
+        closed: true,
+    };
+    write_gltf(&a.join("parts/low"), "none_a", &[("p", stump())], false);
+    write_gltf(&a, "coated", &[("body", body()), ("sleeve", sleeve())], true);
     write_gltf(&a, "stump", &[("body", stump())], true);
     // The middle library: the whole creature is one place, with a stump of its own.
     write_gltf(&a, "surface-mid", &[("all", body())], false);
     std::fs::create_dir_all(a.join("parts-mid/all")).unwrap();
+    write_gltf(&a.join("parts-mid/all"), "fine", &[("p", fine)], false);
     write_gltf(&a.join("parts-mid/all"), "stump", &[("p", stump())], false);
+    std::fs::create_dir_all(a.join("parts-mid/@over/all")).unwrap();
+    write_gltf(
+        &a.join("parts-mid/@over/all"),
+        "sleeve",
+        &[("p", sleeve())],
+        false,
+    );
     let mut agent = Agent::new(dir.clone(), false);
     call(
         &mut agent,
@@ -803,17 +824,20 @@ fn a_middle_library_draws_between_near_and_mid_and_keeps_limbs_ended() {
         json!({ "asset": "assets/creature.gltf",
         "channels": [{ "name": "girth", "kind": "girth", "bones": ["root"], "min": 0.5, "max": 2.0 }] }),
     );
-    call(
-        &mut agent,
-        "anim_bake_crowd",
-        json!({ "asset": "assets/stump.gltf" }),
-    );
+    for m in ["stump", "coated"] {
+        call(
+            &mut agent,
+            "anim_bake_crowd",
+            json!({ "asset": format!("assets/{m}.gltf") }),
+        );
+    }
+    // `large` past every part: none is large, yet the cap and the middle pieces must draw.
     for tag in ["", "-mid"] {
         call(
             &mut agent,
             "anim_bake_parts",
             json!({ "bake": "assets/creature.crowd", "surface": format!("assets/surface{tag}.gltf"),
-                "parts": format!("assets/parts{tag}"), "out": format!("assets/parts{tag}.parts") }),
+                "parts": format!("assets/parts{tag}"), "out": format!("assets/parts{tag}.parts"), "large": 10.0 }),
         );
     }
     let library = Some("assets/parts-mid.parts");
@@ -822,6 +846,7 @@ fn a_middle_library_draws_between_near_and_mid_and_keeps_limbs_ended() {
     };
     let whole = render_parts(&gpu, &mid_scene(&dir, "creature", false, 0.1, None), |_| {});
     let short = render_parts(&gpu, &mid_scene(&dir, "stump", false, 0.1, None), |_| {});
+    let coated = render_parts(&gpu, &mid_scene(&dir, "coated", false, 0.1, None), |_| {});
     let nothing = render_parts(
         &gpu,
         &mid_scene(&dir, "creature", true, 0.1, library),
@@ -830,25 +855,26 @@ fn a_middle_library_draws_between_near_and_mid_and_keeps_limbs_ended() {
     assert_eq!(nothing.1.instances, 0, "every place ended: {:?}", nothing.1);
     assert!(!same(&whole.0, &short.0) && !same(&short.0, &nothing.0));
     // Full bytes, middle row, the model it must look like and the parts drawn for 30 copies.
-    type Case = (&'static [u8], &'static [u8], bool, u32);
-    let cases: [Case; 6] = [
+    type Case<'a> = (&'static [u8], &'static [u8], &'a [u8], u32);
+    let cases: [Case; 7] = [
         // No choices at all: the middle surface.
-        (&[], &[], true, 30),
-        (&[0, 0], &[0], true, 30),
+        (&[], &[], &whole.0, 30),
+        (&[0, 0], &[0], &whole.0, 30),
+        // A worn part of the middle library, in the row's block for the over layer.
+        (&[0, 0], &[0, 0, 1], &coated.0, 60),
         // Parts and no middle row: the full library, as without a middle one.
-        (&[0, 0], &[], true, 60),
+        (&[0, 0], &[], &whole.0, 60),
         // The top ended: the middle row's own stump, or the full library's cap.
-        (&[1, 255], &[1], false, 30),
-        (&[1, 255], &[0], false, 30),
-        (&[1, 255], &[], false, 30),
+        (&[1, 255], &[2], &short.0, 30),
+        (&[1, 255], &[0], &short.0, 30),
+        (&[1, 255], &[], &short.0, 30),
     ];
-    for (bytes, mid, stands, instances) in cases {
+    for (bytes, mid, want, instances) in cases {
         let (px, stats) = render_parts(
             &gpu,
             &mid_scene(&dir, "creature", true, 0.1, library),
             both_rows(bytes, mid),
         );
-        let want = if stands { &whole.0 } else { &short.0 };
         assert!(same(want, &px), "{bytes:?} {mid:?}: not the whole model's image");
         assert_eq!(stats.instances, instances, "{bytes:?} {mid:?}: {stats:?}");
         assert_eq!(
@@ -856,8 +882,15 @@ fn a_middle_library_draws_between_near_and_mid_and_keeps_limbs_ended() {
             "{bytes:?} {mid:?}: {stats:?}"
         );
     }
+    let row = both_rows(&[0, 0], &[1]);
+    let (_, stats) = render_parts(&gpu, &mid_scene(&dir, "creature", true, 0.1, library), row);
+    assert_eq!(
+        stats.triangles,
+        30 * 204,
+        "middle pieces draw as given: {stats:?}"
+    );
     // Nearer than `near` nothing changes; with copies on both sides each level is one draw.
-    let rows = || both_rows(&[1, 255], &[1]);
+    let rows = || both_rows(&[1, 255], &[2]);
     let with = render_parts(&gpu, &mid_scene(&dir, "creature", true, 30.0, library), rows());
     let without = render_parts(&gpu, &mid_scene(&dir, "creature", true, 30.0, None), rows());
     assert_eq!(with.0, without.0);

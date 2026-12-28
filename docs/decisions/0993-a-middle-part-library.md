@@ -20,11 +20,13 @@ distances.
   hash of a scene that has it (`docs/ai/COMPATIBILITY.md`).
 - Both libraries are ordinary `anim_bake_parts` files made for the same crowd bake, so they
   share its joints, shape channels, looks and the body's row in the body table. The middle one
-  is baked from the same body surface cut into fewer, larger places. The rules of 0835 hold in
-  it as in any library (large parts reduced, small ones left to the surface).
+  is baked from the same body surface cut into fewer, larger places. Its
+  pieces are made for that distance, so the rules of 0835 do not touch them: every piece the
+  row names draws, however small (`large` is not read), and none is reduced again.
 - **The game names the middle variants**: a second row of bytes per body
   (`BodyTable::set_mid_parts`, `body_set`'s `mid_parts` and `mid_library`,
-  `engine.bodyMidParts`), laid out as the first row is. The other way, a table made at bake
+  `engine.bodyMidParts`), laid out as the first row is: a byte
+  per place, then a byte per place for the under and the over worn layer. The other way, a table made at bake
   time from each full variant to a middle one, was not taken: a whole limb stands for many
   places at once, each with its own variant, and only the game knows which whole limb suits
   that mix. The row costs a byte per middle place, and the file format does not change.
@@ -39,6 +41,9 @@ distances.
 - Every full place, and every full group, must lie in one middle place. A pair of libraries
   where one lies across two is refused by name: the renderer reports it and draws mid from the
   full library, and `scene_validate` warns `crowd.parts_unusable`.
+- A cap may carry an ending (`none_a`), so a place can have several. Such caps now draw at mid
+  whatever their size, as `none` did, in any library: the surface in a cap's stead would show
+  the limb it ends.
 - The level a copy draws at changes whole at `near`, as before.
 
 ## Consequences
