@@ -3,5 +3,6 @@
 # 2026-12-24 NAV-9: `crowd_near` (who stands near whom, decision 0823).
 # 2026-12-24 ANI-12: `crowd_look` (rows' own looks, decision 0824), field notes left out.
 # 2026-12-24 ANI-13: `crowd_look` takes a row's `body` (decision 0832).
-all 11500
-all_lean 9000
+# 2026-12-26 crowd batches: `crowd_add` `points` and `crowd_send` `to_points`, each row its own point (decision 0827).
+all 12000
+all_lean 9500

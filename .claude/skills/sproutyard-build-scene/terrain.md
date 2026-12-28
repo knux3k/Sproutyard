@@ -23,6 +23,8 @@ Hills, valleys and ground a game digs or paints are one entity with a `Terrain` 
 - Scripts: `engine.groundHeight(x, z)` (NaN off the ground) and `engine.groundEdit({ mode,
   x, z, radius, amount, layer?, height? })`. Rust: `engine_terrain::edit`, `height_at`.
 - Other modules read the ground through `engine_core::ground::GroundAccess` (whole mm).
+  Game code that reads changes holds a number and asks `GroundChanges::since` each tick, so a
+  dig made later in the tick is not missed (decision 0897).
 - Errors: `terrain.terrain` (a field out of range), `terrain.image` (unreadable heights or
   splat), `terrain.edits` (a bad edit string). At run time an event of kind terrain_error.
 - Grass, stones and props on it: page `scatter.md`.

@@ -378,7 +378,7 @@ impl Bodies {
     /// chunks were searched. Clears the touched marks.
     pub fn refresh(kept: Option<Bodies>, grid: &mut Grid, kind: u8, jobs: &Jobs) -> (Bodies, Searched) {
         let (mut b, searched) = match kept {
-            Some(mut b) if b.kind == kind && b.local.len() == grid.cells() => {
+            Some(mut b) if grid.track && b.kind == kind && b.local.len() == grid.cells() => {
                 let list: Vec<usize> = (0..grid.touched.len()).filter(|&c| grid.touched[c]).collect();
                 rebuild(grid, &mut b, &list, jobs);
                 (b, Searched::Chunks(list))
@@ -412,6 +412,7 @@ impl Bodies {
             }
         };
         grid.touched.fill(false);
+        grid.track = true;
         // Untouched chunks hold the same pieces, and their borders the same ground (a change
         // of ground touches its chunk), so the bodies are those of the last join.
         match &searched {

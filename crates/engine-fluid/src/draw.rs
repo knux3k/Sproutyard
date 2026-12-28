@@ -553,7 +553,12 @@ pub(crate) fn mesh(
     let cnx = vi1 - vi0 + 1;
     // Index in the mesh of the level grid's vertex (vi, vj).
     let idx = |vi: usize, vj: usize| (vj - vj0) * cnx + (vi - vi0);
-    let mut m = GameMesh::default();
+    // Coarse chunks have levels of their own, and moving water is stored anew every few ticks:
+    // simplified copies cost most of a frame's recording (decision 0964).
+    let mut m = GameMesh {
+        fixed_detail: true,
+        ..GameMesh::default()
+    };
     m.positions.reserve(cnx * (vj1 - vj0 + 1));
     for vj in vj0..=vj1 {
         let z = zs[vj];

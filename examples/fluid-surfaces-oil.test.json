@@ -5,7 +5,7 @@
   "assertions": [
     { "event": { "kind": "fluid_error", "at_most": 0 } },
     { "count": { "with": ["FluidSurface"], "equals": 1 } },
-    { "state_hash": "8d6021ca2a49365425e91f1dc001e6e5c11d9bfc1d8a104111cd5e84812bf43e" }
+    { "state_hash": "1e7997de20d4ee9723e7b3a7205a62bfa9a4d16537c10375f1fc43d4ceb988ae" }
   ],
   "image": { "reference": "examples/reference/fluid-surfaces-oil.png", "camera": 2, "size": "480x270" }
 }

@@ -44,6 +44,11 @@ pub struct GameMesh {
     /// `LevelOfDetail` resource. Empty: the renderer simplifies the mesh itself under
     /// `LevelOfDetail`, as it does for glTF models.
     pub lods: Vec<Vec<u32>>,
+    /// The renderer never simplifies this mesh itself (decision 0964): with `lods` empty it is
+    /// drawn as it is at every distance. For a mesh stored anew every few ticks (a surface
+    /// that moves), where simplifying costs far more than drawing it; the game stores a
+    /// coarser mesh for far places instead.
+    pub fixed_detail: bool,
     /// Skin (decision 0185): up to four joints per vertex (indices below
     /// [`MAX_MESH_JOINTS`]) and their weights (summing to 1). Empty: a rigid mesh. Positions
     /// are in the bind pose; a bulk draw bends the mesh with one joint palette per copy

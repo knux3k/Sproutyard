@@ -140,6 +140,8 @@ interface CrowdRow {
   tag: number;
   data: [number, number];
   band: number;
+  /** Times its kind's speed (`crowdPace`). */
+  pace: number;
 }
 /** Which scatter rows a call applies to: every condition given must hold. `near` is world
  *  x, z and a radius across the ground; `cells` is a range of cell indexes. */
@@ -483,6 +485,15 @@ declare const engine: {
    *  goal set again ends it. Returns 1. Throws `script.bad_value` for an empty slot, a missing
    *  entity or row, or a row that would follow itself. */
   crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number;
+  /** Adds one row at each point (each moved to the nearest open cell), heading for goal
+   *  index `goal`; returns the rows in the points' order. All or nothing, at most 10,000: throws
+   *  `script.bad_value` when they do not all fit, a point is not finite or an index is out of
+   *  range. One call for many rows: each script call costs a few microseconds. */
+  crowdAddMany(crowd: Entity | number, points: Vec3[], goal: number, kind?: number, tag?: number): number[];
+  /** Sends each row of `rows` to its own point, the one at the same place in `to`, as
+   *  `crowdSend` does for one. Returns how many. All or nothing, at most 10,000: throws
+   *  `script.bad_value` when the lists differ in length or a row or point is refused. */
+  crowdSendMany(crowd: Entity | number, rows: number[], to: Vec3[]): number;
   /** A row's look (ANI-12): a second colour (`a` its strength) on the parts the drawing
    *  entity's `CrowdLooks.second_parts` names, a fade (0 to 1), patch `patch` (1 is the first;
    *  0 none) in place `place`, and a hide mask over `CrowdLooks.hide_parts`. Presentation only:
@@ -509,6 +520,10 @@ declare const engine: {
    *  out. One lookup is shared by every call until the rows change, so ask for many rows in
    *  one call. */
   crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][];
+  /** How fast a row walks, times its kind's speed (decision 0950): 1 as its kind, 1.5 on a road,
+   *  0 stands still, at most 10. It lasts until set again or the row is removed, and the walk
+   *  clip plays faster or slower with it. Cheap: call it for the rows that change. Returns 1. */
+  crowdPace(crowd: Entity | number, row: number, pace: number): number;
   /** Sets a row's tag and the two numbers the game owns (read back by `crowdRow`). Returns 1. */
   crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number;
   /** Rows that pass `filter` (0 without a crowd). */
@@ -1511,7 +1526,7 @@ type CrowdParts = {
 type CrowdRouteSettings = {
   /** Cells one search expands at most; past it the route ends as near as it got. */
   cells_per_search: number;
-  /** Tiles of the area's tile graph built a tick (when an area with such rows is first baked, and again after its cells change). */
+  /** Paces the area's tile graph (built when an area with such rows is first baked, and again after its cells change): a whole build takes one tick per this many tiles, and one per 16,384 cells, its work spread evenly over them. */
   graph_tiles_per_tick: number;
   /** Metres a followed target may move from where the route ended before the row asks for a new route. */
   reroute_distance: number;
@@ -1781,6 +1796,12 @@ type FluidFocus = {
   radius: number;
 };
 
+/** On a [`FluidFocus`]'s entity: how far past its radius it keeps tiles open, in metres. Without it a focus keeps every tile within its radius plus one tile side, so tiles that opened beside it (for another focus that passed) stay while it stays. With `m` 0 it keeps only the tiles it opens itself; the others close after the field's `keep_ticks`. */
+type FluidFocusKeep = {
+  /** Metres past the focus's radius (negative counts as 0). */
+  m: number;
+};
+
 /** Keeps a dynamic body out of every fluid: no buoyancy, no drag, nothing pushed aside. */
 type FluidIgnore = Record<string, never>;
 
@@ -1798,6 +1819,17 @@ type FluidLedger = {
 
 /** On a field's entity: the wind never pushes this field's water or wakes it (PHY-14 off). Its gases still blow. */
 type FluidNoWind = Record<string, never>;
+
+/** On a field's entity: the field rests (decision 0894). Its coarse grid, its fine tiles, its gases, sources and sinks do not step, and tiles do not follow their foci; its surface is still drawn and `sample`, `add`, `remove` and `fill_level` work as ever. What changed while it rested (edits, ground read again) stays marked awake and steps once the marker is taken off. Unlike `Inactive`, the water stays in view: for a game that changes much at once (a skipped day) and wants the step held for a while. */
+type FluidRest = Record<string, never>;
+
+/** On a field's entity: water that is nearly at rest comes to rest soon. In the coarse grid a flow slower than `speed_mm_s` over a difference in level of at most `level_mm` from one cell to the next fades instead of being pulled on. Such trickles are too small to see, but round stones, digs and fine tiles they went on for minutes and kept the water stepping. Faster or steeper water moves as without it, and the volume stays exact; water at rest may stand up to `level_mm` a cell off level (more beside fine tiles, by their own threshold). Decision 0960. */
+type FluidSettle = {
+  /** Millimetres from one coarse cell to the next; 0 turns the rule off. */
+  level_mm: number;
+  /** Millimetres a second. */
+  speed_mm_s: number;
+};
 
 /** Takes fluid each step from the cells within `radius` of the entity. */
 type FluidSink = {
@@ -1879,6 +1911,12 @@ type FluidVolume = {
 type FluidWindRest = {
   calm_mps: number;
   step_mps: number;
+};
+
+/** On a field's entity, with `FluidWindRest` (decision 0878): the water takes the tilt of a changed held wind at once instead of sloshing into it, and the held wind is read again only once every `hold_ticks` ticks (0 or 1: at every step). On a wide sea a change of wind otherwise starts a slow swing across the whole sea that keeps it awake for minutes, and a gusty wind starts the next before it ends. The coarse water takes one wind for the whole field, the mean over it: gusts that vary every few tens of metres would drive currents that never rest. Fine tiles still take the wind where they are, every tick. Waves already on the water travel on; volumes stay exact. `held` is the held wind, kept by the engine with the scene so a loaded scene holds the same wind: "" in a new scene. */
+type FluidWindSettle = {
+  held: string;
+  hold_ticks: number;
 };
 
 /** Turns on distance fog for models: surfaces fade toward `color` with distance from the camera (exponential squared). Set the camera's `clear_color` to the same color so the horizon matches. */
@@ -5804,8 +5842,11 @@ interface Components {
   FluidField: FluidField;
   FluidFine: FluidFine;
   FluidFocus: FluidFocus;
+  FluidFocusKeep: FluidFocusKeep;
   FluidIgnore: FluidIgnore;
   FluidNoWind: FluidNoWind;
+  FluidRest: FluidRest;
+  FluidSettle: FluidSettle;
   FluidSink: FluidSink;
   FluidSource: FluidSource;
   FluidSurface: FluidSurface;
@@ -5814,6 +5855,7 @@ interface Components {
   FluidSwim: FluidSwim;
   FluidVolume: FluidVolume;
   FluidWindRest: FluidWindRest;
+  FluidWindSettle: FluidWindSettle;
   Follow: Follow;
   FromScene: FromScene;
   GhostTrack: GhostTrack;
