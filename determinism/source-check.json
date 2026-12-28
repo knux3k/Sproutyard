@@ -38,6 +38,11 @@
       "reason": "lookup only (scene id to entity); the loop runs over a BTreeMap"
     },
     {
+      "file": "crates/engine-nav/src/crowd_graph.rs",
+      "token": "HashMap",
+      "reason": "lookup only (a doorway cell to its node while the graph is made, decision 0826); nodes are numbered and walked in tile order, never in map order"
+    },
+    {
       "file": "crates/engine-core/src/builtin.rs",
       "token": "HashMap",
       "reason": "lookup only (follow targets by entity, kept between ticks to save allocations); the loop runs over the followers query"

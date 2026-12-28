@@ -350,6 +350,7 @@ pub(crate) fn read_cells(world: &World, s: &mut Surface, cells: &[u32], scratch:
     }
     if moved {
         s.grid.wall_mm.clear();
+        s.repaint.whole();
         s.dirty = true;
     }
     found.len()
@@ -569,6 +570,8 @@ pub(crate) fn read_rect(world: &World, s: &mut Surface, r: CellRect, scratch: &m
     }
     rt.costly |= costly;
     s.grid.wall_mm.clear();
+    // Costs under the boxes, and heights the boxes are tested against.
+    s.repaint.rect([i0, j0, i1, j1]);
     s.dirty = true;
     // Steps are checked one clearance (and a cell) further out.
     let k = (area.clearance / cell).ceil().max(0.0) as u32 + 1;
@@ -668,13 +671,6 @@ pub(crate) fn read_queued(world: &World, s: &mut Surface, scratch: &mut Scratch)
         }
     }
     done
-}
-
-/// The step costs the grid uses where layers made any cell other than 100 (cells over no
-/// ground count 100: they are blocked anyway). `None`: costs are all 100.
-pub(crate) fn grid_costs(s: &Surface) -> Option<Vec<u16>> {
-    let g = s.ground.as_ref().filter(|g| g.costly)?;
-    Some(g.pct.iter().map(|&p| if p == 0 { 100 } else { p }).collect())
 }
 
 /// Whether a local point lies where the area has no ground: outside it, or over a cell the

@@ -139,10 +139,10 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `audio_check` | no | Measure a sound file or folder (WAV, OGG, FLAC, MP3): peak, clipped samples, loudness (LUFS), silence at the ends, a click where a loop meets itself, a suggested gain. `flags` name problems; flagged files come first. |
 | `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners (link ends among them), length, and whether it reaches `to`; `clearance` as a NavSize. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
-| `crowd_add` | yes | Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`. |
+| `crowd_add` | yes | Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`; or one row at each of `points`. |
 | `crowd_remove` | yes | Remove crowd rows: `rows`, those that pass a filter (`goal`, `kind`, `tag`, `near`), or `all`. |
 | `crowd_goal` | yes | Send crowd rows in a session to goal index `goal`: those in `rows`, or every row that passes the filter (`from_goal`, `kind`, `tag`, `near`). |
-| `crowd_send` | yes | Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. |
+| `crowd_send` | yes | Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. `to_points`: a point per row of `rows`. |
 | `crowd_look` | yes | Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` alone: the rows' body (ANI-13, 0 none), the look kept. |
 | `crowd_near` | no | Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd within `radius` m, nearest first; one shared lookup per crowd until the rows change. |
 | `crowd_take` | yes | Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), or `put` such an entity back as its row where it stands. |
@@ -3822,7 +3822,7 @@ Output:
 
 ## `crowd_add`
 
-Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`.
+Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`; or one row at each of `points`.
 
 Mutating: yes.
 
@@ -3830,11 +3830,12 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `at` | array of number | yes |  |
+| `at` | array of number |  | Where `count` rows go (unused with `points`). |
 | `count` | integer \| null |  | Default 1, at most 10,000 a call. |
 | `crowd` | integer | yes | The entity with the `Crowd`. |
 | `goal` | integer | yes |  |
 | `kind` | integer \| null |  |  |
+| `points` | array \| null |  | One row at each point instead (at most 10,000). |
 | `session` | string | yes |  |
 | `spread` | number \| null |  | Metres; default 0 (all at `at`, moved to the nearest open cell). |
 | `tag` | integer \| null |  |  |
@@ -3898,7 +3899,7 @@ Output:
 
 ## `crowd_send`
 
-Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter.
+Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. `to_points`: a point per row of `rows`.
 
 Mutating: yes.
 
@@ -3915,6 +3916,7 @@ Input:
 | `tag` | integer \| null |  |  |
 | `to_entity` | integer \| null |  |  |
 | `to_point` | array \| null |  | One of these three: a world point, a row of the crowd to follow, an entity to follow. |
+| `to_points` | array \| null |  | Or one point per row of `rows`, in order (at most 10,000). |
 | `to_row` | integer \| null |  |  |
 
 Output:

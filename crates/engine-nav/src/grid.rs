@@ -507,8 +507,11 @@ impl Grid {
         let Shape::Flat { w, h, cell, .. } = self.shape else {
             return (0, 0);
         };
-        let i = ((p[0] / cell + 0.5 * w as f32).floor() as i64).clamp(0, w as i64 - 1);
-        let j = ((p[2] / cell + 0.5 * h as f32).floor() as i64).clamp(0, h as i64 - 1);
+        // A cast cuts toward zero, not down, but the two differ only for numbers below zero,
+        // which both clamp to 0 (NaN casts to 0, infinities saturate): the same cells as
+        // `floor`, which is a library call on baseline x86-64 and was a tenth of a route.
+        let i = ((p[0] / cell + 0.5 * w as f32) as i64).clamp(0, w as i64 - 1);
+        let j = ((p[2] / cell + 0.5 * h as f32) as i64).clamp(0, h as i64 - 1);
         (i as u32, j as u32)
     }
 
@@ -938,6 +941,44 @@ impl Grid {
 
 #[cfg(test)]
 mod tests {
+
+    /// A flat grid's cell lookup with a cast gives the cells `floor` gave, for points inside,
+    /// on cell edges, just past the grid's edges, far off it and not numbers at all.
+    #[test]
+    fn flat_cells_by_cast_are_the_cells_by_floor() {
+        let floor_ij = |w: u32, h: u32, cell: f32, p: [f32; 3]| {
+            let i = ((p[0] / cell + 0.5 * w as f32).floor() as i64).clamp(0, w as i64 - 1);
+            let j = ((p[2] / cell + 0.5 * h as f32).floor() as i64).clamp(0, h as i64 - 1);
+            (i as u32, j as u32)
+        };
+        for (w, h, cell) in [(512u32, 512u32, 1.0f32), (37, 9, 0.25), (1, 1, 3.0)] {
+            let g = Grid::flat(w, h, cell, 0.5);
+            let half = 0.5 * w.max(h) as f32 * cell;
+            let mut xs: Vec<f32> = vec![
+                f32::NAN,
+                f32::INFINITY,
+                f32::NEG_INFINITY,
+                -0.0,
+                0.0,
+                f32::MIN,
+                f32::MAX,
+            ];
+            for k in -2000..=2000 {
+                let x = k as f32 / 1000.0 * (half + 2.0 * cell);
+                xs.extend([x, x.next_up(), x.next_down()]);
+            }
+            for k in -40..=40 {
+                let edge = k as f32 * cell * 0.5;
+                xs.extend([edge, edge.next_up(), edge.next_down()]);
+            }
+            for &x in &xs {
+                for &z in [xs[7 + (x.to_bits() as usize % (xs.len() - 7))], x, -x].iter() {
+                    let p = [x, 0.0, z];
+                    assert_eq!(g.flat_ij(p), floor_ij(w, h, cell, p), "{p:?} on {w}x{h}");
+                }
+            }
+        }
+    }
     use super::*;
 
     #[test]
