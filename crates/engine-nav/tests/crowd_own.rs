@@ -447,8 +447,8 @@ fn a_graph_made_again_round_a_moved_post_matches_after_a_snapshot() {
 }
 
 /// Posts of the wall moved while the graph is still being made again round another: a snapshot
-/// taken at any tick of that runs on as the world it came from. (A post moved between the
-/// snapshot and the restored world's first tick is stamped there without counting as a change.)
+/// taken at any tick of that runs on as the world it came from, also when the next post moves
+/// before its first tick (decision 0952).
 #[test]
 fn posts_moved_one_after_another_match_after_a_snapshot() {
     let go = |sim: &mut Sim, from: u32, to: u32| {
@@ -475,7 +475,7 @@ fn posts_moved_one_after_another_match_after_a_snapshot() {
     let mut snaps = Vec::new();
     for t in 0..70 {
         go(&mut a, t, t + 1);
-        if t >= 60 && t != 61 && t != 63 {
+        if t >= 60 {
             snaps.push((t + 1, a.save_state()));
         }
     }

@@ -72,6 +72,7 @@ Numbers (decision 0330):
 | 0887 | More medium faults and agent tool faults from the critic notes, each with a failing test first: async hooks and unhandled rejections, decoded sound size and cache, buses without a mix, `no_shadows` copies in lamp maps, teleport on scaled rigs and round worlds, tuning of new bodies, non-finite solver numbers, port scan cost and enum guesses, `ops_call` in batches, prefab files on refusal, `sfx_make` records, `observe_explain` unknowns, exclusive claims | accepted |
 | 0891 | Ground that changes far from every player planned as WLD-28 (number 0892): one coarse write path shared with WLD-27 and PHY-19, a far store per unloaded tile in the state, folded in when the tile loads; anchor costs measured | accepted |
 | 0864 | Calm water sleeps in a steady wind (`FluidWindRest`), and a field can turn the wind off its water (`FluidNoWind`) | accepted |
+| 0899 | Water depth at many points in one call (`FluidAccess::depths`), the same bits as `sample` | accepted |
 | 0902 | Game shader materials are found by a `u64` hash of shader name, parameter bits and texture names, every hit checked in full, instead of a text key made per material per frame; slots name (hash, id); eviction unchanged | accepted |
 | 0904 | Warm-up builds its wanted pipelines and stored game shaders on scoped worker threads (cores minus one, at most six: about 10 MB of peak memory each, no gain past the cores), listed in a fixed order and kept in their named slots; late pipelines stay on one thread; `Renderer::warming()` for a future loading view | accepted |
 | 0907 | The cells hook keeps its near cells (wanted, kept, read-ahead ring and order) while the anchors' places and reach, the cell side and the face grids are the same, and puts `CellView` and `CellFrame` in only when they change; standing 31 to 23 us a run, same hashes | accepted |
@@ -87,7 +88,6 @@ Numbers (decision 0330):
 | 0894 | A fluid field can rest by a switch (`FluidRest`) and stay drawn | accepted |
 | 0898 | Coarse ground under a wide field is read tile by tile, on the pool, heights only | accepted |
 | 0961 | A ground tile file is opened once, without asking first whether it is there | accepted |
-| 0899 | Water depth at many points in one call (`FluidAccess::depths`), the same bits as `sample` | accepted |
 | 0895 | A body resting under water sleeps: the lift goes to physics as a steady force (`BodyForces::steady`) that does not wake it | accepted |
 | 0960 | Nearly still coarse water fades to rest on fields that ask for it (`FluidSettle`) | accepted |
 | 0910 | A SteamVR stand-in headset: a small C++ driver (worn headset, own 90 Hz clock, Index-style controllers, haptics back) played from an input-events script by `sproutyard standin` over local UDP; off unless the player's marker is fresh | accepted |
@@ -119,6 +119,9 @@ Numbers (decision 0330):
 | 0777 | Crowd fields finish while obstacles move; `OnStart` sounds start in later scenes and for spawned entities; displaced fluid is saved; prefabs and cells hold declared components; the start-up sweep removes only what the engine made | accepted |
 | 0778 | Unity YAML, PSD and glTF node graphs are bounded; wrapped quoted strings read right; import `scale`/`up_axis` reach node placements; URP smoothness; importing again renews an asset whose files changed | accepted |
 | 0950 | A crowd row has a pace, times its kind's speed: state only where it is not 1, set by one cheap call; routes do not read it | accepted |
+| 0951 | Walking areas read water depth in bands (`NavWater`), settling so waves change nothing; `NavDeck` stands in for the ground under a bridge | accepted |
+| 0952 | A navigation save notes the obstacles, cost boxes, links and marks that changed since the last step, so a loaded world tells routes of them as the one that ran on | accepted |
+| 0954 | A round grid finds a point's cell from a hint, not a halving search; the instructions of a flat and a round crowd's steps are counted, in place of one's share of the other's time | accepted |
 | 0889 | The engine's systems run in public sets chained inside each stage (`InputSet`, `LogicSet`, `EffectsSet`, ...) in the order they ran before, so a game's system no longer reorders them; a game system that names no place runs after its stage's last engine set; `Sim::system_order` | accepted |
 | 0962 | Fine water closes into the coarse field when its ground unloads | accepted |
 | 0963 | A fluid step's instructions are counted; change marks only where they are read | accepted |
