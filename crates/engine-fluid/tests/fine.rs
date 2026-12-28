@@ -117,6 +117,46 @@ fn tiles_open_around_a_focus_and_close_after_it_leaves() {
     assert!(conserved(&s));
 }
 
+/// A focus that keeps only its own tile (`FluidFocusKeep { m: 0 }`) lets the tiles another
+/// focus opened beside it close once that one leaves; without it they stay (decision 0875).
+#[test]
+fn a_focus_that_keeps_only_its_own_tile_lets_its_neighbours_close() {
+    for keep in [None, Some(0.0)] {
+        let mut text = scene(32, 16, 2000, 4, 8, 16, &[(30.0, 18.0, 0.05), (30.0, 18.0, 3.0)]);
+        if let Some(m) = keep {
+            text = text.replacen(
+                r#""FluidFocus":{"field":1,"radius":0.05}"#,
+                &format!(r#""FluidFocus":{{"field":1,"radius":0.05}},"FluidFocusKeep":{{"m":{m}}}"#),
+                1,
+            );
+        }
+        let mut s = sim(&text);
+        engine_fluid::fill_level(&mut s.world, None, "water", Region::All, 1.0).unwrap();
+        s.step();
+        let open = summary(&s.world, None).unwrap().tiles;
+        assert!(
+            open.len() > 1,
+            "the wide focus opens the tiles round the held one: {open:?}"
+        );
+        // The wide focus leaves for the far corner.
+        move_focus(&mut s, 11, 62.0, 2.0);
+        for _ in 0..70 {
+            s.step();
+        }
+        let later = summary(&s.world, None).unwrap().tiles;
+        assert!(later.contains(&[7, 4]), "the held tile stays: {later:?}");
+        let near = later
+            .iter()
+            .filter(|t| t[0].abs_diff(7) <= 1 && t[1].abs_diff(4) <= 1)
+            .count();
+        match keep {
+            None => assert!(near > 1, "kept one tile side round the held tile: {later:?}"),
+            Some(_) => assert_eq!(near, 1, "only the held tile stays: {later:?}"),
+        }
+        assert!(conserved(&s));
+    }
+}
+
 #[test]
 fn a_focus_walking_through_a_flood_keeps_the_ledger_exact() {
     let mut s = flood(&[(2.0, 2.0, 3.0)]);
@@ -344,4 +384,34 @@ fn a_restored_save_with_open_tiles_has_the_hash_it_was_saved_with() {
     }
     a.rewind(&back).unwrap();
     assert_eq!(a.state_hash(), saved, "right after a rollback");
+}
+
+/// A lake over sloping ground with a tile at its shore: fine cells hold whole cubic
+/// centimetres, so fine water at rest over a slope stands a few hundredths of a millimetre
+/// off level, and the coarse grid used to read that as a head across the seam and keep a
+/// current going round the tile for ever (decision 0896). Seam faces now count heads as
+/// level up to the fine tiles' own threshold, so the lake settles and both scales sleep.
+#[test]
+fn a_lake_over_a_slope_settles_and_its_tiles_sleep() {
+    // 32 x 8 cells of 2 m; the ground climbs from 0 to 4 m along x (slope.png, 128 x 8).
+    let text = scene(32, 8, 2000, 4, 8, 16, &[(30.0, 8.0, 0.05)]).replace(
+        r#""ground":{"Flat":{"height":0.0}}"#,
+        r#""ground":{"Image":{"image":"slope.png","low":0.0,"high":4.0}}"#,
+    );
+    let mut s = sim(&text);
+    engine_fluid::fill_level(&mut s.world, None, "water", Region::All, 2.0).unwrap();
+    let mut slept = None;
+    for t in 1..=12_000u32 {
+        s.step();
+        let m = summary(&s.world, None).unwrap();
+        assert!(!m.tiles.is_empty(), "the focus keeps its tile open");
+        if m.awake == 0 && m.fine_stepped == 0 {
+            slept = Some(t);
+            break;
+        }
+    }
+    assert!(conserved(&s));
+    let t = slept.expect("the lake and its tiles fall asleep");
+    // 6,750 ticks when written; before the seam's dead band they never slept.
+    assert!(t < 10_000, "slept after {t} ticks");
 }

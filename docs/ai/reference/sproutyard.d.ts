@@ -1796,6 +1796,12 @@ type FluidFocus = {
   radius: number;
 };
 
+/** On a [`FluidFocus`]'s entity: how far past its radius it keeps tiles open, in metres. Without it a focus keeps every tile within its radius plus one tile side, so tiles that opened beside it (for another focus that passed) stay while it stays. With `m` 0 it keeps only the tiles it opens itself; the others close after the field's `keep_ticks`. */
+type FluidFocusKeep = {
+  /** Metres past the focus's radius (negative counts as 0). */
+  m: number;
+};
+
 /** Keeps a dynamic body out of every fluid: no buoyancy, no drag, nothing pushed aside. */
 type FluidIgnore = Record<string, never>;
 
@@ -1813,6 +1819,17 @@ type FluidLedger = {
 
 /** On a field's entity: the wind never pushes this field's water or wakes it (PHY-14 off). Its gases still blow. */
 type FluidNoWind = Record<string, never>;
+
+/** On a field's entity: the field rests (decision 0894). Its coarse grid, its fine tiles, its gases, sources and sinks do not step, and tiles do not follow their foci; its surface is still drawn and `sample`, `add`, `remove` and `fill_level` work as ever. What changed while it rested (edits, ground read again) stays marked awake and steps once the marker is taken off. Unlike `Inactive`, the water stays in view: for a game that changes much at once (a skipped day) and wants the step held for a while. */
+type FluidRest = Record<string, never>;
+
+/** On a field's entity: water that is nearly at rest comes to rest soon. In the coarse grid a flow slower than `speed_mm_s` over a difference in level of at most `level_mm` from one cell to the next fades instead of being pulled on. Such trickles are too small to see, but round stones, digs and fine tiles they went on for minutes and kept the water stepping. Faster or steeper water moves as without it, and the volume stays exact; water at rest may stand up to `level_mm` a cell off level (more beside fine tiles, by their own threshold). Decision 0960. */
+type FluidSettle = {
+  /** Millimetres from one coarse cell to the next; 0 turns the rule off. */
+  level_mm: number;
+  /** Millimetres a second. */
+  speed_mm_s: number;
+};
 
 /** Takes fluid each step from the cells within `radius` of the entity. */
 type FluidSink = {
@@ -1894,6 +1911,12 @@ type FluidVolume = {
 type FluidWindRest = {
   calm_mps: number;
   step_mps: number;
+};
+
+/** On a field's entity, with `FluidWindRest` (decision 0878): the water takes the tilt of a changed held wind at once instead of sloshing into it, and the held wind is read again only once every `hold_ticks` ticks (0 or 1: at every step). On a wide sea a change of wind otherwise starts a slow swing across the whole sea that keeps it awake for minutes, and a gusty wind starts the next before it ends. The coarse water takes one wind for the whole field, the mean over it: gusts that vary every few tens of metres would drive currents that never rest. Fine tiles still take the wind where they are, every tick. Waves already on the water travel on; volumes stay exact. `held` is the held wind, kept by the engine with the scene so a loaded scene holds the same wind: "" in a new scene. */
+type FluidWindSettle = {
+  held: string;
+  hold_ticks: number;
 };
 
 /** Turns on distance fog for models: surfaces fade toward `color` with distance from the camera (exponential squared). Set the camera's `clear_color` to the same color so the horizon matches. */
@@ -5819,8 +5842,11 @@ interface Components {
   FluidField: FluidField;
   FluidFine: FluidFine;
   FluidFocus: FluidFocus;
+  FluidFocusKeep: FluidFocusKeep;
   FluidIgnore: FluidIgnore;
   FluidNoWind: FluidNoWind;
+  FluidRest: FluidRest;
+  FluidSettle: FluidSettle;
   FluidSink: FluidSink;
   FluidSource: FluidSource;
   FluidSurface: FluidSurface;
@@ -5829,6 +5855,7 @@ interface Components {
   FluidSwim: FluidSwim;
   FluidVolume: FluidVolume;
   FluidWindRest: FluidWindRest;
+  FluidWindSettle: FluidWindSettle;
   Follow: Follow;
   FromScene: FromScene;
   GhostTrack: GhostTrack;

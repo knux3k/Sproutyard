@@ -75,6 +75,50 @@ macro_rules! backend {
             pub tuned: Option<PhysicsTuning>,
         }
 
+        /// Net force on a body, as a part of its weight, under which steady forces carry it: it
+        /// floats or drifts, and is kept awake.
+        const AFLOAT: f32 = 0.05;
+        /// Change of the steady force on a sleeping body, as a part of its weight, that wakes it.
+        const STIRRED: f32 = 0.02;
+
+        /// The sum of the steady forces and torques on scene body `id` (`list` in id order).
+        fn steady_on(
+            list: &[(u64, [f32; 3], [f32; 3])],
+            id: Option<u64>,
+        ) -> Option<([f32; 3], [f32; 3])> {
+            let id = id?;
+            let from = list.partition_point(|e| e.0 < id);
+            let mut on = list[from..].iter().take_while(|e| e.0 == id);
+            let first = on.next()?;
+            Some(on.fold((first.1, first.2), |(f, t), e| {
+                (
+                    std::array::from_fn(|k| f[k] + e.1[k]),
+                    std::array::from_fn(|k| t[k] + e.2[k]),
+                )
+            }))
+        }
+
+        /// Puts a body under this step's steady force (`BodyForces::steady`, decision 0895). One
+        /// that the force carries is kept awake. One held up by something else may fall asleep,
+        /// and then keeps the very force it fell asleep under until the new one is a small part
+        /// of its weight away from it, so slow changes add up and wake it too.
+        fn rest_under(body: &mut RigidBody, force: [f32; 3], torque: [f32; 3], gravity: [f32; 3]) {
+            let square = |v: [f32; 3]| v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+            let weight = gravity.map(|g| g * body.mass() * body.gravity_scale());
+            let within = |v: [f32; 3], part: f32| square(v) <= part * part * square(weight);
+            let net = std::array::from_fn(|k| weight[k] + force[k]);
+            if within(net, AFLOAT) {
+                body.wake_up(true);
+            } else if body.is_sleeping() {
+                let held = conv::forces(body).0;
+                if within(std::array::from_fn(|k| force[k] - held[k]), STIRRED) {
+                    return;
+                }
+                body.wake_up(true);
+            }
+            conv::set_forces(body, force, torque);
+        }
+
         /// A collider without `CollisionLayers` is on layer 1 and touches every layer
         /// (Unity's Default layer), so a query for other layers leaves it out.
         const DEFAULT_LAYERS: CollisionLayers = CollisionLayers {
@@ -1831,14 +1875,25 @@ macro_rules! backend {
 
             // Point gravity and `ExternalForce`s are set afresh every step; a step after one
             // that had forces clears them, so a removed force stops at once.
-            let forced = !wells.is_empty() || !pushes.forces.is_empty();
+            let forced = !wells.is_empty() || !pushes.forces.is_empty() || !pushes.steady.is_empty();
             if forced || state.extra.forced {
                 let game = state.extra.game.values();
-                for h in state.entities.values().chain(game) {
+                let scene = state.entities.iter().map(|(id, h)| (Some(*id), h));
+                for (id, h) in scene.chain(game.map(|h| (None, h))) {
                     if h.kind != 0 {
                         continue;
                     }
                     let body = &mut pw.bodies[h.body];
+                    if wells.is_empty()
+                        && let Some((force, torque)) = steady_on(&pushes.steady, id)
+                    {
+                        rest_under(body, force, torque, gravity);
+                        continue;
+                    }
+                    // Asleep with a force on it: it rested under a steady one, which is gone.
+                    if wells.is_empty() && body.is_sleeping() && conv::forces(body).0 != [0.0; 3] {
+                        body.wake_up(true);
+                    }
                     body.reset_forces(false);
                     body.reset_torques(false);
                     if !wells.is_empty() {
@@ -1846,6 +1901,11 @@ macro_rules! backend {
                         let v = conv::to3(body.linvel());
                         let f = crate::planet::body_force(&wells, p, v, body.mass(), body.gravity_scale());
                         body.add_force(conv::vector(f), false);
+                        // Under point gravity a steady force wakes its body like any other.
+                        if let Some((force, torque)) = steady_on(&pushes.steady, id) {
+                            body.add_force(conv::vector(force), true);
+                            conv::add_torque(body, torque);
+                        }
                     }
                 }
                 for (id, force, torque) in &pushes.forces {
