@@ -525,3 +525,53 @@ fn a_pit_dug_after_the_read_reaches_an_area_that_reads_numbered_changes() {
         "numbered changes keep it"
     );
 }
+
+/// Decisions 0897 and 0952: a snapshot taken while such a pit waits to be read, with an
+/// obstacle moved after the step as well, runs on as the world it was taken of.
+#[test]
+fn a_snapshot_taken_while_a_late_pit_waits_runs_on_the_same() {
+    let make = || {
+        let list: Vec<Box<dyn engine_core::Module>> = vec![
+            Box::new(engine_input::InputModule),
+            Box::new(TestGround),
+            Box::new(Numbered),
+            Box::new(engine_nav::NavModule),
+        ];
+        Sim::with_modules(
+            &scene(PLAIN, &STARTS, (15.0, 0.0, 0.0)),
+            Some("test.scene.json"),
+            1,
+            Arc::new(list),
+            std::env::temp_dir(),
+        )
+        .unwrap()
+    };
+    let mut a = make();
+    for t in 0..6 {
+        if t == 5 {
+            a.world.resource_mut::<Boxes>().late.push(PIT);
+        }
+        a.step();
+    }
+    let post = engine_nav::NavObstacle {
+        surface: engine_core::builtin::SceneRef(10),
+        radius: 1.0,
+    };
+    a.world.spawn((SceneId(900), post, Transform::default()));
+    let snap = a.save_state();
+    let ground_then = a.world.resource::<Boxes>().clone();
+    let mut b = make();
+    b.restore(&snap).unwrap();
+    b.world.insert_resource(ground_then);
+    let height = |s: &Sim| {
+        let g = s.world.resource::<NavWorld>().grid(10).unwrap();
+        g.height[g.cell_of([0.0, 0.0, 0.0]) as usize]
+    };
+    assert!(height(&b).abs() < 1e-3, "the pit is not read yet");
+    for t in 0..200 {
+        a.step();
+        b.step();
+        assert_eq!(a.state_hash(), b.state_hash(), "tick {t} after the snapshot");
+    }
+    assert!((height(&b) + 3.0).abs() < 1e-3, "the pit was read");
+}

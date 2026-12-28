@@ -50,13 +50,20 @@ fn depths_at_many_points_have_the_bits_of_a_sample_at_each() {
     let before = s.state_hash();
     let mut out = vec![Some(-1.0f32); pts.len()];
     let inside = (access.depths)(&s.world, &pts, &mut out);
+    let mut tops = vec![Some(-1.0f32); pts.len()];
+    assert_eq!((access.surfaces)(&s.world, &pts, &mut tops), inside);
     let (mut wet, mut two) = (0, 0);
-    for (p, d) in pts.iter().zip(&out) {
+    for ((p, d), top) in pts.iter().zip(&out).zip(&tops) {
         let one = sample(&s.world, None, p[0], p[1]);
         assert_eq!(
             d.map(f32::to_bits),
             one.as_ref().map(|o| o.depth.to_bits()),
             "at {p:?}"
+        );
+        assert_eq!(
+            top.map(f32::to_bits),
+            one.as_ref().map(|o| o.surface.to_bits()),
+            "surface at {p:?}"
         );
         wet += usize::from(d.is_some_and(|d| d > 0.0));
         two += usize::from(one.is_some_and(|o| o.layers.len() == 2));

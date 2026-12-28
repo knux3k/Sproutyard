@@ -81,6 +81,8 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-26 | Cost boxes painted only where they changed (0828): a moved box on 512 x 512 cells from 215 ms to 0.12 ms with 1,000 boxes; the tile graph is made again only round the cells whose cost changed. |  |
 | 2026-12-26 | Crowd rows heed cost boxes (0829): shortcuts must be no dearer than the way they replace, and a road over a tile's edge is a doorway. Before, rows cut through mud and off roads. |  |
 | 2026-12-26 | Pace of a crowd row (0950): `set_row_pace`, `engine.crowdPace`, times its kind's speed, saved and hashed only where it is not 1; the walk clip follows. |  |
+| 2026-12-26 | Water and bridges on walking areas (0951): `NavWater` closes or dears cells by depth bands, `NavDeck` carries the way over them, `FluidAccess::surfaces`; still water costs its reads (0.2 ms a tick), waves change nothing once settled. |  |
+| 2026-12-26 | Navigation saves note what changed since the last step (0952): an obstacle, cost box or link moved just before a save is told to routes on the loaded world's first tick too. |  |
 | 2026-12-26 | Save delete (0916): `delete_request` / `engine.deleteSave` removes one slot's own files, never from a replay. | |
 | 2026-12-26 | Scatter: `plant_many` and `occupied` on `ScatterAccess`; `near` follows its radius and `plant` computes only the new copy. Results of existing calls unchanged (0857). |  |
 | 2026-12-26 | Games keep running while minimized or covered (0970); `WindowBackground { pause }` stops them. Checked in an Xvfb window and on a simulated headset. |  |
