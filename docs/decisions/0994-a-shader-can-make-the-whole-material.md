@@ -43,8 +43,9 @@ shader that sets every value (`cost_of_an_own_material`, by hand):
 | farthest first, every one shows for a while | 304 ms | 264 ms |
 | nearest first, 23 of 24 hidden | 303 ms | 135 ms |
 
-The first row is the image reads, the second those and the hidden pixels. A graphics card reads
-images far faster than this adapter; its own numbers are not measured yet.
+Runs differ by up to a fifth on this machine. With the line but the alpha test kept, the gain is
+gone in both rows (316 and 258 ms or worse), so leaving out the images alone is not enough here.
+A graphics card settles depth and reads images in its own way; it is not timed yet.
 
 The pictures are the same to the byte with and without the line for a shader that sets every
 value, lit and unlit, on a model with images, and for leaves cut by `discard`, with their shadow.
