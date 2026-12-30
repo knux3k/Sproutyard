@@ -68,6 +68,8 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-22 | Critical read, wrong results (0777): crowds beside moving obstacles, tile seams, shadow spots, sounds in later scenes and across cells, fluid saves, declared components in prefabs and cells, a start-up sweep that keeps to its own folders. |  |
 | 2026-12-22 | Critical read, importer fixes (0778): damaged files are refused instead of hanging, wrapped Unity strings, model scale on node placements, URP roughness, importing again renews changed assets. |  |
 | 2026-12-25 | Fluid: water flowing into a coarse cell whose ground goes missing stops at the wall instead of a pull past i64 (debug builds panicked); the pull's size check is overflow-safe. Same hashes on every fluid example. |  |
+| 2026-12-25 | Eight players in shared worlds: NET-17 to NET-20 built (a server takes no slot, streamed per-tick values, joins that don't stall, server saves); shared play refuses a world-cell anchor on a camera (0890); far ground changes planned as WLD-28 (0891); the Linux test job frees runner disk and prints it (0893). |  |
+| 2026-12-25 | Far views: the walk between ticks reads ahead round the camera, so a moving camera no longer walks every tick (0448). Drawn frames unchanged. |  |
 | 2026-12-25 | Controllers (0912): Index grip by force, trackpad press as `primary` on Vive and Windows MR, `xr.left.controller` / `xr.right.controller` family numbers set from the runtime's interaction profile; stand-in grip force follows squeeze. Paths checked against the OpenXR registry. | |
 | 2026-12-25 | Controllers (0913): bindings for six more families (HP Reverb G2, Vive Cosmos, Vive Focus 3, Pico 4, Touch Plus, Touch Pro), each turned on only when the runtime offers its extension; paths checked against the OpenXR registry. | |
 | 2026-12-25 | Controllers (0914): Steam Frame bumpers, right X and Y and left d-pad sides as new `xr:` inputs; paths from Valve's Steam Frame input page. | |
@@ -85,6 +87,7 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-26 | Navigation saves note what changed since the last step (0952): an obstacle, cost box or link moved just before a save is told to routes on the loaded world's first tick too. |  |
 | 2026-12-28 | Poses of crowd rows (0953): `set_row_pose`, `engine.crowdPose`, `crowd_look`'s `clip`; what a lying clip costs far cards is measured in the record. |  |
 | 2026-12-28 | Round crowds step with 9 % fewer instructions (0954), and `scripts/crowd-step-cost.sh` counts them: the time budget that compared them with flat ones failed main on a faster runner with nothing slower. |  |
+| 2026-12-28 | `// @still` (0955): a game shader whose `vertex` moves nothing keeps its contact shade; before, any opaque shader with a `vertex` was left out of the depth pass. |  |
 | 2026-12-26 | Save delete (0916): `delete_request` / `engine.deleteSave` removes one slot's own files, never from a replay. | |
 | 2026-12-26 | Scatter: `plant_many` and `occupied` on `ScatterAccess`; `near` follows its radius and `plant` computes only the new copy. Results of existing calls unchanged (0857). |  |
 | 2026-12-26 | Games keep running while minimized or covered (0970); `WindowBackground { pause }` stops them. Checked in an Xvfb window and on a simulated headset. |  |
@@ -99,3 +102,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-25 | Stability timing runs (0900): a mode's `timing_runs` plays the measured run up to 9 times and judges each tick's fastest time, so load from elsewhere on a noisy machine stops failing tick budgets; runs that end at different hashes fail. |  |
 | 2026-12-25 | Frame loop order measured (0908): ticking after submit gains nothing on a CPU-heavy and a GPU-bound scene, since the loop already overlaps the tick with GPU work; nothing built. |  |
 | 2026-12-27 | Loading steps and a slow GPU (0919): uploads piled up behind the steps and the first drawn frame waited for them all (12.8 s on Windows' software adapter); a step now ends with a fence and nothing new starts until the GPU has passed it. |  |
+| 2026-12-26 | Scatter: `take_many` on `ScatterAccess`, one result per row, same state hashes as single takes (0857). |  |
