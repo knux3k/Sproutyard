@@ -1291,6 +1291,9 @@ pub struct BakePartsInput {
     /// A part at least this long (metres, default 0.1) draws at mid; a smaller one leaves its
     /// place's surface to stand for it there.
     pub large: Option<f32>,
+    /// Atlas side in texels holding every part's material (power of two to 4096, default
+    /// 1024; 0: none).
+    pub atlas: Option<u32>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -1318,6 +1321,37 @@ pub struct BakePartsOutput {
     pub file: String,
     pub bytes: usize,
     pub places: Vec<BakedPlace>,
+    /// The atlas side (0: none) and how each material slot draws, in draw order.
+    pub atlas: u32,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub slots: Vec<String>,
+}
+
+/// Where a mesh's vertices came from: per run of vertices, its material's atlas cell.
+type Pieces = Vec<(usize, std::ops::Range<usize>)>;
+
+/// Adds `m`'s pieces to `into`, whose mesh `m` was just appended to at vertex `at`.
+fn shift_pieces(into: &mut Pieces, m: &Pieces, at: usize) {
+    into.extend(m.iter().map(|(c, r)| (*c, r.start + at..r.end + at)));
+}
+
+/// How a slot draws, in words, for the bake's answer.
+fn slot_words(s: &engine_assets::part_look::Slot) -> String {
+    let mut w = vec![match s.alpha {
+        engine_assets::AlphaMode::Opaque => "opaque".to_string(),
+        engine_assets::AlphaMode::Mask { cutoff } => format!("cut out below {cutoff}"),
+        engine_assets::AlphaMode::Blend => "see-through".to_string(),
+    }];
+    if s.double_sided {
+        w.push("both faces".into());
+    }
+    if s.unlit {
+        w.push("unlit".into());
+    }
+    if s.glow > 0.0 {
+        w.push("glowing".into());
+    }
+    w.join(", ")
 }
 
 /// Most parts one library folder may hold (bounded reads).
@@ -1346,11 +1380,17 @@ fn bake_parts(agent: &mut Agent, input: BakePartsInput) -> Result<BakePartsOutpu
             }
         }
     }
-    // One file's skinned meshes, joints moved to the bake's slots; per node name.
-    let skinned = |file: &str| -> Result<Vec<(String, engine_assets::MeshData)>, Errors> {
+    // Every part's material, one atlas cell each (decision 0849); a RefCell because the
+    // reading closures below share it.
+    let look = std::cell::RefCell::new(engine_assets::part_look::LookBuilder::default());
+    let atlas_side = input.atlas.unwrap_or(engine_assets::part_look::DEFAULT_ATLAS);
+    // One file's skinned meshes, joints moved to the bake's slots; per node name, with the
+    // atlas cell of each run of vertices.
+    type Read = Vec<(String, engine_assets::MeshData, Pieces)>;
+    let skinned = |file: &str| -> Result<Read, Errors> {
         agent.resolve(file)?;
         let data = engine_assets::load_model(file, &root).map_err(|m| rig_error(file, m))?;
-        let mut out: Vec<(String, engine_assets::MeshData)> = Vec::new();
+        let mut out: Read = Vec::new();
         for part in &data.parts {
             let Some(skin) = part.skin.and_then(|k| data.rig.skins.get(k)) else {
                 continue;
@@ -1374,9 +1414,19 @@ fn bake_parts(agent: &mut Agent, input: BakePartsInput) -> Result<BakePartsOutpu
                     })?;
                 }
             }
-            match out.iter_mut().find(|(n, _)| *n == name) {
-                Some((_, m)) => append(m, &mesh),
-                None => out.push((name, mesh)),
+            let cell = if atlas_side > 0 {
+                look.borrow_mut().add(file, &data, part.material)
+            } else {
+                0
+            };
+            let piece = vec![(cell, 0..mesh.positions.len())];
+            match out.iter_mut().find(|(n, _, _)| *n == name) {
+                Some((_, m, pieces)) => {
+                    let at = m.positions.len();
+                    append(m, &mesh);
+                    shift_pieces(pieces, &piece, at);
+                }
+                None => out.push((name, mesh, piece)),
             }
         }
         if out.is_empty() {
@@ -1402,7 +1452,7 @@ fn bake_parts(agent: &mut Agent, input: BakePartsInput) -> Result<BakePartsOutpu
         }
     }
     let surface = skinned(&input.surface)?;
-    let mut parts = Vec::new();
+    let mut parts: Read = Vec::new();
     let folder = agent.resolve(&input.parts)?;
     let dirs = |at: &Path, shown: &str| -> Result<Vec<String>, Errors> {
         let mut v: Vec<String> = std::fs::read_dir(at)
@@ -1415,7 +1465,7 @@ fn bake_parts(agent: &mut Agent, input: BakePartsInput) -> Result<BakePartsOutpu
         Ok(v)
     };
     let root_shown = input.parts.trim_end_matches('/');
-    // Every glTF file of one place folder, as (`place/name`, mesh), in name order.
+    // Every glTF file of one place folder, as (`place/name`, mesh, pieces), in name order.
     let read_place = |at: &Path, shown: &str, place: &str, count: &mut usize| {
         let mut files: Vec<String> = std::fs::read_dir(at)
             .map_err(|e| err(format!("`{shown}`: {e}")))?
@@ -1431,11 +1481,14 @@ fn bake_parts(agent: &mut Agent, input: BakePartsInput) -> Result<BakePartsOutpu
                 return Err(err(format!("more than {MAX_PART_FILES} parts")));
             }
             let mut mesh = engine_assets::MeshData::default();
-            for (_, m) in skinned(&format!("{shown}/{f}"))? {
+            let mut pieces = Pieces::new();
+            for (_, m, p) in skinned(&format!("{shown}/{f}"))? {
+                let at = mesh.positions.len();
                 append(&mut mesh, &m);
+                shift_pieces(&mut pieces, &p, at);
             }
             let name = f.rsplit_once('.').map_or(f.as_str(), |(a, _)| a);
-            out.push((format!("{place}/{name}"), mesh));
+            out.push((format!("{place}/{name}"), mesh, pieces));
         }
         Ok::<_, Errors>(out)
     };
@@ -1449,9 +1502,9 @@ fn bake_parts(agent: &mut Agent, input: BakePartsInput) -> Result<BakePartsOutpu
             let shown = format!("{root_shown}/{place}");
             for p in dirs(&folder.join(&place), &shown)? {
                 let at = folder.join(&place).join(&p);
-                for (name, mesh) in read_place(&at, &format!("{shown}/{p}"), &p, &mut count)? {
+                for (name, mesh, pieces) in read_place(&at, &format!("{shown}/{p}"), &p, &mut count)? {
                     let key = format!("{}/{name}", engine_assets::parts::LAYERS[layer]);
-                    worn.push((layer, name, mesh, input.covers.contains(&key)));
+                    worn.push((layer, name, mesh, input.covers.contains(&key), pieces));
                 }
             }
         } else if place.starts_with('@') {
@@ -1466,7 +1519,7 @@ fn bake_parts(agent: &mut Agent, input: BakePartsInput) -> Result<BakePartsOutpu
     for c in &input.covers {
         let found = worn
             .iter()
-            .any(|(l, n, _, _)| format!("{}/{n}", engine_assets::parts::LAYERS[*l]) == *c);
+            .any(|(l, n, _, _, _)| format!("{}/{n}", engine_assets::parts::LAYERS[*l]) == *c);
         if !found {
             return Err(err(format!("`covers` names `{c}`, which is no worn part")));
         }
@@ -1483,6 +1536,53 @@ fn bake_parts(agent: &mut Agent, input: BakePartsInput) -> Result<BakePartsOutpu
         .clone()
         .unwrap_or_else(|| format!("{}.parts", input.parts.trim_end_matches('/')));
     let out_path = agent.resolve(&out)?;
+    // The atlas, then every mesh's coordinates moved into its cells; the slot of each mesh by
+    // its name (a surface piece by its place, a part `place/variant`, a worn part
+    // `layer/place/thing`).
+    let mut slot_of: BTreeMap<String, u8> = BTreeMap::new();
+    let mut atlas = None;
+    let (mut surface, mut parts, mut worn) = (surface, parts, worn);
+    if atlas_side > 0 {
+        let builder = look.into_inner();
+        let (finished, cells) = builder.finish(atlas_side).map_err(err)?;
+        let mut place = |key: String, mesh: &mut engine_assets::MeshData, pieces: &Pieces| {
+            let mut slot = None;
+            for (c, r) in pieces {
+                let Some(cell) = cells.get(*c) else {
+                    continue;
+                };
+                if let Some(uvs) = mesh.uvs.get_mut(r.clone()) {
+                    cell.map(uvs, builder.transform(*c), builder.textured(*c))
+                        .map_err(|m| err(format!("`{key}`: {m}")))?;
+                }
+                match slot {
+                    Some(s) if s != cell.slot => {
+                        return Err(err(format!(
+                            "`{key}` mixes materials that draw different ways; one part draws one way"
+                        )));
+                    }
+                    _ => slot = Some(cell.slot),
+                }
+            }
+            slot_of.insert(key, slot.unwrap_or(0));
+            Ok::<_, Errors>(())
+        };
+        for (name, mesh, pieces) in surface.iter_mut().chain(parts.iter_mut()) {
+            place(name.clone(), mesh, pieces)?;
+        }
+        for (layer, name, mesh, _, pieces) in &mut worn {
+            place(
+                format!("{}/{name}", engine_assets::parts::LAYERS[*layer]),
+                mesh,
+                pieces,
+            )?;
+        }
+        atlas = Some(finished);
+    }
+    // The meshes alone go to the library; the pieces were only for the atlas.
+    let surface = surface.into_iter().map(|(n, m, _)| (n, m)).collect();
+    let parts = parts.into_iter().map(|(n, m, _)| (n, m)).collect();
+    let worn = worn.into_iter().map(|(l, n, m, c, _)| (l, n, m, c)).collect();
     let lib = engine_assets::parts::PartLibrary::build(
         &relative_to(parent_of(&out), &input.bake),
         engine_assets::parts::Sources {
@@ -1495,6 +1595,28 @@ fn bake_parts(agent: &mut Agent, input: BakePartsInput) -> Result<BakePartsOutpu
         settings,
     )
     .map_err(err)?;
+    let mut lib = lib;
+    if let Some(mut look) = atlas {
+        // Per mesh in the library's order, its slot by name (a cap or group has none: 0).
+        for p in &lib.places {
+            look.mesh_slots.push(slot_of.get(&p.name).copied().unwrap_or(0));
+            for v in &p.variants {
+                look.mesh_slots.push(
+                    slot_of
+                        .get(&format!("{}/{}", p.name, v.name))
+                        .copied()
+                        .unwrap_or(0),
+                );
+            }
+            for (l, list) in p.worn.iter().enumerate() {
+                for v in list {
+                    let key = format!("{}/{}/{}", engine_assets::parts::LAYERS[l], p.name, v.name);
+                    look.mesh_slots.push(slot_of.get(&key).copied().unwrap_or(0));
+                }
+            }
+        }
+        lib.look = Some(look);
+    }
     let bytes = lib.to_bytes();
     crate::write_atomic(&out_path, &out, &bytes)?;
     Ok(BakePartsOutput {
@@ -1523,6 +1645,12 @@ fn bake_parts(agent: &mut Agent, input: BakePartsInput) -> Result<BakePartsOutpu
                 }
             })
             .collect(),
+        atlas: lib.look.as_ref().map_or(0, |l| l.color.width),
+        slots: lib
+            .look
+            .as_ref()
+            .map(|l| l.slots.iter().map(slot_words).collect())
+            .unwrap_or_default(),
     })
 }
 

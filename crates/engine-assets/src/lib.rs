@@ -24,6 +24,7 @@ pub mod inspect;
 pub mod material_map;
 pub mod mips;
 pub mod model_detail;
+pub mod part_look;
 pub mod parts;
 pub mod piece;
 #[cfg(feature = "text")]
