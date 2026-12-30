@@ -60,6 +60,10 @@ because the engine will change how it stores lights:
 | `sky_light(n)` | ambient or environment light on a surface facing `n` (albedo times this = diffuse ambient) |
 | `local_light_diffuse(p, n, n_geo)` | every point and spot light as plain Lambert, with falloff, cone and shadows |
 
+A shader that sets `unlit` gets no contact shade: `AmbientOcclusion` darkens only the engine's own
+ambient light. Its pass is still paid for, so leave the resource out of a scene where nothing is
+lit by the engine. If it sets every value of `Surface` too, add `// @own_material`.
+
 Values that change once per frame and that every shader needs (time of day, a planet's centre,
 a lamp) go in the resource `GameShaderFrame { values: [[f32; 4]; 64] }` (decision 0709); read them as
 `game_frame.values[i]` in `vertex` and `surface` alike. Missing, they are zero.
@@ -75,6 +79,7 @@ Options are comment lines anywhere in the source:
 | `// @no_shadows` | an opaque shader that casts no shadow |
 | `// @no_fog` | distance fog leaves it alone (sky domes, far backdrops that paint their own horizon; decision 0182) |
 | `// @still` | the `vertex` function moves nothing: it only works out colours, normals or uvs (decision 0955). The model then keeps its contact shade; see below the table |
+| `// @own_material` | `surface` makes the whole material (decision 0994): `Surface` starts from the instance's numbers (`Material`, `Tint`, vertex colour, its glow), none of the material's images are read, and its alpha cutoff cuts nothing. For shaders that set every value themselves: hidden pixels then cost little. `discard` in `surface` still cuts, and costs that gain. Needs a `surface` function |
 | `// @backdrop` | an opaque backdrop (sky dome, far scenery): its draws come after every other opaque draw, so its shader runs only where nothing covers it (decision 0714). Same picture, less cost |
 | `// @cut_shadows` | an opaque shader whose shadow is cut where `surface` discards or alpha falls under the material's cutoff: leaves cast leaf shapes (decision 0596). In shadow maps `Surface` starts from the tinted base colour; lighting functions see no shadow maps there |
 | `// @sorted` | a blended shader's copies are sorted back to front with the standard see-through draws, one draw per copy (decision 0596). Without it they follow those in one draw per group |

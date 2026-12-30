@@ -103,3 +103,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-25 | Frame loop order measured (0908): ticking after submit gains nothing on a CPU-heavy and a GPU-bound scene, since the loop already overlaps the tick with GPU work; nothing built. |  |
 | 2026-12-27 | Loading steps and a slow GPU (0919): uploads piled up behind the steps and the first drawn frame waited for them all (12.8 s on Windows' software adapter); a step now ends with a fence and nothing new starts until the GPU has passed it. |  |
 | 2026-12-26 | Scatter: `take_many` on `ScatterAccess`, one result per row, same state hashes as single takes (0857). |  |
+| 2026-12-30 | `// @own_material` (0994): a game shader that sets every value reads none of the material's images and has no alpha test, so an opaque one settles its depth first. Software adapter, 24 planes nearest first: 303 to 135 ms. Not timed on a card yet. |  |

@@ -138,7 +138,7 @@ pub(crate) struct GameShaderGpu {
     /// without multiview.
     stereo: Option<StereoRecipe>,
     /// What the alpha-to-coverage pipelines for cut-out parts are made from (REN-2, decision
-    /// 0384); `None` for blended shaders and a renderer that does not multisample.
+    /// 0384); `None` for blended and `// @own_material` shaders and without multisampling.
     coverage: Option<CoverageRecipe>,
 }
 
@@ -879,10 +879,11 @@ pub(crate) fn compose(
         (true, true) => "let still_at = (*v).position; vertex(v); (*v).position = still_at;",
     };
     let hooks = format!(
-        "fn vertex_hook(v: ptr<function, Vertex>) {{ {} }}\nfn surface_hook(s: ptr<function, Surface>, i: SurfaceIn) {{ {} }}\nconst GAME_FOG: f32 = {};",
+        "fn vertex_hook(v: ptr<function, Vertex>) {{ {} }}\nfn surface_hook(s: ptr<function, Surface>, i: SurfaceIn) {{ {} }}\nconst GAME_FOG: f32 = {};\nconst GAME_OWN_MATERIAL: bool = {};",
         vertex,
         if o.has_surface { "surface(s, i);" } else { "" },
         if o.no_fog { "0.0" } else { "1.0" },
+        o.own_material,
     );
     let mut slots = String::new();
     for (k, layers) in o.layers.iter().enumerate().take(o.texture_slots()) {
@@ -1153,16 +1154,17 @@ impl ShaderSteps {
             format: self.format,
             made: Default::default(),
         });
-        // Cut-out parts under multisampling get coverage pipelines when a frame asks (REN-2).
-        let coverage =
-            (self.options.blend == ShaderBlend::Opaque && self.samples > 1).then(|| CoverageRecipe {
-                pipes: shared.pipes.clone(), // a handle and the shared counter
-                module,
-                layout: lit_layout,
-                samples: self.samples,
-                format: self.format,
-                made: Default::default(),
-            });
+        // Cut-out parts under multisampling get coverage pipelines when a frame asks (REN-2),
+        // unless the shader ignores the material and so its cutoff (decision 0994).
+        let cuts = self.options.blend == ShaderBlend::Opaque && !self.options.own_material;
+        let coverage = (cuts && self.samples > 1).then(|| CoverageRecipe {
+            pipes: shared.pipes.clone(), // a handle and the shared counter
+            module,
+            layout: lit_layout,
+            samples: self.samples,
+            format: self.format,
+            made: Default::default(),
+        });
         Ok(GameShaderGpu {
             options: self.options,
             cut_shadow: self.cut_shadow,
