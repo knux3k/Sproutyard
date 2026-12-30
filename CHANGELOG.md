@@ -116,7 +116,7 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Added: a game shader whose `vertex` function moves nothing can say `// @still` and keep its
   contact shade (0955, #653).
 
-Internal: #634, #637, #644.
+Internal: #634, #637, #644, #655.
 
 ## [0.9.0] - 2026-12-24
 
