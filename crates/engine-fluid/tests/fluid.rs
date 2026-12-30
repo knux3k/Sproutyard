@@ -415,3 +415,186 @@ fn skipping_dry_neighbour_chunks_gives_the_same_bytes_as_stepping_every_chunk() 
     assert!(depth(70.0, 48.0) > 0.0 && depth(94.0, 48.0) > 0.0);
     assert!(conserved(&a));
 }
+
+/// Pools poured here and there on a wide field: the chunks awake lie in a few strips of a
+/// step's pieces, which are cut down to them (only the awake chunks' cells are copied in and
+/// out). The bytes are pinned from before that cut and match on 1 and 4 threads.
+fn scattered_pools(threads: usize, ticks: u32) -> Sim {
+    let mut s = sim(&scene(
+        &field("water.fluids.json", 256, 256, 4000, 2, flat(), "Closed"),
+        "",
+    ));
+    s.world.insert_resource(Jobs::with_threads(threads));
+    let spots = [
+        (100.0, 100.0),
+        (450.0, 300.0),
+        (750.0, 550.0),
+        (150.0, 850.0),
+        (900.0, 950.0),
+    ];
+    for t in 0..ticks {
+        if t % 2 == 0 {
+            for &(x, z) in &spots {
+                engine_fluid::add(
+                    &mut s.world,
+                    None,
+                    "water",
+                    Region::Circle { x, z, r: 6.0 },
+                    20_000,
+                )
+                .unwrap();
+            }
+        }
+        s.step();
+    }
+    s
+}
+
+#[test]
+fn scattered_pools_on_a_wide_field_step_as_before_on_any_thread_count() {
+    let (mut a, mut b) = (scattered_pools(1, 120), scattered_pools(4, 120));
+    assert!(summary(&a.world, None).unwrap().awake < 16);
+    assert!(conserved(&a));
+    assert_eq!(a.state_hash(), b.state_hash());
+    assert_eq!(
+        a.state_hash(),
+        "b29ae95d6a98feda1423081eb13db39d85cdb0d7657838753d42235131cbad70"
+    );
+}
+
+/// Release only (`cargo test --release -p engine-fluid --test fluid -- --ignored`): the step
+/// of a 512 x 512 field of 4 m cells (256 chunks) with a few pools awake.
+#[test]
+#[ignore]
+fn a_few_awake_chunks_on_a_wide_field_cost() {
+    for layers in [1u32, 2] {
+        let mut s = sim(&scene(
+            &field("water.fluids.json", 512, 512, 4000, layers, flat(), "Closed"),
+            "",
+        ));
+        let spots = [
+            (200.0, 200.0),
+            (900.0, 600.0),
+            (1500.0, 1100.0),
+            (300.0, 1700.0),
+            (1800.0, 1900.0),
+        ];
+        let (mut ms, mut n, mut awake) = (0.0, 0, 0);
+        for t in 0..400 {
+            if t % 2 == 0 {
+                for &(x, z) in &spots {
+                    engine_fluid::add(
+                        &mut s.world,
+                        None,
+                        "water",
+                        Region::Circle { x, z, r: 6.0 },
+                        20_000,
+                    )
+                    .unwrap();
+                }
+            }
+            let t0 = std::time::Instant::now();
+            s.step();
+            if t >= 100 {
+                ms += t0.elapsed().as_secs_f64() * 1000.0;
+                n += 1;
+                awake += summary(&s.world, None).unwrap().awake;
+            }
+        }
+        println!(
+            "{layers} layer(s): {:.3} ms a step, {:.1} of 256 chunks awake",
+            ms / f64::from(n),
+            awake as f64 / f64::from(n)
+        );
+    }
+}
+
+/// The field's entity (scene id 1).
+fn field_entity(s: &mut Sim) -> bevy_ecs::entity::Entity {
+    let mut q = s
+        .world
+        .query::<(bevy_ecs::entity::Entity, &engine_core::scene::SceneId)>();
+    q.iter(&s.world)
+        .find(|(_, id)| id.0 == 1)
+        .map(|(e, _)| e)
+        .unwrap()
+}
+
+fn depth_at(s: &Sim, x: f32, z: f32) -> f32 {
+    engine_fluid::sample(&s.world, None, x, z).map_or(0.0, |p| p.depth)
+}
+
+/// Decision 0894: under `FluidRest` water poured in stays where it was put and edits and
+/// samples work; once the marker is off what changed steps, as if poured then.
+#[test]
+fn a_resting_field_holds_its_water_and_steps_what_changed_once_lifted() {
+    let base = field("water.fluids.json", 64, 64, 1000, 1, flat(), "Closed");
+    let pour = Region::Circle {
+        x: 32.0,
+        z: 32.0,
+        r: 3.0,
+    };
+    let mut a = sim(&scene(
+        &base.replace("\"chunks\":[]", "\"chunks\":[]},\"FluidRest\":{"),
+        "",
+    ));
+    engine_fluid::add(&mut a.world, None, "water", pour, 30_000_000).unwrap();
+    let held = depth_at(&a, 32.0, 32.0);
+    for _ in 0..200 {
+        a.step();
+    }
+    assert!(held > 0.5);
+    assert_eq!(depth_at(&a, 32.0, 32.0), held, "the water did not move");
+    assert_eq!(depth_at(&a, 40.0, 32.0), 0.0);
+    assert!(conserved(&a));
+    // An edit while resting: taken in, and still held.
+    engine_fluid::add(
+        &mut a.world,
+        None,
+        "water",
+        Region::Circle {
+            x: 10.0,
+            z: 10.0,
+            r: 2.0,
+        },
+        5_000_000,
+    )
+    .unwrap();
+    a.step();
+    assert!(depth_at(&a, 10.0, 10.0) > 0.2);
+    // A scene saved while resting loads resting, with the same bytes.
+    let text = a.snapshot().to_text();
+    assert!(text.contains("FluidRest"));
+    let mut c = sim(&text);
+    for _ in 0..50 {
+        a.step();
+        c.step();
+    }
+    assert_eq!(a.snapshot().to_text(), c.snapshot().to_text());
+    // Lifted: the pools spread, the same as pools poured into a field that never rested.
+    let e = field_entity(&mut a);
+    a.world.entity_mut(e).remove::<engine_fluid::FluidRest>();
+    let mut b = sim(&scene(&base, ""));
+    engine_fluid::add(&mut b.world, None, "water", pour, 30_000_000).unwrap();
+    engine_fluid::add(
+        &mut b.world,
+        None,
+        "water",
+        Region::Circle {
+            x: 10.0,
+            z: 10.0,
+            r: 2.0,
+        },
+        5_000_000,
+    )
+    .unwrap();
+    for _ in 0..300 {
+        a.step();
+        b.step();
+    }
+    assert!(depth_at(&a, 40.0, 32.0) > 0.0, "the pool spread once lifted");
+    assert!(conserved(&a));
+    let (sa, sb) = (a.snapshot().to_text(), b.snapshot().to_text());
+    let chunks = |t: &str| t[t.find("\"chunks\"").unwrap()..t.find("\"edges\"").unwrap()].to_string();
+    assert_eq!(chunks(&sa), chunks(&sb));
+}

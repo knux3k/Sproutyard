@@ -128,7 +128,7 @@ pub(crate) struct GameShaderGpu {
     /// Lit pipelines: [final target format, HDR target].
     pub lit: [wgpu::RenderPipeline; 2],
     /// Depth pipeline that runs the shader's `vertex` function; `None` uses the standard
-    /// depth pipeline (no `vertex` function, or the shader casts no shadows).
+    /// depth pipeline (no `vertex` function, one that is `// @still`, or no shadows cast).
     pub shadow: Option<wgpu::RenderPipeline>,
     /// Lit pipelines for skinned meshes (decision 0185): [final target format, HDR target].
     /// `None` when the skinned variant does not compile (skinned draws then use the standard
@@ -871,9 +871,16 @@ pub(crate) fn compose(
         return Err("the engine's PBR shader lost its hook markers (an engine bug)".into());
     };
     let end = end + HOOKS_END.len();
+    let vertex = match (o.has_vertex, o.still) {
+        (false, _) => "",
+        (true, false) => "vertex(v);",
+        // The depth passes draw a still shader where the mesh is, so the lit pass must too
+        // (decision 0955): whatever position the function writes is put back.
+        (true, true) => "let still_at = (*v).position; vertex(v); (*v).position = still_at;",
+    };
     let hooks = format!(
         "fn vertex_hook(v: ptr<function, Vertex>) {{ {} }}\nfn surface_hook(s: ptr<function, Surface>, i: SurfaceIn) {{ {} }}\nconst GAME_FOG: f32 = {};",
-        if o.has_vertex { "vertex(v);" } else { "" },
+        vertex,
         if o.has_surface { "surface(s, i);" } else { "" },
         if o.no_fog { "0.0" } else { "1.0" },
     );
@@ -1093,7 +1100,7 @@ impl ShaderSteps {
             return Step::Done;
         }
         let o = &self.options;
-        let shadow = o.has_vertex && o.casts_shadows();
+        let shadow = o.moves_vertices() && o.casts_shadows();
         // Skinned draws of a shader that reads the scene's depth use the standard skinned
         // shader: their per-frame groups do not carry the depth copy.
         let skinned = !o.scene_depth;

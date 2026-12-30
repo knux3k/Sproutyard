@@ -384,7 +384,7 @@ impl MeshCalls<'_> {
                 // Game shaders (decision 0181): their own pipelines; blended or
                 // `no_shadows` ones do not cast.
                 // A depth prepass (decision 0093) keeps opaque game shaders whose vertices do not
-                // move; the others draw their own depth in the lit pass.
+                // move (no `vertex` function, or a `// @still` one, decision 0955); the others draw their own depth in the lit pass.
                 let pipeline = match (lights.is_some(), call.game, standard) {
                     // Both eyes in one pass (decision 0710): `stereo::draw` checked every
                     // game shader of the frame has its stereo pipeline.

@@ -2477,6 +2477,18 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             )
         })
     }
+    /// Points from a flat list of x, y, z; refused when it is not a multiple of three.
+    fn flat_points(ctx: &Ctx<'_>, flat: &[f64]) -> rquickjs::Result<Vec<[f32; 3]>> {
+        if !flat.len().is_multiple_of(3) {
+            return Err(throw(ctx, "script.bad_value: points come as x, y, z each".into()));
+        }
+        Ok(flat
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|p| [p[0] as f32, p[1] as f32, p[2] as f32])
+            .collect())
+    }
     let b = Arc::clone(bridge);
     h.set(
         "crowd_add",
@@ -2578,6 +2590,48 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             },
         )?,
     )?;
+    // Many rows in one call (decision 0827): a script call costs about 3.5 µs, so 500 rows
+    // sent one by one cost 2 ms of script time a tick. Points come flat: x, y, z, x, y, z...
+    let b = Arc::clone(bridge);
+    h.set(
+        "crowd_add_many",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>,
+                  crowd: f64,
+                  flat: Vec<f64>,
+                  goal: f64,
+                  kind: f64,
+                  tag: f64|
+                  -> rquickjs::Result<Vec<f64>> {
+                try_world(&ctx, &b, |world, _| {
+                    let access = crowd_access(&ctx, world)?;
+                    let points = flat_points(&ctx, &flat)?;
+                    (access.add_many)(world, crowd as u64, &points, goal as u32, kind as u32, tag as u32)
+                        .map(|rows| rows.into_iter().map(f64::from).collect())
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "crowd_send_many",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, rows: Vec<f64>, flat: Vec<f64>| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let access = crowd_access(&ctx, world)?;
+                    let points = flat_points(&ctx, &flat)?;
+                    let rows: Vec<u32> = rows.iter().map(|&r| r as u32).collect();
+                    let targets: Vec<CrowdTarget> = points.into_iter().map(CrowdTarget::Point).collect();
+                    (access.send_many)(world, crowd as u64, &rows, &targets)
+                        .map(f64::from)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
     let b = Arc::clone(bridge);
     h.set(
         "crowd_look",
@@ -2616,6 +2670,29 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                 try_world(&ctx, &b, |world, _| {
                     let access = crowd_access(&ctx, world)?;
                     (access.body)(world, crowd as u64, row as u32, body.max(0.0) as u32)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "crowd_pose",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, row: f64, clip: f64, yaw: f64| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let access = crowd_access(&ctx, world)?;
+                    // The prelude passes clip -1 for no pose; NaN is refused, not read as clip 0.
+                    if !clip.is_finite() {
+                        return Err(throw(&ctx, "script.bad_value: clip must be a number".into()));
+                    }
+                    let pose = (clip >= 0.0).then_some(engine_core::module::CrowdRowPose {
+                        clip: clip as u32,
+                        yaw_degrees: yaw as f32,
+                    });
+                    (access.pose)(world, crowd as u64, row as u32, pose)
                         .map(|()| 1.0)
                         .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
                 })
@@ -2696,6 +2773,21 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
     )?;
     let b = Arc::clone(bridge);
     h.set(
+        "crowd_pace",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, row: f64, pace: f64| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let a = crowd_access(&ctx, world)?;
+                    (a.pace)(world, crowd as u64, row as u32, pace as f32)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
         "crowd_set_data",
         Function::new(
             ctx.clone(),
@@ -2756,6 +2848,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                         f64::from(v.data[0]),
                         f64::from(v.data[1]),
                         f64::from(v.band),
+                        f64::from(v.pace),
                     ]);
                     out
                 })

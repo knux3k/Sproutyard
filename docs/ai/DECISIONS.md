@@ -66,9 +66,13 @@ Numbers (decision 0330):
 | 0887 | More medium faults and agent tool faults from the critic notes, each with a failing test first: async hooks and unhandled rejections, decoded sound size and cache, buses without a mix, `no_shadows` copies in lamp maps, teleport on scaled rigs and round worlds, tuning of new bodies, non-finite solver numbers, port scan cost and enum guesses, `ops_call` in batches, prefab files on refusal, `sfx_make` records, `observe_explain` unknowns, exclusive claims | accepted |
 | 0888 | Three proposals of 0887, options chosen by the coordinator: a bus the new mix does not name is dropped once silent (its voices move to `master`); a recorded screen press names its item (`ui.screen.item`) so a replay in another language presses it; snapshots and checkpoints hold the scene folder (save format 3, `scene_folder`; formats 1 and 2 load in the start folder) | accepted |
 | 0874 | A fluid face pulls by its depth up to the depth whose waves cross half a cell a step, so small cells over deep water stay bounded; nothing changes below it | accepted |
+| 0875 | A fluid focus can keep tiles open only a chosen distance past its radius (`FluidFocusKeep`) | accepted |
+| 0896 | Faces at the seam of fine tiles count heads as level by the tiles' own threshold, so water at rest over a slope sleeps at both scales | accepted |
+| 0897 | Ground changes are numbered (`GroundLog`, `GroundChanges`), so the water and navigation read a change made after their step in the same tick | accepted |
 | 0887 | More medium faults and agent tool faults from the critic notes, each with a failing test first: async hooks and unhandled rejections, decoded sound size and cache, buses without a mix, `no_shadows` copies in lamp maps, teleport on scaled rigs and round worlds, tuning of new bodies, non-finite solver numbers, port scan cost and enum guesses, `ops_call` in batches, prefab files on refusal, `sfx_make` records, `observe_explain` unknowns, exclusive claims | accepted |
 | 0891 | Ground that changes far from every player planned as WLD-28 (number 0892): one coarse write path shared with WLD-27 and PHY-19, a far store per unloaded tile in the state, folded in when the tile loads; anchor costs measured | accepted |
 | 0864 | Calm water sleeps in a steady wind (`FluidWindRest`), and a field can turn the wind off its water (`FluidNoWind`) | accepted |
+| 0899 | Water depth at many points in one call (`FluidAccess::depths`), the same bits as `sample` | accepted |
 | 0902 | Game shader materials are found by a `u64` hash of shader name, parameter bits and texture names, every hit checked in full, instead of a text key made per material per frame; slots name (hash, id); eviction unchanged | accepted |
 | 0904 | Warm-up builds its wanted pipelines and stored game shaders on scoped worker threads (cores minus one, at most six: about 10 MB of peak memory each, no gain past the cores), listed in a fixed order and kept in their named slots; late pipelines stay on one thread; `Renderer::warming()` for a future loading view | accepted |
 | 0907 | The cells hook keeps its near cells (wanted, kept, read-ahead ring and order) while the anchors' places and reach, the cell side and the face grids are the same, and puts `CellView` and `CellFrame` in only when they change; standing 31 to 23 us a run, same hashes | accepted |
@@ -79,6 +83,13 @@ Numbers (decision 0330):
 | 0905 | Opaque instances keep frame order inside a draw: near to far saved up to 11 % of one scene's main pass but let the camera pick which of two surfaces on one plane shows (flicker), and kept exact it saved nothing; `coplanar_order` holds the property | accepted |
 | 0906 | The headset keeps a render pass per eye: drawing both eyes in one multiview pass gave equal pictures but took 3.1 ms against 1.6 ms on a desktop card at 2480x2480 per eye, and saved no CPU time | accepted |
 | 0908 | The window and OpenXR loops keep their order: ticking after submit was measured (bench and window, lavapipe) and gains nothing, since the next frame's ticks already run while the GPU draws; `bench --in-flight 2` measures the overlap | accepted |
+| 0878 | A wide sea takes the wind's tilt at once and reads its held wind less often (`FluidWindSettle`) | accepted |
+| 0879 | A fluid step copies only the chunks of a strip it steps | accepted |
+| 0894 | A fluid field can rest by a switch (`FluidRest`) and stay drawn | accepted |
+| 0898 | Coarse ground under a wide field is read tile by tile, on the pool, heights only | accepted |
+| 0961 | A ground tile file is opened once, without asking first whether it is there | accepted |
+| 0895 | A body resting under water sleeps: the lift goes to physics as a steady force (`BodyForces::steady`) that does not wake it | accepted |
+| 0960 | Nearly still coarse water fades to rest on fields that ask for it (`FluidSettle`) | accepted |
 | 0910 | A SteamVR stand-in headset: a small C++ driver (worn headset, own 90 Hz clock, Index-style controllers, haptics back) played from an input-events script by `sproutyard standin` over local UDP; off unless the player's marker is fresh | accepted |
 | 0912 | Index grip binds to its force (not finger curl); Vive and Windows MR `primary` is the trackpad press (Vive loses `thumbstick_click`); `xr.left.controller` / `xr.right.controller` hold a stable controller family number (`engine_xr::controller`) | accepted |
 | 0913 | Bindings for HP Reverb G2, Vive Cosmos, Vive Focus 3, Pico 4, Touch Plus and Touch Pro (`EXTENSION_PROFILES`), each suggested only when the runtime offers its extension; Touch layout; listed by `xr --probe` | accepted |
@@ -104,9 +115,21 @@ Numbers (decision 0330):
 | 0854 | engine-sdk exports the sky and weather seams; `WorldWeatherAccess` gains `paint`, so a system writes a round world's weather | accepted |
 | 0855 | engine-sdk exports the scatter seam as it is, and by `scatter` the scatter components | accepted |
 | 0856 | engine-sdk exports, by `audio`, the sound request, play and stop calls and the sound components | accepted |
-| 0857 | Scatter: many copies planted in one call with a spacing check, a cheap "is this spot taken", and searches that follow their radius | accepted |
+| 0857 | Scatter: many copies planted or taken out in one call, with a spacing check, a cheap "is this spot taken", and searches that follow their radius | accepted |
 | 0774 | Material caches evict what recent frames did not draw instead of growing or emptying; a player's game, a web page and a network match keep no input recording unless asked | accepted |
 | 0775 | Reliable streams have an identity, so a player can leave, crash and come back at one address; a host drops inputs no honest client sends; frames of any size arrive; Steam sends parts as its buffer drains; the HTTP platform remembers what the server has not confirmed | accepted |
 | 0777 | Crowd fields finish while obstacles move; `OnStart` sounds start in later scenes and for spawned entities; displaced fluid is saved; prefabs and cells hold declared components; the start-up sweep removes only what the engine made | accepted |
 | 0778 | Unity YAML, PSD and glTF node graphs are bounded; wrapped quoted strings read right; import `scale`/`up_axis` reach node placements; URP smoothness; importing again renews an asset whose files changed | accepted |
+| 0950 | A crowd row has a pace, times its kind's speed: state only where it is not 1, set by one cheap call; routes do not read it | accepted |
+| 0951 | Walking areas read water depth in bands (`NavWater`), settling so waves change nothing; `NavDeck` stands in for the ground under a bridge | accepted |
+| 0952 | A navigation save notes the obstacles, cost boxes, links and marks that changed since the last step, so a loaded world tells routes of them as the one that ran on | accepted |
+| 0953 | A crowd row can hold a pose, a clip of its bake and a facing (lying asleep, sitting): drawing only, saved with the row | accepted |
+| 0954 | A round grid finds a point's cell from a hint, not a halving search; the instructions of a flat and a round crowd's steps are counted, in place of one's share of the other's time | accepted |
+| 0955 | A game shader whose `vertex` function moves nothing says `// @still`: it stays in the depth passes (contact shade, `scene_gap`) and casts through the standard shadow pipeline; a position it writes is put back | accepted |
 | 0889 | The engine's systems run in public sets chained inside each stage (`InputSet`, `LogicSet`, `EffectsSet`, ...) in the order they ran before, so a game's system no longer reorders them; a game system that names no place runs after its stage's last engine set; `Sim::system_order` | accepted |
+| 0962 | Fine water closes into the coarse field when its ground unloads | accepted |
+| 0963 | A fluid step's instructions are counted; change marks only where they are read | accepted |
+| 0964 | A game mesh gets the shape it hides others by only when an entity draws it under `OcclusionCulling`; `GameMesh::fixed_detail` keeps the renderer from simplifying it, set by fluid surfaces | accepted |
+| 0965 | Under `FluidSettle` a fine tile where next to nothing flows stands still, its state saved; films under 1 mm do not count toward its level | accepted |
+| 0966 | Drawn fluid chunks and fine tiles of a flat field share the heights of their rims, held or not; a tile hangs a skirt only where it cannot meet the coarse water | accepted |
+| 0967 | A body a stream drags along its bed stays awake however slowly it goes (over 5 mm/s); corrects 0895 | accepted |

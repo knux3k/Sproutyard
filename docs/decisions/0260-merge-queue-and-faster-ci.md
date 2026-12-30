@@ -83,3 +83,12 @@ on Windows, for ten merged packages, and the Windows tests run nowhere else.
 Not changed: which jobs run where. Stale checks are the other half of the same event: a
 check is as old as the last push. ROADMAP.md, "Take a package", step 8 now has a thread try
 its branch with the newest main on its own machine right before it merges (decision 0330).
+
+## Update 2026-12-27: formatting in parts
+
+`cargo fmt --all` gives rustfmt the path of every library, binary and test file in one call.
+On the Windows runner those paths reached 32,767 characters, the longest command line Windows
+takes, once a branch added five test files: the step stopped with "The filename or extension is
+too long. (os error 206)" and checked nothing. The step now names twenty packages a call, on
+both systems, so it checks what it did. On Windows, a checkout at a long path meets the same
+limit with `cargo fmt --all`: `cargo fmt -p <package>` formats what changed.

@@ -50,6 +50,206 @@ pub struct GroundRect {
     pub depth_mm: i64,
 }
 
+impl GroundRect {
+    /// The smallest rectangle holding both (no overflow: sides saturate).
+    pub fn union(&self, o: &GroundRect) -> GroundRect {
+        let x0 = self.x_mm.min(o.x_mm);
+        let z0 = self.z_mm.min(o.z_mm);
+        let x1 = self
+            .x_mm
+            .saturating_add(self.width_mm)
+            .max(o.x_mm.saturating_add(o.width_mm));
+        let z1 = self
+            .z_mm
+            .saturating_add(self.depth_mm)
+            .max(o.z_mm.saturating_add(o.depth_mm));
+        GroundRect {
+            x_mm: x0,
+            z_mm: z0,
+            width_mm: x1.saturating_sub(x0),
+            depth_mm: z1.saturating_sub(z0),
+        }
+    }
+}
+
+/// Changes of the ground in the order they were made, each with a number (decision 0897).
+///
+/// [`GroundChangedFn`] lists what changed since the end of the last tick, so a reader that
+/// runs before a change in the same tick never sees it: the list is cleared at the end of the
+/// tick. A reader that keeps the number it has read up to asks this log for what came after
+/// that ([`GroundLog::since`]) and sees every change once, wherever in the tick it was made.
+///
+/// The ground module inserts the log in its `init`, pushes each change, calls
+/// [`GroundLog::end_tick`] at the end of a tick and saves the log with its snapshot data.
+/// Readers keep their number with their own snapshot data, and only while changes wait for
+/// them; a reader with no number starts at [`GroundLog::end_mark`], which is where it stood
+/// when the last tick ended unless it saved one. Bounded: changes older than the tick before
+/// are folded into one rectangle that covers them all, and so are any past [`GroundLog::CAP`].
+#[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
+pub struct GroundLog {
+    /// The number the next change gets.
+    next: u64,
+    /// `next` at the end of the last tick.
+    end_mark: u64,
+    /// `end_mark` of the tick before: kept changes start here.
+    prev_mark: u64,
+    /// Changes kept, the first numbered `next - kept.len()`.
+    kept: std::collections::VecDeque<GroundRect>,
+    /// Every change folded out of `kept`, covered by one rectangle.
+    older: Option<GroundRect>,
+}
+
+impl GroundLog {
+    /// Changes kept one by one; past this the oldest fold into one rectangle.
+    pub const CAP: usize = 4096;
+
+    /// Records one change and returns its number.
+    pub fn push(&mut self, r: GroundRect) -> u64 {
+        let n = self.next;
+        self.kept.push_back(r);
+        self.next += 1;
+        while self.kept.len() > Self::CAP {
+            self.fold_oldest();
+        }
+        n
+    }
+
+    fn fold_oldest(&mut self) {
+        if let Some(r) = self.kept.pop_front() {
+            self.older = Some(self.older.map_or(r, |o| o.union(&r)));
+        }
+    }
+
+    /// The number of the first change kept one by one.
+    fn first_kept(&self) -> u64 {
+        self.next - self.kept.len() as u64
+    }
+
+    /// The number the next change will get: a reader that has read everything holds this.
+    pub fn now(&self) -> u64 {
+        self.next
+    }
+
+    /// Takes back the changes numbered `n` and after (a ground module undoing what it
+    /// recorded, such as the tiles its first refresh after a load reads).
+    pub fn truncate_to(&mut self, n: u64) {
+        while self.next > n.max(self.end_mark) && self.kept.pop_back().is_some() {
+            self.next -= 1;
+        }
+    }
+
+    /// Where the log stood at the end of the last tick (0 before the first).
+    pub fn end_mark(&self) -> u64 {
+        self.end_mark
+    }
+
+    /// Appends the changes numbered `from` and after (`None`: from [`GroundLog::end_mark`])
+    /// and returns the number to ask from next time. Changes no longer kept one by one come
+    /// as one rectangle covering them, so a reader never misses one.
+    pub fn since(&self, from: Option<u64>, out: &mut Vec<GroundRect>) -> u64 {
+        let from = from.unwrap_or(self.end_mark).min(self.next);
+        let first = self.first_kept();
+        if from < first
+            && let Some(o) = self.older
+        {
+            out.push(o);
+        }
+        let skip = from.saturating_sub(first) as usize;
+        out.extend(self.kept.iter().skip(skip));
+        self.next
+    }
+
+    /// Appends the changes made since the end of the last tick (what [`GroundChangedFn`]
+    /// gives).
+    pub fn this_tick(&self, out: &mut Vec<GroundRect>) {
+        self.since(Some(self.end_mark), out);
+    }
+
+    /// The end of a tick: folds changes from before the last tick into one rectangle and
+    /// marks where this tick ended. Readers that read every tick have passed them.
+    pub fn end_tick(&mut self) {
+        while !self.kept.is_empty() && self.first_kept() < self.prev_mark {
+            self.fold_oldest();
+        }
+        self.prev_mark = self.end_mark;
+        self.end_mark = self.next;
+    }
+
+    /// Whether any change is kept one by one (a snapshot needs the log only then).
+    pub fn has_kept(&self) -> bool {
+        !self.kept.is_empty()
+    }
+
+    /// The log as bytes, for the ground module's snapshot data: little-endian integers.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut b = Vec::with_capacity(48 + self.kept.len() * 32);
+        for v in [self.next, self.end_mark, self.prev_mark, self.kept.len() as u64] {
+            b.extend_from_slice(&v.to_le_bytes());
+        }
+        let rect = |b: &mut Vec<u8>, r: &GroundRect| {
+            for v in [r.x_mm, r.z_mm, r.width_mm, r.depth_mm] {
+                b.extend_from_slice(&v.to_le_bytes());
+            }
+        };
+        b.push(u8::from(self.older.is_some()));
+        if let Some(o) = &self.older {
+            rect(&mut b, o);
+        }
+        for r in &self.kept {
+            rect(&mut b, r);
+        }
+        b
+    }
+
+    /// Reads what [`GroundLog::to_bytes`] wrote; `None` when the bytes are not such a log.
+    pub fn from_bytes(bytes: &[u8]) -> Option<GroundLog> {
+        // A cursor over the bytes: each read takes the next eight as a little-endian word.
+        struct Words<'a>(&'a [u8]);
+        impl Words<'_> {
+            fn word(&mut self) -> Option<u64> {
+                let (w, rest) = self.0.split_first_chunk::<8>()?;
+                self.0 = rest;
+                Some(u64::from_le_bytes(*w))
+            }
+            fn rect(&mut self) -> Option<GroundRect> {
+                Some(GroundRect {
+                    x_mm: self.word()? as i64,
+                    z_mm: self.word()? as i64,
+                    width_mm: self.word()? as i64,
+                    depth_mm: self.word()? as i64,
+                })
+            }
+        }
+        let mut w = Words(bytes);
+        let (next, end_mark, prev_mark, n) = (w.word()?, w.word()?, w.word()?, w.word()?);
+        let (&flag, rest) = w.0.split_first()?;
+        w.0 = rest;
+        let older = match flag {
+            0 => None,
+            1 => Some(w.rect()?),
+            _ => return None,
+        };
+        // Each kept change is 32 bytes, so a count past what is left is not a log.
+        if n > (w.0.len() / 32) as u64 || n > next || end_mark > next || prev_mark > end_mark {
+            return None;
+        }
+        let mut kept = std::collections::VecDeque::with_capacity(n as usize);
+        for _ in 0..n {
+            kept.push_back(w.rect()?);
+        }
+        if !w.0.is_empty() {
+            return None;
+        }
+        Some(GroundLog {
+            next,
+            end_mark,
+            prev_mark,
+            kept,
+            older,
+        })
+    }
+}
+
 /// What an edit asks of the ground (the same edits the `terrain_edit` operation makes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GroundEditMode {
@@ -102,6 +302,36 @@ pub type GroundCoarseHeightsFn = fn(&World, &GroundRead, i64, &mut [i64]) -> usi
 /// Applies one stroke to the ground under its centre; returns the vertices changed. For
 /// game code and scripts: other simulation modules read the ground and never write it.
 pub type GroundEditFn = fn(&mut World, &GroundEdit) -> Result<usize, String>;
+
+/// Appends the changes numbered `from` and after (`None`: from where the last tick ended) and
+/// returns the number to ask from next time: [`GroundLog::since`] on the ground module's log.
+pub type GroundChangesSinceFn = fn(&World, Option<u64>, &mut Vec<GroundRect>) -> u64;
+
+/// The numbered ground changes (decision 0897), filled by the ground module beside
+/// [`GroundAccess`]. A separate resource so ground modules written before it still build.
+#[derive(Resource, Clone, Copy)]
+pub struct GroundChanges {
+    pub since: GroundChangesSinceFn,
+}
+
+impl GroundChanges {
+    /// What changed from `from` on (see [`GroundLog::since`]); `None` without a ground
+    /// module that numbers its changes.
+    pub fn since(world: &World, from: Option<u64>, out: &mut Vec<GroundRect>) -> Option<u64> {
+        let c = world.get_resource::<GroundChanges>()?;
+        Some((c.since)(world, from, out))
+    }
+
+    /// The number a reader that holds `seen` still reads from, when changes numbered from
+    /// it on exist: what the reader keeps in a snapshot, so a change made after its read is
+    /// still read after a restore. `None` when nothing waits or without numbered changes.
+    pub fn owed(world: &World, seen: Option<u64>) -> Option<u64> {
+        let seen = seen?;
+        // Asking from past the end lists nothing and returns the number the next change gets.
+        let next = Self::since(world, Some(u64::MAX), &mut Vec::new())?;
+        (seen < next).then_some(seen)
+    }
+}
 
 /// The ground seam's functions, filled by the ground module.
 #[derive(Resource, Clone, Copy)]
@@ -362,5 +592,81 @@ mod tests {
         let mut out = [0; 12];
         assert_eq!(GroundAccess::read_heights(&w, &r, &mut out), Some(12));
         assert_eq!(out[11], 7);
+    }
+}
+
+#[cfg(test)]
+mod log_tests {
+    use super::*;
+
+    fn r(x: i64) -> GroundRect {
+        GroundRect {
+            x_mm: x,
+            z_mm: 0,
+            width_mm: 10,
+            depth_mm: 10,
+        }
+    }
+
+    #[test]
+    fn a_reader_sees_a_change_made_after_its_read_in_the_same_tick() {
+        let mut log = GroundLog::default();
+        let mut out = Vec::new();
+        // Tick 1: the reader reads, then game code digs.
+        let at = log.since(None, &mut out);
+        assert!(out.is_empty());
+        log.push(r(1));
+        let mut this = Vec::new();
+        log.this_tick(&mut this);
+        assert_eq!(this, [r(1)]);
+        log.end_tick();
+        this.clear();
+        log.this_tick(&mut this);
+        assert!(this.is_empty(), "the per-tick list forgets it");
+        // Tick 2: the numbered reader still gets it, once.
+        let at = log.since(Some(at), &mut out);
+        assert_eq!(out, [r(1)]);
+        out.clear();
+        log.since(Some(at), &mut out);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn old_and_overflowing_changes_fold_into_one_rectangle() {
+        let mut log = GroundLog::default();
+        log.push(r(0));
+        log.end_tick();
+        log.end_tick();
+        log.end_tick();
+        assert!(!log.has_kept());
+        let mut out = Vec::new();
+        log.since(Some(0), &mut out);
+        assert_eq!(out, [r(0)], "a reader far behind gets the folded rectangle");
+        for i in 0..GroundLog::CAP as i64 + 3 {
+            log.push(r(i * 100));
+        }
+        out.clear();
+        log.since(Some(1), &mut out);
+        assert_eq!(out.len(), GroundLog::CAP + 1);
+        assert_eq!(out[0].x_mm, 0);
+        assert_eq!(out[0].width_mm, 210);
+    }
+
+    #[test]
+    fn the_log_round_trips_through_bytes_and_refuses_damage() {
+        let mut log = GroundLog::default();
+        log.push(r(5));
+        log.end_tick();
+        log.push(r(-7));
+        log.end_tick();
+        log.end_tick();
+        log.push(r(9));
+        let b = log.to_bytes();
+        assert_eq!(GroundLog::from_bytes(&b), Some(log));
+        assert_eq!(GroundLog::from_bytes(&b[..b.len() - 1]), None);
+        let mut long = b.clone();
+        long.push(0);
+        assert_eq!(GroundLog::from_bytes(&long), None);
+        assert_eq!(GroundLog::from_bytes(&[]), None);
     }
 }

@@ -227,6 +227,8 @@ interface CrowdRow {
   tag: number;
   data: [number, number];
   band: number;
+  /** Times its kind's speed (`crowdPace`). */
+  pace: number;
 }
 /** Which scatter rows a call applies to: every condition given must hold. `near` is world
  *  x, z and a radius across the ground; `cells` is a range of cell indexes. */
@@ -570,6 +572,15 @@ declare const engine: {
    *  goal set again ends it. Returns 1. Throws `script.bad_value` for an empty slot, a missing
    *  entity or row, or a row that would follow itself. */
   crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number;
+  /** Adds one row at each point (each moved to the nearest open cell), heading for goal
+   *  index `goal`; returns the rows in the points' order. All or nothing, at most 10,000: throws
+   *  `script.bad_value` when they do not all fit, a point is not finite or an index is out of
+   *  range. One call for many rows: each script call costs a few microseconds. */
+  crowdAddMany(crowd: Entity | number, points: Vec3[], goal: number, kind?: number, tag?: number): number[];
+  /** Sends each row of `rows` to its own point, the one at the same place in `to`, as
+   *  `crowdSend` does for one. Returns how many. All or nothing, at most 10,000: throws
+   *  `script.bad_value` when the lists differ in length or a row or point is refused. */
+  crowdSendMany(crowd: Entity | number, rows: number[], to: Vec3[]): number;
   /** A row's look (ANI-12): a second colour (`a` its strength) on the parts the drawing
    *  entity's `CrowdLooks.second_parts` names, a fade (0 to 1), patch `patch` (1 is the first;
    *  0 none) in place `place`, and a hide mask over `CrowdLooks.hide_parts`. Presentation only:
@@ -585,6 +596,11 @@ declare const engine: {
    *  takes it away. Presentation only, never in the state hash, not saved: set it again after a
    *  load. Returns 1. */
   crowdBody(crowd: Entity | number, row: number, body: number): number;
+  /** Draws a row holding clip `clip` of its bake (by number, as `anim_bake_crowd` lists them),
+   *  turned `yaw_degrees` (0 by default), whether it stands or walks: lying asleep, sitting,
+   *  kneeling. `null` lets it walk and idle again. Presentation only: never in the state hash;
+   *  saved with the row. Returns 1. */
+  crowdPose(crowd: Entity | number, row: number, pose: { clip: number; yaw_degrees?: number } | null): number;
   /** Sets body `index` (1 to 65,535) of the body table (ANI-13): one byte (0 to 255) per shape
    *  channel of the bake that draws it, in the bake's channel order (`null` leaves a channel at
    *  the bake's own value), and a stance from 0 (all legs carry) to 1 (only the back pair).
@@ -596,6 +612,10 @@ declare const engine: {
    *  out. One lookup is shared by every call until the rows change, so ask for many rows in
    *  one call. */
   crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][];
+  /** How fast a row walks, times its kind's speed (decision 0950): 1 as its kind, 1.5 on a road,
+   *  0 stands still, at most 10. It lasts until set again or the row is removed, and the walk
+   *  clip plays faster or slower with it. Cheap: call it for the rows that change. Returns 1. */
+  crowdPace(crowd: Entity | number, row: number, pace: number): number;
   /** Sets a row's tag and the two numbers the game owns (read back by `crowdRow`). Returns 1. */
   crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number;
   /** Rows that pass `filter` (0 without a crowd). */

@@ -34,6 +34,11 @@ simulation ever reading it.
   live, arriving or rebuilt cell, else it splits, down to cells. A live cell draws no
   stand-in, so inside the loaded cells a frame is the same with and without the feature.
   The draws go through a bulk draw hook (`mesh:far/...`), so the renderer learns nothing new.
+- **Reading ahead.** The same walk runs between ticks to read what the next frames draw. It
+  covers every eye within an eighth of a cell of the camera (near its split distance a group
+  is read both whole and split), so a moving camera walks again only after that far, or when
+  cells, settings or rebuilt stand-ins change. About a quarter more stand-ins are read than
+  one eye needs; what a frame draws is the same.
 - **Fade.** For `fade_ticks` after a cell goes live its stand-in is drawn see-through,
   fading from 1 to 0 over the real cell; by sim ticks, so a shot is the same every run.
   Cells live when drawing starts do not fade.
