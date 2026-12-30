@@ -59,8 +59,64 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Changed: games keep running while their window is minimized or covered; a game that wants to
   pause there sets `WindowBackground { pause }` (0970, #633).
 - Fixed: the sea no longer throws a wave when ground unloads under open fine water (0962, #642).
+- Changed: crowd rows with targets of their own cost much less on large areas, and restore the
+  same from a save made while routes were being rebuilt. State hashes of scenes that use own
+  targets change (0826, #626).
+- Added: `engine.crowdAddMany` and `engine.crowdSendMany`, and `points` on `crowd_add` and
+  `to_points` on `crowd_send`, add or send many crowd rows in one call, each to its own point
+  (0827, #626).
+- Changed: a moved cost box repaints only the cells it changed: 0.12 ms where 1,000 boxes took 215
+  ms (0828, #626).
+- Fixed: crowd rows go round dear ground and take roads (`NavCost`, ground layer costs); before,
+  they cut straight through. State hashes of games with both change (0829, #626).
+- Added: `engine.crowdPace` sets a crowd row's own pace, 0 to 10 times its kind's speed (0950,
+  #626).
+- Added: `NavWater` reads water depth into walking areas, in bands that cost more or close; waves
+  change no routes (0951, #629).
+- Added: `NavDeck` carries the way over water or a gap on a bridge that can move (0951, #629).
+- Added: `FluidAccess::surfaces` gives surface heights at many points in one call (0951, #629).
+- Fixed: a save made after an obstacle, cost box, link or the ground changed since the last step
+  now loads to the same routes as the game that ran on (0952, #629).
+- Changed: a mesh that is stored anew all the time, such as moving water, no longer pays for
+  simplified copies and an occlusion shape it never uses; `GameMesh::fixed_detail` (0964, #646).
+- Added: `FluidFocusKeep` lets a focus keep its fine tiles only a chosen distance past its radius
+  (0875, #647).
+- Fixed: a lake on a slope with fine tiles falls asleep instead of trickling over the fine edge
+  for ever; state hashes change in scenes with fine tiles (0896, #647).
+- Added: ground changes are numbered (`GroundLog`, `GroundChanges`), so water and navigation also
+  see digs made late in a tick (0897, #647).
+- Added: `FluidWindSettle` lets a wide sea take the wind's tilt at once and read its held wind
+  every `hold_ticks`, so a gusty sea sleeps between wind changes (0878, #647).
+- Changed: a fluid step copies only the awake chunks of each strip, so a wide field with a few
+  pools awake steps about 2.5 times faster, with the same bytes (0879, #647).
+- Added: `FluidRest` pauses a field's step while keeping it drawn and editable; what changed steps
+  once it is lifted (0894, #647).
+- Changed: a coarse field over many tiles not loaded reads their ground tile by tile on the job
+  pool, from the heights alone, about 2.5 times faster with the same bytes (0898, #647).
+- Changed: each ground tile file is opened once when a world loads, without a lookup first (0961,
+  #647).
+- Added: `FluidAccess::depths` gives the water depth at many points in one call, about four times
+  faster than sampling each (0899, #647).
+- Fixed: bodies resting under water fall asleep instead of creeping for ever, so the water rests
+  too; state hashes change in scenes with sunk dynamic bodies (0895, #647).
+- Added: `FluidSettle` on a field lets nearly still water come to rest in seconds instead of
+  minutes, for example round sunk stones in fine tiles (0960, #647).
+- Changed: a fluid step costs less again where nothing counts the water in the air, and its
+  instructions are counted so a loss shows (0963, #647).
+- Fixed: a body that a slow stream drags along its bed no longer falls asleep on its way and
+  stops; state hashes change in scenes where water moves a body slower than the sleep speed (0967,
+  #651).
+- Changed: drawn water on a flat field shares its rims between chunks and fine tiles, so no gaps
+  or dark squares show where they meet; drawing only (0966, #649).
+- Fixed: under `FluidSettle`, a film of water left on a slope no longer keeps its fine tile
+  stepping for ever; state hashes of fields with `FluidSettle` and fine tiles change (0965, #649).
+- Changed: crowds on round worlds find their cells faster: a step takes 9 percent fewer
+  instructions, with the same results (0954, #652).
+- Added: crowd rows can hold a pose, such as lying asleep or sitting, near and far (0953, #650).
+- Added: a game shader whose `vertex` function moves nothing can say `// @still` and keep its
+  contact shade (0955, #653).
 
-Internal: #634, #637, #644.
+Internal: #634, #637, #644, #655.
 
 ## [0.9.0] - 2026-12-24
 
