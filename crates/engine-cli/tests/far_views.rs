@@ -399,7 +399,7 @@ fn walks_after(sim: &mut Sim, what: &str, change: impl FnOnce(&mut Sim)) {
 
 /// The step between ticks walks the stand-ins only when its choice can differ.
 #[test]
-fn a_world_at_rest_is_not_walked_again() {
+fn a_world_is_walked_again_only_when_the_choice_can_differ() {
     let (dir, _) = baked("near", 0.0);
     let agent = Agent::new(dir.path(), true);
     let mut sim = agent.load_sim("world.scene.json", 1).unwrap();
@@ -412,6 +412,22 @@ fn a_world_at_rest_is_not_walked_again() {
         sim.step();
     }
     assert_eq!(walks(&sim), at_rest);
+
+    // An eye that stays within an eighth of a cell of the walked one is not walked again, and
+    // the walk has read everything a frame from there draws.
+    let eye = [START[0], 2500.0, START[1] + 6000.0];
+    let loaded = sim.world.resource::<FarRuntime>().stats().loaded;
+    let near = 0.99 * CELL_M / 8.0;
+    for axis in 0..3 {
+        for step in [-near, near] {
+            let mut from = eye;
+            from[axis] += step;
+            assert!(!frame(&mut sim, from).is_empty());
+            sim.step();
+        }
+    }
+    assert_eq!(walks(&sim), at_rest);
+    assert_eq!(sim.world.resource::<FarRuntime>().stats().loaded, loaded);
 
     walks_after(&mut sim, "the eye moved", |sim| {
         // The camera hangs on the anchor, so its place on the anchor is what moves it.
@@ -461,7 +477,6 @@ fn a_world_at_rest_is_not_walked_again() {
     assert!(sim.world.resource::<FarRuntime>().stats().rebuilt > 0);
 
     // A restored save builds the drawing side anew, so it walks from the start.
-    let eye = [START[0], 2500.0, START[1] + 6000.0];
     let snap = sim.save_state();
     sim.restore(&snap).unwrap();
     assert_eq!(walks(&sim), 0);

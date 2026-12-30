@@ -9,7 +9,7 @@
 use crate::edit::load_pending;
 use crate::observe::{WorldTarget, with_world};
 use crate::{Agent, Op, codes, op};
-use engine_core::module::{CrowdFilter, CrowdRowLook, CrowdTarget};
+use engine_core::module::{CrowdFilter, CrowdRowLook, CrowdRowPose, CrowdTarget};
 use engine_core::{Diagnostic, Errors, Sim};
 use engine_nav::crowd::{self, CrowdSummary};
 use schemars::JsonSchema;
@@ -50,7 +50,8 @@ pub(crate) fn ops() -> Vec<Op> {
             "crowd_look",
             "Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], \
              `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` \
-             alone: the rows' body (ANI-13, 0 none), the look kept.",
+             alone: the rows' body (ANI-13, 0 none), the look kept. `clip` with `yaw_degrees`: \
+             hold that clip, for example lying down (-1: none).",
             true,
             look,
         ),
@@ -323,15 +324,27 @@ pub struct LookInput {
     pub place: Option<u32>,
     pub hide: Option<u32>,
     pub body: Option<u32>,
+    pub clip: Option<i32>,
+    pub yaw_degrees: Option<f32>,
 }
 
 fn look(agent: &mut Agent, input: LookInput) -> Result<CountOutput, Errors> {
-    let only_body = input.second.is_none()
+    if input.yaw_degrees.is_some() && input.clip.is_none_or(|c| c < 0) {
+        return Err(bad("`yaw_degrees` goes with `clip`, the clip the rows hold"));
+    }
+    let pose = input.clip.map(|clip| {
+        u32::try_from(clip).ok().map(|clip| CrowdRowPose {
+            clip,
+            yaw_degrees: input.yaw_degrees.unwrap_or(0.0),
+        })
+    });
+    // A body or a clip given alone leaves the look as it is.
+    let look_kept = input.second.is_none()
         && input.fade.is_none()
         && input.patch.is_none()
         && input.place.is_none()
         && input.hide.is_none()
-        && input.body.is_some();
+        && (input.body.is_some() || pose.is_some());
     let plain = CrowdRowLook::default();
     let l = CrowdRowLook {
         second: input.second.unwrap_or(plain.second),
@@ -342,11 +355,14 @@ fn look(agent: &mut Agent, input: LookInput) -> Result<CountOutput, Errors> {
     };
     let rows = in_session(agent, &input.session, "look", |sim| {
         for &r in &input.rows {
-            if !only_body {
+            if !look_kept {
                 crowd::set_row_look(&mut sim.world, input.crowd, r, l)?;
             }
             if let Some(b) = input.body {
                 crowd::set_row_body(&mut sim.world, input.crowd, r, b)?;
+            }
+            if let Some(p) = pose {
+                crowd::set_row_pose(&mut sim.world, input.crowd, r, p)?;
             }
         }
         Ok(input.rows.len() as u32)
@@ -519,4 +535,62 @@ fn info(agent: &mut Agent, input: InfoInput) -> Result<InfoOutput, Errors> {
         };
         Ok(InfoOutput { tick, crowd, row })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A pose given alone leaves the rows' looks, a look given alone leaves their poses, and -1
+    /// takes a pose away (decision 0953).
+    #[test]
+    fn crowd_look_sets_poses_and_looks_apart() {
+        let dir = engine_host::temp_dir("crowd-pose").unwrap();
+        let scene = json!({ "format": "marionette.scene", "version": 1, "entities": [
+            { "id": 10, "name": "area", "components": {
+                "NavArea": { "size": { "x": 20.0, "y": 4.0, "z": 20.0 }, "cell": 1.0, "max_grade": 1.0,
+                             "step_height": 0.5, "clearance": 0.5 },
+                "Transform": { "translation": { "x": 0.0, "y": 0.0, "z": 0.0 },
+                               "rotation": { "x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0 },
+                               "scale": { "x": 1.0, "y": 1.0, "z": 1.0 } } } },
+            { "id": 100, "name": "crowd", "components": { "Crowd": {
+                "area": 10, "capacity": 8, "arrive_distance": 1.5, "state": [],
+                "goals": [ { "x": 5.0, "y": 0.0, "z": 5.0 } ],
+                "kinds": [ { "name": "walker", "speed": 2.0, "radius": 0.3, "draw": null,
+                             "walk_clip": 0, "idle_clip": 0 } ] } } },
+            { "id": 101, "name": "spawn", "components": { "CrowdSpawn": {
+                "crowd": 100, "count": 4, "per_tick": 4, "at": { "x": -5.0, "y": 0.0, "z": -5.0 },
+                "spread": 2.0, "goal": 0, "kind": 0, "tag": 1 } } }
+        ], "resources": { "FixedStep": { "dt": 0.016666668 } } });
+        std::fs::write(dir.path().join("pose.scene.json"), scene.to_string()).unwrap();
+        let mut agent = Agent::new(dir.path(), false);
+        let started = agent
+            .call("session_start", json!({ "scene": "pose.scene.json", "seed": 1 }))
+            .unwrap();
+        let id = started["session"].as_str().unwrap().to_string();
+        agent
+            .call("session_step", json!({ "session": id, "ticks": 5 }))
+            .unwrap();
+        let mut set = |row: u32, fields: serde_json::Value| {
+            let mut input = json!({ "session": id, "crowd": 100, "rows": [row] });
+            let given = fields.as_object().unwrap().clone();
+            input.as_object_mut().unwrap().extend(given);
+            agent.call("crowd_look", input).unwrap();
+            let w = &crate::session::get_mut(&mut agent, &id).unwrap().sim.world;
+            (
+                crowd::row_look(w, 100, row).map(|l| l.hide),
+                crowd::row_pose(w, 100, row).map(|p| (p.clip, p.yaw_degrees)),
+            )
+        };
+        assert_eq!(set(2, json!({ "hide": 1 })), (Some(1), None));
+        let lying = Some((7, 45.0));
+        assert_eq!(
+            set(2, json!({ "clip": 7, "yaw_degrees": 45.0 })),
+            (Some(1), lying)
+        );
+        assert_eq!(set(2, json!({ "hide": 3 })), (Some(3), lying));
+        assert_eq!(set(2, json!({ "clip": -1 })), (Some(3), None));
+        assert_eq!(set(3, json!({ "clip": 2 })), (None, Some((2, 0.0))));
+    }
 }

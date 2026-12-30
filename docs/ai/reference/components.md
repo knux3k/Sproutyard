@@ -708,7 +708,7 @@ Rust type: `engine_fluid::FluidRest`.
 
 ### `FluidSettle`
 
-On a field's entity: water that is nearly at rest comes to rest soon. In the coarse grid a flow slower than `speed_mm_s` over a difference in level of at most `level_mm` from one cell to the next fades instead of being pulled on. Such trickles are too small to see, but round stones, digs and fine tiles they went on for minutes and kept the water stepping. Faster or steeper water moves as without it, and the volume stays exact; water at rest may stand up to `level_mm` a cell off level (more beside fine tiles, by their own threshold). Decision 0960.
+On a field's entity: water that is nearly at rest comes to rest soon. In the coarse grid a flow slower than `speed_mm_s` over a difference in level of at most `level_mm` from one cell to the next fades instead of being pulled on. Such trickles are too small to see, but round stones, digs and fine tiles they went on for minutes and kept the water stepping. Faster or steeper water moves as without it, and the volume stays exact; water at rest may stand up to `level_mm` a cell off level (more beside fine tiles, by their own threshold). Decision 0960. A fine tile in which next to nothing flows for two seconds stands still, films left on a slope with it, until water, ground, a block or the wind changes in it or about `level_mm` of water over the tile has crossed its edge. Films under 1 mm do not count toward the level the coarse grid sees in a tile. Decision 0965.
 
 Rust type: `engine_fluid::FluidSettle`.
 
@@ -770,7 +770,7 @@ Rust type: `engine_fluid::draw::FluidSurfaceEdge`.
 
 ### `FluidSurfaceHold`
 
-Holds a field's drawn surface while its water barely moves (decision 0868): a changed chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so most of its rebuilds stop; it is compared with what was drawn, never with the last step, so slow drift is drawn once it adds up to `mm`. Two neighbouring chunks may then meet up to `mm` apart at their shared edge; the chunk skirts hide the step.
+Holds a field's drawn surface while its water barely moves (decision 0868): a changed chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so most of its rebuilds stop; it is compared with what was drawn, never with the last step, so slow drift is drawn once it adds up to `mm`. A rebuilt chunk or tile takes the heights its held neighbours are drawn at along their shared edge, so no gap opens between them (decision 0966).
 
 Rust type: `engine_fluid::draw::FluidSurfaceHold`.
 
@@ -1295,6 +1295,16 @@ Rust type: `engine_core::spatial::Material`.
 | `metallic` | number | yes |  |
 | `roughness` | number | yes |  |
 
+### `MaterialMap`
+
+Draws the entity's `Model` through a material map (AST-20, decision 0795): a `.materials.json` file, relative to the scene file, that says by material name which material or game shader each part draws with. Parts that share an entry draw as one call. Presentation only: no system reads it, so a map's contents change no state hash. With a `ShaderMaterial` too, the `ShaderMaterial` draws every part.
+
+Rust type: `engine_core::shader::MaterialMap`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `map` | string | yes | The map file, relative to the scene file (`maps/town.materials.json`). |
+
 ### `MaterialTextures`
 
 Textures for a `Model`: on a built-in shape (`primitive:cube`, `primitive:plane`, ...) they give it a look, on a model file they replace its own textures for every part (decision 0401). Each is a PNG path relative to the scene file or a `builtin:` image; an empty string keeps the model's own texture (none on a built-in shape). Texture coordinates are scaled by `tiling` and then moved by `offset` (1, 1 and 0, 0 change nothing). `Material` and `Tint` still set the factors the textures are multiplied by.
@@ -1463,6 +1473,19 @@ Rust type: `engine_nav::NavCrossing`.
 | `kind` | "Jump" \| "Drop" \| "Ladder" \| "Door" | yes | What a [`NavLink`] is (decision 0487). |
 | `link` | integer | yes | The entity with the `NavLink`. |
 
+### `NavDeck`
+
+A walkable deck over a flat 3D `NavArea` of one floor (decision 0951): a bridge, a pier, a ramp. It turns and tilts with the entity's `Transform` (scale is not used), so it can sit on the bridge itself. Cells whose centre is under it take its height in place of the ground's and are open, whatever lies below (steeper than the area's `max_grade`: closed); agents and crowd rows walk at that height, and `NavWater` measures from it. The way under it is not walkable (one height per cell). Obstacles and `NavCost` boxes on it count. Make it at least 1.5 cells wide, and let each end reach over the bank's edge onto walkable ground within the area's `step_height` of it. Where decks overlap, the higher one counts.
+
+Rust type: `engine_nav::decks::NavDeck`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `length` | number | yes | Metres along the entity's own Z, centred on it. |
+| `surface` | integer | yes | The entity with the `NavArea`. |
+| `top` | number | yes | Metres from the entity's origin up to the walking surface. |
+| `width` | number | yes | Metres along the entity's own X, centred on it. |
+
 ### `NavFloors`
 
 Several floors per cell on a flat 3D area (decision 0488), beside its [`NavArea`]: the ground probe looks below each floor it finds for another, up to `count`, so agents walk on a bridge and under it, or on each storey of a building. Floors are joined where they meet within a step (ramps, stairs) or by a [`NavLink`] (ladders). Without it an area has one height per cell. Ignored in 2D.
@@ -1557,6 +1580,19 @@ Rust type: `engine_nav::NavSurface`.
 | `radius` | number | yes | Ground radius in metres where there is no terrain to probe. |
 | `resolution` | integer | yes | Cells per cube-face edge (6 × resolution² cells; 128 gives cells of about radius / 80 metres). 4 to 1024. |
 | `sea_level` | number | yes | Ground below this distance from the centre is water and not walkable (0 = none). |
+
+### `NavWater`
+
+Beside a flat 3D `NavArea` of one floor (decision 0951): cells under water cost more to walk or are closed, by how deep the water stands above the cell's own ground (a bridge over the water stays dry). Follows the water: the whole area is read in turn, `cells_per_tick` cells a tick, and what changed counts from the end of each round. Reads the fluid field the scripts' fluid calls read (the lowest scene id); cells off the field are dry. A `NavDeck` keeps the cells of a bridge out of the water under it. No effect on a round surface, a 2D area or one with `NavFloors`.
+
+Rust type: `engine_nav::water::NavWater`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bands` | array of object {cost, depth} | yes | At most 4, each from a depth on: the deepest one reached counts. |
+| `cells_per_tick` | integer | yes | Cells read per tick at most (0: 4,096). |
+| `hysteresis` | number | yes | Metres the water must fall below a band's depth before a cell leaves the band, so waves at a band's edge change nothing. |
+| `settle` | number | yes | Seconds a cell must be found shallower before it leaves its band (0: at the next round). Longer than the time between two waves, or cells on a shore change with every wave and make routes again. A cell that comes back soon after waits four times as long the next time, up to 16 times as long. |
 
 ### `NotBaked`
 

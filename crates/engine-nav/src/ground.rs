@@ -543,11 +543,10 @@ pub(crate) fn read_rect(world: &World, s: &mut Surface, r: CellRect, scratch: &m
             let hc = hs[k];
             if hc == NO_GROUND {
                 // Height kept: an agent standing there is not moved; the cell is closed.
-                s.grid.base[c] = 0;
+                *s.decks.ground_of(&mut s.grid, c).1 = 0;
                 rt.pct[c] = 0;
                 continue;
             }
-            s.grid.height[c] = (hc - base_y) as f32 * 0.001;
             // Slope by central differences (one-sided next to no ground).
             let along = |lo: usize, hi: usize| -> f64 {
                 let (l, r) = (hs[lo], hs[hi]);
@@ -563,7 +562,8 @@ pub(crate) fn read_rect(world: &World, s: &mut Surface, r: CellRect, scratch: &m
             let steep = gx * gx + gz * gz > g2;
             let wts = scratch.weights[k];
             let (pct, open) = cell_cost(wts, &layer_pct, spec.cost_number >= 0);
-            s.grid.base[c] = u8::from(!steep && open);
+            let (height, base) = s.decks.ground_of(&mut s.grid, c);
+            (*height, *base) = ((hc - base_y) as f32 * 0.001, u8::from(!steep && open));
             rt.pct[c] = pct;
             costly |= pct != 100;
         }
@@ -687,7 +687,8 @@ pub(crate) fn off_ground(s: &Surface, local: [f32; 3]) -> bool {
         return true;
     }
     let c = s.grid.cell_of(local);
-    g.pct.get(s.grid.column(c) as usize).is_some_and(|&p| p == 0)
+    // A deck over no ground is a place to stand.
+    !s.decks.covers(c) && g.pct.get(s.grid.column(c) as usize).is_some_and(|&p| p == 0)
 }
 
 /// The cell a route aims for: the goal's own, or, when the goal lies where the area has no

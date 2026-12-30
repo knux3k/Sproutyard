@@ -694,6 +694,8 @@ component Material.base_color: object {a, b, g, r}
 component Material.metallic: number
 component Material.roughness: number
 component Material: fields
+component MaterialMap.map: string
+component MaterialMap: fields
 component MaterialTextures.base_color: string
 component MaterialTextures.emissive: string
 component MaterialTextures.metallic_roughness: string
@@ -758,6 +760,11 @@ component NavCost: fields
 component NavCrossing.kind: "Jump" | "Drop" | "Ladder" | "Door"
 component NavCrossing.link: integer
 component NavCrossing: fields
+component NavDeck.length: number
+component NavDeck.surface: integer
+component NavDeck.top: number
+component NavDeck.width: number
+component NavDeck: fields
 component NavFloors.count: integer
 component NavFloors.headroom: number
 component NavFloors: fields
@@ -789,6 +796,11 @@ component NavSurface.radius: number
 component NavSurface.resolution: integer
 component NavSurface.sea_level: number
 component NavSurface: fields
+component NavWater.bands: array of object {cost, depth}
+component NavWater.cells_per_tick: integer
+component NavWater.hysteresis: number
+component NavWater.settle: number
+component NavWater: fields
 component NotBaked: fields
 component Occluder2d.closed: boolean
 component Occluder2d.points: array of object {x, y}
@@ -1521,6 +1533,10 @@ error look.flat_colour
 error look.low_contrast
 error look.text_too_small
 error look.tiny_object
+error material_map.bad_value
+error material_map.format
+error material_map.no_entry
+error material_map.read
 error migrate.deprecated
 error migrate.old_version
 error model.no_meshes
@@ -1822,6 +1838,7 @@ op anim_bake_crowd out.model: string
 op anim_bake_crowd out.more: integer
 op anim_bake_crowd out.no_cards: string | null
 op anim_bake_crowd: mutating
+op anim_bake_parts in.atlas?: integer | null
 op anim_bake_parts in.bake: string
 op anim_bake_parts in.band?: number | null
 op anim_bake_parts in.clearance?: number | null
@@ -1832,9 +1849,11 @@ op anim_bake_parts in.out?: string | null
 op anim_bake_parts in.parts: string
 op anim_bake_parts in.surface: string
 op anim_bake_parts in.tolerance?: number | null
+op anim_bake_parts out.atlas: integer
 op anim_bake_parts out.bytes: integer
 op anim_bake_parts out.file: string
 op anim_bake_parts out.places: array of BakedPlace
+op anim_bake_parts out.slots: array of string
 op anim_bake_parts: mutating
 op anim_blend in.clip: string
 op anim_blend in.fade?: number | null
@@ -2010,6 +2029,13 @@ op asset_list out.kinds: object
 op asset_list out.next_offset: integer | null
 op asset_list out.total: integer
 op asset_list: read-only
+op asset_material_map in.map: string
+op asset_material_map in.model: string
+op asset_material_map out.covered: array of CoveredName
+op asset_material_map out.fallback: array of string
+op asset_material_map out.parts: array of integer
+op asset_material_map out.unused: array of string
+op asset_material_map: read-only
 op asset_search in.all_steps?: boolean
 op asset_search in.kind?: PoolKind | null
 op asset_search in.library?: string | null
@@ -2257,6 +2283,7 @@ op crowd_info out.row: any
 op crowd_info out.tick: integer
 op crowd_info: read-only
 op crowd_look in.body?: integer | null
+op crowd_look in.clip?: integer | null
 op crowd_look in.crowd: integer
 op crowd_look in.fade?: number | null
 op crowd_look in.hide?: integer | null
@@ -2265,6 +2292,7 @@ op crowd_look in.place?: integer | null
 op crowd_look in.rows: array of integer
 op crowd_look in.second?: array | null
 op crowd_look in.session: string
+op crowd_look in.yaw_degrees?: number | null
 op crowd_look out.rows: integer
 op crowd_look: mutating
 op crowd_near in.crowd: integer
@@ -5364,6 +5392,7 @@ script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, go
 script engine.crowdLook: crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number
 script engine.crowdNear: crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][]
 script engine.crowdPace: crowdPace(crowd: Entity | number, row: number, pace: number): number
+script engine.crowdPose: crowdPose(crowd: Entity | number, row: number, pose: { clip: number; yaw_degrees?: number } | null): number
 script engine.crowdPut: crowdPut(entity: Entity | number): number
 script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): number
 script engine.crowdRow: crowdRow(crowd: Entity | number, row: number): CrowdRow | null

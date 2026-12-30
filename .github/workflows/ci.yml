@@ -218,6 +218,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev valgrind
       - name: Instructions of a fluid step (decision 0963; under a minute after the build)
         run: scripts/fluid-step-cost.sh
+      - name: Instructions of a crowd step, flat and round (decision 0954)
+        run: scripts/crowd-step-cost.sh
       - name: Timing budgets (decision 0021; docs/ai/PERFORMANCE.md)
         run: |
           cargo test --release --locked -p engine-cli --test engine_budgets -- --ignored --test-threads=1 --nocapture

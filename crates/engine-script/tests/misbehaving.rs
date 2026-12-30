@@ -292,6 +292,7 @@ fn an_entity_put_back_into_its_crowd_during_a_turn_is_let_go() {
             near: |_, _, _, _, _| Err(String::new()),
             look: |_, _, _, _| Err(String::new()),
             body: |_, _, _, _| Err(String::new()),
+            pose: |_, _, _, _| Err(String::new()),
             add_many: |_, _, _, _, _, _| Err(String::new()),
             send_many: |_, _, _, _| Err(String::new()),
             pace: |_, _, _, _| Err(String::new()),
@@ -435,6 +436,7 @@ fn the_children_of_an_entity_put_back_are_let_go_too() {
 
 const NO_SCATTER: engine_core::module::ScatterAccess = engine_core::module::ScatterAccess {
     take: |_, _, _, _| Err(String::new()),
+    take_many: |_, _, _, _| Err(String::new()),
     put: |_, _| Err(String::new()),
     plant: |_, _, _| Err(String::new()),
     plant_many: |_, _, _, _| Err(String::new()),

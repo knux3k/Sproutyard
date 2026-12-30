@@ -33,6 +33,35 @@ pub struct ShaderMaterial {
     pub textures: Vec<String>,
 }
 
+/// Draws the entity's `Model` through a material map (AST-20, decision 0795): a
+/// `.materials.json` file, relative to the scene file, that says by material name which
+/// material or game shader each part draws with. Parts that share an entry draw as one call.
+/// Presentation only: no system reads it, so a map's contents change no state hash. With a
+/// `ShaderMaterial` too, the `ShaderMaterial` draws every part.
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct MaterialMap {
+    /// The map file, relative to the scene file (`maps/town.materials.json`).
+    pub map: String,
+}
+
+/// Where a model asset string carries its map (`shed.step?map=town.materials.json`);
+/// `engine_assets::material_map::MARK` spells the same.
+pub const MAP_MARK: &str = "?map=";
+
+/// Refuses a map that is not a `.materials.json` file.
+pub fn check_material_map(value: &mut dyn Reflect) -> Result<(), String> {
+    let Some(m) = value.downcast_mut::<MaterialMap>() else {
+        return Err("a value of another type was given for `MaterialMap`".to_string());
+    };
+    if !m.map.ends_with(".materials.json") || m.map.contains(MAP_MARK) {
+        return Err(format!(
+            "map is `{}`; name a `.materials.json` file relative to the scene file",
+            m.map
+        ));
+    }
+    Ok(())
+}
+
 /// Shader sources stored by game code under names (decision 0181). Render data: not in
 /// scenes or the state hash. Changing a source rebuilds its pipelines on the next frame.
 #[derive(Resource, Debug, Clone, Default)]
@@ -133,6 +162,11 @@ pub struct ShaderOptions {
     /// depth copy of its opaque half, as soft particles do; one without costs nothing more.
     /// The depth takes the place of `tex3`, so such a shader has three texture slots.
     pub scene_depth: bool,
+    /// `// @still` (decision 0955): the `vertex` function moves nothing (it works out colours,
+    /// normals, uvs). The model keeps its place in depth passes, contact shade among them, and
+    /// casts its shadow through the standard pipeline. The renderer holds the shader to it: a
+    /// position the function writes is put back.
+    pub still: bool,
     /// `// @texture texN data` (decision 0596): slot N is read as numbers with `textureLoad`
     /// (any image, 32-bit floats included); `game_samp` may not sample it.
     pub data: [bool; MAX_SHADER_TEXTURES],
@@ -167,6 +201,7 @@ impl ShaderOptions {
                 (Some("cut_shadows"), None) => o.cut_shadows = true,
                 (Some("sorted"), None) => o.sorted = true,
                 (Some("scene_depth"), None) => o.scene_depth = true,
+                (Some("still"), None) => o.still = true,
                 // Snippets (decision 0751): the renderer pastes them; nothing to set here.
                 (Some("include"), _) => continue,
                 (Some("texture"), Some(slot)) => {
@@ -200,7 +235,7 @@ impl ShaderOptions {
                 }
                 _ => {
                     return Err(format!(
-                        "line {}: unknown option `// @{rest}` (use blend opaque|alpha|additive, double_sided, cull front|back, no_shadows, no_fog, backdrop, cut_shadows, sorted, scene_depth, texture texN data|layers, include <snippet>)",
+                        "line {}: unknown option `// @{rest}` (use blend opaque|alpha|additive, double_sided, cull front|back, no_shadows, no_fog, backdrop, cut_shadows, sorted, scene_depth, still, texture texN data|layers, include <snippet>)",
                         n + 1
                     ));
                 }
@@ -229,6 +264,12 @@ impl ShaderOptions {
         }
         o.has_vertex = has_fn(source, "vertex");
         o.has_surface = has_fn(source, "surface");
+        if o.still && !o.has_vertex {
+            return Err(
+                "`// @still` says that `fn vertex` moves nothing, and this shader has none: leave the line out"
+                    .into(),
+            );
+        }
         if !o.has_surface && !o.has_vertex {
             return Err("a game shader needs `fn surface(s: ptr<function, Surface>, i: SurfaceIn)` or `fn vertex(v: ptr<function, Vertex>)`".into());
         }
@@ -244,6 +285,11 @@ impl ShaderOptions {
     /// Whether the shader draws into shadow maps.
     pub fn casts_shadows(&self) -> bool {
         self.blend == ShaderBlend::Opaque && !self.no_shadows
+    }
+
+    /// Whether the `vertex` function may move the model: it has one, and it is not `still`.
+    pub fn moves_vertices(&self) -> bool {
+        self.has_vertex && !self.still
     }
 
     /// The texture slots' kinds as bits: slot k's `data` is bit k, its `layers` bit k + 4.
@@ -304,6 +350,12 @@ mod tests {
         assert!(c.cull_front && !c.double_sided);
         assert!(ShaderOptions::parse("// @cull front\n// @double_sided\nfn vertex() {}").is_err());
         assert!(ShaderOptions::parse("// @cull sideways\nfn vertex() {}").is_err());
+        // A `vertex` that moves nothing (decision 0955).
+        let still = ShaderOptions::parse("// @still\nfn vertex() {}").unwrap();
+        assert!(still.has_vertex && still.still && !still.moves_vertices());
+        assert!(v.moves_vertices() && !f.moves_vertices());
+        assert!(ShaderOptions::parse("// @still\nfn surface() {}").is_err());
+        assert!(ShaderOptions::parse("// @still life\nfn vertex() {}").is_err());
         // REN-15 (decision 0596).
         let t = ShaderOptions::parse(
             "// @cut_shadows\n// @texture tex1 data\n// @texture tex3 data layers\nfn surface() {}",

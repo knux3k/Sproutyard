@@ -596,6 +596,11 @@ declare const engine: {
    *  takes it away. Presentation only, never in the state hash, not saved: set it again after a
    *  load. Returns 1. */
   crowdBody(crowd: Entity | number, row: number, body: number): number;
+  /** Draws a row holding clip `clip` of its bake (by number, as `anim_bake_crowd` lists them),
+   *  turned `yaw_degrees` (0 by default), whether it stands or walks: lying asleep, sitting,
+   *  kneeling. `null` lets it walk and idle again. Presentation only: never in the state hash;
+   *  saved with the row. Returns 1. */
+  crowdPose(crowd: Entity | number, row: number, pose: { clip: number; yaw_degrees?: number } | null): number;
   /** Sets body `index` (1 to 65,535) of the body table (ANI-13): one byte (0 to 255) per shape
    *  channel of the bake that draws it, in the bake's channel order (`null` leaves a channel at
    *  the bake's own value), and a stance from 0 (all legs carry) to 1 (only the back pair).

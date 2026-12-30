@@ -828,11 +828,10 @@ fn crowd_near_budgets() {
 /// radius 1 km, crossing where three faces meet (a cube corner), each stream walking 940 m
 /// over the faces as the flat streams cross the centre, measured from an anchor at that
 /// corner through the same world cell bands (about 2,300 rows in band 0 to the flat
-/// crowd's 2,000). Measured on 4 cloud cores: 2.8 to 3.1 ms to the flat crowd's 2.1 to 2.2
-/// (1.3x to 1.5x; a row on a sphere finds its cube-map cell and up vector each tick, NAV-5's
-/// `NavSurface`). PHY-15 asked for 10%: not met, recorded in decision 0608.
+/// crowd's 2,000). The share of the flat crowd's time is printed and not held: it went from
+/// 1.3 to 1.7 with the machine and the run. `scripts/crowd-step-cost.sh` holds both crowds'
+/// instructions instead (decision 0954).
 const CROWD_ROUND_MS: f64 = 4.0;
-const CROWD_ROUND_SHARE: f64 = 1.7;
 
 fn round_crowd_scene() -> String {
     let r = 1000.0f64;
@@ -916,10 +915,6 @@ fn crowd_round_budgets() {
         round_ms / flat_ms * 100.0
     );
     check("10,000 crowd rows on a round world", round_ms, CROWD_ROUND_MS);
-    assert!(
-        round_ms <= CROWD_ROUND_SHARE * flat_ms,
-        "round {round_ms} ms vs flat {flat_ms} ms"
-    );
     let r = call(
         &mut agent,
         "crowd_info",
@@ -2606,6 +2601,63 @@ fn scatter_planting_budgets() {
             let got = (a.plant_many)(&mut sim.world, 2, rows, 0.4).unwrap();
             times.push(t.elapsed().as_secs_f64() * 1000.0);
             assert!(got.iter().flatten().count() > 150, "most spots are free");
+        }
+        times.sort_by(f64::total_cmp);
+        check(what, times[2], budget);
+    }
+}
+
+/// Decision 0857: 300 planted copies taken out in one call, each becoming an entity, from
+/// squares of 20 planted copies.
+const SCATTER_TAKE_300_MS: f64 = 4.0;
+/// The same with a collider on every copy.
+const SCATTER_TAKE_300_COLLIDERS_MS: f64 = 12.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn scatter_taking_budgets() {
+    use engine_core::module::{ScatterAccess, ScatterPlant};
+    let engine = engine_agent::engine::Engine::standard();
+    let held: Vec<ScatterPlant> = (0..2000)
+        .map(|i| {
+            let (square, n) = (i / 20, i % 20);
+            let (x, z) = ((square % 10) as f32, (square / 10) as f32);
+            ScatterPlant {
+                item: 0,
+                stage: 0,
+                at: [
+                    x * 20.0 - 100.0 + (n % 5) as f32 * 3.5,
+                    0.0,
+                    z * 20.0 - 100.0 + (n / 5) as f32 * 4.5,
+                ],
+                turn_degrees: 0.0,
+                scale: 1.0,
+            }
+        })
+        .collect();
+    for (what, radius, budget) in [
+        ("300 copies taken out in one call", "0", SCATTER_TAKE_300_MS),
+        (
+            "300 copies with colliders taken out in one call",
+            "0.3",
+            SCATTER_TAKE_300_COLLIDERS_MS,
+        ),
+    ] {
+        let mut times = Vec::new();
+        for _ in 0..5 {
+            let mut sim = engine
+                .load_text(&bed_scene(radius), None, 1, &dir())
+                .unwrap_or_else(|e| panic!("{e}"));
+            sim.run(1);
+            let a = *sim.world.resource::<ScatterAccess>();
+            let planted = (a.plant_many)(&mut sim.world, 2, &held, 0.0).unwrap();
+            sim.run(1);
+            // Every sixth, so the rows come from many squares.
+            let rows: Vec<u64> = planted.into_iter().flatten().step_by(6).take(300).collect();
+            let t = Instant::now();
+            let got = (a.take_many)(&mut sim.world, None, 2, &rows).unwrap();
+            times.push(t.elapsed().as_secs_f64() * 1000.0);
+            assert_eq!(got.iter().filter(|r| r.is_ok()).count(), 300);
         }
         times.sort_by(f64::total_cmp);
         check(what, times[2], budget);

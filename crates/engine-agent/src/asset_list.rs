@@ -71,6 +71,12 @@ pub(crate) fn ops() -> Vec<Op> {
             info,
         ),
         op(
+            "asset_material_map",
+            "Which material names of a model a material map (`.materials.json`, decision 0795) covers and with which entry, which fall back to their own colour, which entries the model leaves unused, and the parts drawn before and after (parts that share an entry draw as one). Paths relative to the project. A bad map answers with its `material_map.*` code. Read-only.",
+            false,
+            material_map,
+        ),
+        op(
             "asset_check",
             "Problems in the project's art under stable `asset.*` codes (skill sproutyard-find-assets): counts, then a page of findings. Read-only.",
             false,
@@ -712,6 +718,71 @@ fn list(agent: &mut Agent, input: ListInput) -> Result<ListOutput, Errors> {
         assets: page,
         next_offset,
         capped: scan.capped,
+    })
+}
+
+/// Input of `asset_material_map`.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialMapInput {
+    /// The model (glTF or STEP, a piece after `#` allowed), relative to the project.
+    pub model: String,
+    /// The `.materials.json` map, relative to the project.
+    pub map: String,
+}
+
+/// One material name a map covers.
+#[derive(Serialize, JsonSchema)]
+pub struct CoveredName {
+    pub name: String,
+    pub entry: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct MaterialMapOutput {
+    /// Names with an entry, in the model's material order.
+    pub covered: Vec<CoveredName>,
+    /// Names the map lacks: they draw in their own colour (`""` for an unnamed material).
+    pub fallback: Vec<String>,
+    /// Entries no material of this model uses.
+    pub unused: Vec<String>,
+    /// Parts without the map, and with it.
+    pub parts: [usize; 2],
+}
+
+fn material_map(agent: &mut Agent, input: MaterialMapInput) -> Result<MaterialMapOutput, Errors> {
+    use engine_assets::material_map::{self as mm, MaterialMap};
+    agent.resolve(&input.model)?;
+    agent.resolve(&input.map)?;
+    let root = agent.root().to_path_buf();
+    let map = MaterialMap::load(&input.map, &root).map_err(|e| {
+        let mut d = Diagnostic::error(e.code, e.to_string()).file(&e.file);
+        if let Some(entry) = &e.entry {
+            d = d.fix(format!(
+                "fix `{entry}` in the map (docs/ai/CAD.md, Material maps)"
+            ));
+        }
+        Errors::from(d)
+    })?;
+    let model = engine_assets::load_model(&input.model, &root).map_err(|m| {
+        Errors::from(
+            Diagnostic::error(crate::codes::NOT_FOUND, m)
+                .file(&input.model)
+                .fix("`asset_list` shows the project's models"),
+        )
+    })?;
+    let c = mm::coverage(&model, &map);
+    let before = model.parts.len();
+    let after = mm::apply(model, &map).parts.len();
+    Ok(MaterialMapOutput {
+        covered: c
+            .covered
+            .into_iter()
+            .map(|(name, entry)| CoveredName { name, entry })
+            .collect(),
+        fallback: c.fallback,
+        unused: c.unused,
+        parts: [before, after],
     })
 }
 

@@ -431,3 +431,48 @@ fn a_body_asleep_in_water_wakes_when_the_water_changes() {
     let y = pos(&mut s, 2)[1];
     assert!(y < 0.55, "it fell: {y}");
 }
+
+/// A stream drags bodies slowly along its bed for as long as it flows: physics lets a slow body
+/// fall asleep, and one that did so on its way would stop for good (decision 0967).
+#[test]
+fn a_slow_stream_keeps_dragging_what_lies_on_its_bed() {
+    let floor = format!(
+        r#"{{"id":1,"components":{{{},"RigidBody":{{"kind":"Fixed","linear_damping":0.0,"angular_damping":0.0,"gravity_scale":1.0,"lock_rotations":false}},
+        "Collider":{{"shape":{{"Cuboid":{{"half_extents":{{"x":50.0,"y":0.5,"z":50.0}}}}}},"friction":0.5,"restitution":0.0,"density":1000.0,"sensor":false}}}}}}"#,
+        at(0.0, -0.5, 0.0)
+    );
+    // Each stream: flow m/s, depth m. Each box: 0.5 m wide, kg/m3, and whether it moves.
+    let cases = [
+        (0.3, 0.28, 600.0, true),
+        (0.3, 1.0, 1100.0, true),
+        (0.5, 1.0, 1200.0, true),
+        (0.3, 1.0, 1500.0, false),
+    ];
+    let mut list = vec![floor];
+    for (i, (flow, deep, density, _)) in cases.iter().enumerate() {
+        let (id, z) = (10 + i as u64, i as f32 * 6.0);
+        list.push(format!(
+            r#"{{"id":{},"components":{{{},"FluidVolume":{{"size":{{"x":80.0,"y":{},"z":4.0}},"density":1000.0,"drag":2.0,"flow":{{"x":{flow},"y":0.0,"z":0.0}}}}}}}}"#,
+            id + 100,
+            at(0.0, 0.0, z),
+            2.0 * deep
+        ));
+        list.push(crate_at(id, 0.0, 0.25, z, 0.25, *density, ""));
+    }
+    let mut s = load(&scene(&list));
+    let mut along = |ticks: u32| -> Vec<f32> {
+        for _ in 0..ticks {
+            s.step();
+        }
+        (0..cases.len()).map(|i| pos(&mut s, 10 + i as u64)[0]).collect()
+    };
+    let (early, late) = (along(300), along(900));
+    println!("after 300 ticks {early:?}, after 1200 {late:?}");
+    for (i, (flow, deep, density, moves)) in cases.iter().enumerate() {
+        let gone = late[i] - early[i];
+        assert!(
+            if *moves { gone > 0.1 } else { gone.abs() < 0.001 },
+            "{density} kg/m3 in {deep} m at {flow} m/s went {gone} m"
+        );
+    }
+}

@@ -33,16 +33,20 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
+mod changed;
 mod costs;
 pub mod crowd;
 mod debug;
+pub mod decks;
 pub mod grid;
 pub mod ground;
 pub mod search;
 pub mod steer;
+pub mod water;
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
+pub use decks::NavDeck;
 use engine_core::active::Off;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, MoveIntent, SceneRef};
 use engine_core::module::{
@@ -57,6 +61,7 @@ use grid::Grid;
 pub use ground::{NavGround, NavGroundEdge};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+pub use water::{NavWater, NavWaterBand};
 
 /// Stable error codes.
 pub mod codes {
@@ -376,6 +381,10 @@ struct Surface {
     link_ends: BTreeMap<(u32, u32), LinkEnds>,
     /// An area that follows the ground (decision 0494): its waiting changes and costs.
     ground: Option<ground::GroundRt>,
+    /// An area that follows the water on it (decision 0951).
+    water: Option<water::WaterRt>,
+    /// Bridges over it (decision 0951).
+    decks: decks::DeckRt,
     /// A round surface on the ground seam (decision 0359): how its cells find the strip,
     /// worked out on first read.
     round: Option<ground::RoundMap>,
@@ -481,6 +490,9 @@ struct Saved {
     surfaces: BTreeMap<u64, SavedSurface>,
 }
 
+/// An area's water and decks in a snapshot (decision 0951).
+type SavedWet = (Option<water::SavedWater>, decks::SavedDecks);
+
 /// Navigation's runtime: grids, obstacle stamps, routes. Not a scene resource.
 #[derive(Resource, Default)]
 pub struct NavWorld {
@@ -491,8 +503,6 @@ pub struct NavWorld {
     obstacles: BTreeMap<u64, ObstacleRt>,
     /// Agents waiting for a search, oldest first.
     queue: VecDeque<u64>,
-    /// After a restore, obstacles are stamped again without counting as a change.
-    quiet_restamp: bool,
     /// Links as last applied: id and the bits of their values (decision 0487).
     links: Vec<(u64, [u32; 12])>,
     /// Cost boxes as last painted, in id order (decision 0828).
@@ -547,6 +557,8 @@ impl Module for NavModule {
         r.register_component::<NavCrossing>();
         r.register_component::<NavGround>();
         r.register_component::<NavGroundEdge>();
+        r.register_component::<NavWater>();
+        r.register_component::<NavDeck>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -615,14 +627,25 @@ impl Module for NavModule {
             .iter()
             .filter_map(|(id, s)| s.ground.as_ref().map(|g| (*id, g)))
             .collect();
-        // The ground change still owed (decision 0897) comes last, eight bytes, and only
-        // while one waits; the ground map is then written even when empty, to keep the order.
-        let owed = engine_core::ground::GroundChanges::owed(world, nav.ground_seen);
-        if !ground.is_empty() || owed.is_some() {
+        // Areas under water or with decks (decision 0951) come after those, in the same way.
+        let wet: BTreeMap<u64, SavedWet> = nav
+            .surfaces
+            .iter()
+            .filter(|(_, s)| s.water.is_some() || !s.decks.is_empty())
+            .map(|(id, s)| (*id, (s.water.as_ref().map(water::WaterRt::save), s.decks.save())))
+            .collect();
+        // Then what changed since the last step (decision 0952), only when something did; a
+        // ground change still owed (decision 0897) is part of it.
+        let since = changed::Since::of(world, nav);
+        let some = !since.is_empty();
+        if !ground.is_empty() || !wet.is_empty() || some {
             bytes.extend(postcard::to_allocvec(&ground).ok()?);
         }
-        if let Some(n) = owed {
-            bytes.extend_from_slice(&n.to_le_bytes());
+        if !wet.is_empty() || some {
+            bytes.extend(postcard::to_allocvec(&wet).ok()?);
+        }
+        if some {
+            bytes.extend(postcard::to_allocvec(&since).ok()?);
         }
         Some(bytes)
     }
@@ -635,25 +658,23 @@ impl Module for NavModule {
             ))
         };
         let (saved, rest): (Saved, &[u8]) = postcard::take_from_bytes(bytes).map_err(bad)?;
-        let (mut grounds, owed): (BTreeMap<u64, ground::GroundRt>, &[u8]) = if rest.is_empty() {
+        let (mut grounds, rest): (BTreeMap<u64, ground::GroundRt>, &[u8]) = if rest.is_empty() {
             (BTreeMap::new(), rest)
         } else {
             postcard::take_from_bytes(rest).map_err(bad)?
         };
-        let ground_seen = match owed.len() {
-            0 => None,
-            _ => {
-                let Ok(b) = <[u8; 8]>::try_from(owed) else {
-                    return Err(Errors::from(Diagnostic::error(
-                        codes::SNAPSHOT,
-                        "cannot restore navigation state: its ground position is damaged",
-                    )));
-                };
-                Some(u64::from_le_bytes(b))
-            }
+        let (mut wet, rest): (BTreeMap<u64, SavedWet>, &[u8]) = if rest.is_empty() {
+            (BTreeMap::new(), rest)
+        } else {
+            postcard::take_from_bytes(rest).map_err(bad)?
+        };
+        let since: changed::Since = if rest.is_empty() {
+            changed::Since::default()
+        } else {
+            postcard::from_bytes(rest).map_err(bad)?
         };
         let mut nav = world.remove_resource::<NavWorld>().unwrap_or_default();
-        nav.ground_seen = ground_seen;
+        nav.ground_seen = since.ground;
         for (id, s) in saved.surfaces {
             if let Some(surf) = nav.surfaces.get_mut(&id)
                 && surf.grid.base.len() == s.base.len()
@@ -664,6 +685,10 @@ impl Module for NavModule {
                 surf.grid.wall_mm.clear();
                 surf.grid.relink_floors(None);
                 surf.pending = false;
+                let (water, decks) = wet.remove(&id).unwrap_or_default();
+                surf.decks = decks::DeckRt::restored(decks, surf.grid.cells());
+                surf.water = (water.is_some() || surf.water.is_some())
+                    .then(|| water::WaterRt::restored(water, surf.grid.cells()));
                 if let Some(g) = surf.ground.as_mut() {
                     match grounds.remove(&id) {
                         Some(saved) if saved.pct.len() == g.pct.len() => *g = saved,
@@ -678,22 +703,29 @@ impl Module for NavModule {
                 }
             }
         }
-        // A snapshot is taken between ticks, when nothing is marked changed but ground read
-        // in the effects stage (decision 0494), which the next tick's routes check.
-        for surf in nav.surfaces.values_mut() {
-            surf.dirty = surf.ground.as_ref().is_some_and(|g| g.read);
-            surf.dirty_cells.clear();
-            surf.repaint.whole();
-        }
-        nav.obstacles.clear();
-        // Links, doors and cost boxes are placed again from their components, quietly.
-        nav.links.clear();
-        nav.doors.clear();
-        nav.stale = true;
         nav.ids = saved.agents.keys().copied().collect();
         nav.rts = saved.agents.into_values().collect();
         nav.queue = saved.queue;
-        nav.quiet_restamp = true;
+        // Obstacles, links, doors, closed water and costs go back as the last step left them;
+        // what differs from the components now is a change for the next step, as in the world
+        // the snapshot was taken of.
+        nav.obstacles.clear();
+        nav.links.clear();
+        nav.doors.clear();
+        nav.costs.clear();
+        for s in nav.surfaces.values_mut() {
+            water::restamp(s);
+            s.repaint.whole();
+        }
+        nav.stale = true;
+        let mut q = NavQueries::new(world);
+        let list = since.obstacles_then(obstacles_of(world, &mut q.obstacles));
+        sync_obstacles(&mut nav, list, true);
+        let list = since.links_then(links_of(world, &mut q.links));
+        sync_links(&mut nav, &list, true);
+        let list = since.costs_then(costs::boxes_of(world, &mut q.costs));
+        costs::sync(&mut nav, &list, true);
+        since.mark(&mut nav);
         world.insert_resource(nav);
         Ok(())
     }
@@ -716,6 +748,8 @@ type ObstacleQuery =
     QueryState<(&'static SceneId, &'static NavObstacle, Option<&'static Transform>), Without<Off>>;
 type LinkQuery = QueryState<(&'static SceneId, &'static NavLink), Without<Off>>;
 type CostQuery = QueryState<(&'static SceneId, &'static NavCost, Option<&'static Transform>), Without<Off>>;
+type WaterQuery = QueryState<(&'static SceneId, &'static NavWater), Without<Off>>;
+type DeckQuery = QueryState<(&'static SceneId, &'static NavDeck, Option<&'static Transform>), Without<Off>>;
 type AgentQuery = QueryState<
     (
         Entity,
@@ -739,6 +773,8 @@ struct NavQueries {
     obstacles: ObstacleQuery,
     links: LinkQuery,
     costs: CostQuery,
+    water: WaterQuery,
+    decks: DeckQuery,
     agents: AgentQuery,
 }
 
@@ -750,6 +786,8 @@ impl NavQueries {
             obstacles: world.query_filtered(),
             links: world.query_filtered(),
             costs: world.query_filtered(),
+            water: world.query_filtered(),
+            decks: world.query_filtered(),
             agents: world.query_filtered(),
         }
     }
@@ -853,6 +891,8 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries) {
             pending: false,
             link_ends: BTreeMap::new(),
             ground: None,
+            water: None,
+            decks: decks::DeckRt::default(),
             round: None,
         };
         match kind {
@@ -1013,8 +1053,8 @@ fn probe_flat(world: &World, s: &mut Surface, cells: &[u32]) {
     );
     let (Some(_), Some(cast), Some(overlap)) = queries else {
         for &c in cells {
-            s.grid.height[c as usize] = 0.0;
-            s.grid.base[c as usize] = 1;
+            let (h, w) = s.decks.ground_of(&mut s.grid, c as usize);
+            (*h, *w) = (0.0, 1);
         }
         return;
     };
@@ -1069,9 +1109,9 @@ fn probe_flat(world: &World, s: &mut Surface, cells: &[u32]) {
             })
             .collect()
     });
-    for (&c, (h, w)) in cells.iter().zip(results.into_iter().flatten()) {
-        s.grid.height[c as usize] = h;
-        s.grid.base[c as usize] = w;
+    for (&c, now) in cells.iter().zip(results.into_iter().flatten()) {
+        let (h, w) = s.decks.ground_of(&mut s.grid, c as usize);
+        (*h, *w) = now;
     }
 }
 
@@ -1221,13 +1261,14 @@ fn nav_bake(world: &mut World) {
         nav.stale = true;
     }
     follow_ground(world, &mut nav, &mut scratch);
+    water::read(world, &mut nav);
     // Placed now, so the first routes planned next tick (and scripts' queries before them)
     // already have them.
     if nav.stale {
         // Rare (a surface was baked or its ground read): queries made for this call.
         let mut q = NavQueries::new(world);
-        sync_links(world, &mut nav, &mut q, false);
-        costs::sync(world, &mut nav, &mut q, false);
+        sync_links(&mut nav, &links_of(world, &mut q.links), false);
+        costs::sync(&mut nav, &costs::boxes_of(world, &mut q.costs), false);
         nav.stale = false;
     }
     world.insert_resource(nav);
@@ -1306,29 +1347,33 @@ fn update_ledges(s: &mut Surface, rect: Option<[u32; 4]>) {
     let mut changes: Vec<(u32, bool)> = Vec::new();
     for j in j0..=j1.min(h - 1) {
         for i in i0..=i1.min(w - 1) {
-            let mut near = false;
-            'scan: for dj in -k..=k {
-                for di in -k..=k {
-                    let (ni, nj) = (i as i64 + di, j as i64 + dj);
-                    if ni < 0 || nj < 0 || ni >= w as i64 || nj >= h as i64 {
-                        continue;
-                    }
-                    let d2 = ((di * di + dj * dj) as f32) * cell * cell;
-                    if (di != 0 || dj != 0) && d2 > r2 {
-                        continue;
-                    }
-                    if is_ledge(nj as u32 * w + ni as u32) {
-                        near = true;
-                        break 'scan;
-                    }
-                }
-            }
             let c = j * w + i;
+            let near = if s.decks.covers(c) {
+                // Under a deck only what stands higher counts (decision 0951).
+                decks::beside_wall(s, c, step, area.clearance)
+            } else {
+                (-k..=k).any(|dj| {
+                    (-k..=k).any(|di| {
+                        let (ni, nj) = (i as i64 + di, j as i64 + dj);
+                        if ni < 0 || nj < 0 || ni >= w as i64 || nj >= h as i64 {
+                            return false;
+                        }
+                        let d2 = ((di * di + dj * dj) as f32) * cell * cell;
+                        if (di != 0 || dj != 0) && d2 > r2 {
+                            return false;
+                        }
+                        is_ledge(nj as u32 * w + ni as u32)
+                    })
+                })
+            };
             if near != s.ledge[c as usize] {
                 changes.push((c, near));
             }
         }
     }
+    // Told cell by cell: a deck that moves makes a crowd's graph again only round it.
+    let cells: Vec<u32> = changes.iter().map(|c| c.0).collect();
+    s.mark_cells(&cells);
     for (c, near) in changes {
         let b = &mut s.grid.blocks[c as usize];
         *b = if near {
@@ -1337,7 +1382,6 @@ fn update_ledges(s: &mut Surface, rect: Option<[u32; 4]>) {
             b.saturating_sub(1)
         };
         s.ledge[c as usize] = near;
-        s.dirty = true;
     }
 }
 
@@ -1522,9 +1566,9 @@ pub fn bake_with(world: &mut World, surface: u64, f: impl Fn([f32; 3]) -> (f32, 
                 })
                 .collect()
             });
-            for (c, (h, w)) in vals.into_iter().flatten().enumerate() {
-                s.grid.height[c] = h;
-                s.grid.base[c] = w;
+            for (c, now) in vals.into_iter().flatten().enumerate() {
+                let (h, w) = s.decks.ground_of(&mut s.grid, c);
+                (*h, *w) = now;
             }
             for c in one..s.grid.cells() {
                 s.grid.height[c] = grid::ABSENT;
@@ -1677,41 +1721,39 @@ fn script_path(
         .map(|(corners, complete)| engine_core::module::NavRoute { corners, complete }))
 }
 
+/// The bits of a link's values, its surface's id in the last two that are used.
+type LinkKey = [u32; 12];
+
+fn link_key(l: &NavLink) -> LinkKey {
+    let (f, t, surface) = (l.from, l.to, l.surface.0);
+    [
+        f.x.to_bits(),
+        f.y.to_bits(),
+        f.z.to_bits(),
+        t.x.to_bits(),
+        t.y.to_bits(),
+        t.z.to_bits(),
+        l.kind as u32,
+        l.cost.to_bits(),
+        u32::from(l.both_ways) | u32::from(l.open) << 1,
+        surface as u32,
+        (surface >> 32) as u32,
+        0,
+    ]
+}
+
+/// The links there are, in id order. An off link is not there (decision 0342).
+fn links_of(world: &World, q: &mut LinkQuery) -> Vec<(u64, NavLink)> {
+    let mut found: Vec<(u64, NavLink)> = q.iter(world).map(|(id, l)| (id.0, *l)).collect();
+    found.sort_by_key(|f| f.0);
+    found
+}
+
 /// Places links (decision 0487) on their surfaces: link edges and their ends, and the cells
 /// each closed door blocks. Done again when any link changed or a surface was probed; a link
 /// whose surface is not built yet waits.
-fn sync_links(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, quiet: bool) {
-    // An off link is not there (decision 0342).
-    let mut found: Vec<(u64, NavLink)> = q.links.iter(world).map(|(id, l)| (id.0, *l)).collect();
-    found.sort_by_key(|f| f.0);
-    let bits = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()];
-    let keys: Vec<(u64, [u32; 12])> = found
-        .iter()
-        .map(|(id, l)| {
-            let [a, b, c] = bits(l.from);
-            let [d, e, f] = bits(l.to);
-            let kind = l.kind as u32;
-            let flags = u32::from(l.both_ways) | u32::from(l.open) << 1;
-            let sf = l.surface.0;
-            (
-                *id,
-                [
-                    a,
-                    b,
-                    c,
-                    d,
-                    e,
-                    f,
-                    kind,
-                    l.cost.to_bits(),
-                    flags,
-                    sf as u32,
-                    (sf >> 32) as u32,
-                    0,
-                ],
-            )
-        })
-        .collect();
+fn sync_links(nav: &mut NavWorld, found: &[(u64, NavLink)], quiet: bool) {
+    let keys: Vec<(u64, LinkKey)> = found.iter().map(|(id, l)| (*id, link_key(l))).collect();
     if keys == nav.links && !nav.stale {
         return;
     }
@@ -1741,7 +1783,7 @@ fn sync_links(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, quiet: 
         edges.entry(id).or_default();
     }
     let mut all_placed = true;
-    for (id, l) in &found {
+    for (id, l) in found {
         let Some(s) = nav.surfaces.get_mut(&l.surface.0) else {
             continue;
         };
@@ -1834,11 +1876,23 @@ fn no_surface(id: u64) -> Errors {
     .into()
 }
 
-/// Updates obstacle stamps; returns nothing, marks surfaces dirty.
-fn sync_obstacles(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, quiet: bool) {
-    // An off obstacle stops blocking (decision 0342).
-    let mut found: Vec<(u64, NavObstacle, [f32; 3])> = q
-        .obstacles
+/// An obstacle with its world point.
+type Placed = (u64, NavObstacle, [f32; 3]);
+
+/// The bits of an obstacle's values, its surface aside.
+fn obstacle_key(o: &NavObstacle, p: [f32; 3]) -> [u32; 5] {
+    [
+        p[0].to_bits(),
+        p[1].to_bits(),
+        p[2].to_bits(),
+        o.radius.to_bits(),
+        0,
+    ]
+}
+
+/// The obstacles there are, in id order. An off obstacle stops blocking (decision 0342).
+fn obstacles_of(world: &World, q: &mut ObstacleQuery) -> Vec<Placed> {
+    let mut found: Vec<Placed> = q
         .iter(world)
         .map(|(id, o, t)| {
             let t = t.copied().unwrap_or_default().translation;
@@ -1846,6 +1900,11 @@ fn sync_obstacles(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, qui
         })
         .collect();
     found.sort_by_key(|f| f.0);
+    found
+}
+
+/// Updates obstacle stamps; tells the cells that changed, unless `quiet`.
+fn sync_obstacles(nav: &mut NavWorld, found: Vec<Placed>, quiet: bool) {
     let ids: BTreeSet<u64> = found.iter().map(|f| f.0).collect();
     let gone: Vec<u64> = nav
         .obstacles
@@ -1859,13 +1918,7 @@ fn sync_obstacles(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, qui
         }
     }
     for (id, ob, p) in found {
-        let key = [
-            p[0].to_bits(),
-            p[1].to_bits(),
-            p[2].to_bits(),
-            ob.radius.to_bits(),
-            0,
-        ];
+        let key = obstacle_key(&ob, p);
         if let Some(old) = nav.obstacles.get(&id)
             && old.key == key
             && old.surface == ob.surface.0
@@ -2063,10 +2116,12 @@ fn nav_tick(world: &mut World, mut q: Local<NavQueries>) {
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
     let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
     sync_surfaces(world, &mut nav, &mut q);
-    let quiet = std::mem::take(&mut nav.quiet_restamp);
-    sync_obstacles(world, &mut nav, &mut q, quiet);
-    sync_links(world, &mut nav, &mut q, quiet);
-    costs::sync(world, &mut nav, &mut q, quiet);
+    water::take_up(world, &mut nav, &mut q);
+    decks::sync(world, &mut nav, &mut q);
+    water::advance(&mut nav);
+    sync_obstacles(&mut nav, obstacles_of(world, &mut q.obstacles), false);
+    sync_links(&mut nav, &links_of(world, &mut q.links), false);
+    costs::sync(&mut nav, &costs::boxes_of(world, &mut q.costs), false);
     nav.stale = false;
     // Distances to walls (size classes) are measured again where cells changed.
     for s in nav.surfaces.values_mut() {

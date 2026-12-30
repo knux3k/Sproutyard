@@ -143,6 +143,47 @@ fn vertex(v: ptr<function, Vertex>) {
     assert!(rgb(&px, col(1.0), H - 10)[0] > 50, "floor still at x = 1 m");
 }
 
+/// `// @still` (decision 0955): the floor stays where the mesh is, though the function writes a
+/// position, and what else it writes counts.
+#[test]
+fn a_still_vertex_function_colors_the_mesh_and_moves_nothing() {
+    let Some(gpu) = gpu() else { return };
+    let mat = r#"{"shader": "ground", "params": [0.0, 0.0, 1.0], "textures": []}"#;
+    let shadows = r#", "Shadows": {"resolution": 1024, "distance": 20.0, "softness": 1.0}"#;
+    let shot = |src: &str| {
+        let mut sim = stage(Some(mat), shadows);
+        with_shader(&mut sim, "ground", src);
+        // The box casts with the shader too.
+        let shader = ShaderMaterial {
+            shader: "ground".into(),
+            params: vec![0.0, 0.0, 1.0],
+            ..Default::default()
+        };
+        let models: Vec<_> = sim
+            .world
+            .query_filtered::<bevy_ecs::entity::Entity, bevy_ecs::query::With<engine_core::spatial::Model>>()
+            .iter(&sim.world)
+            .collect();
+        for e in models {
+            sim.world.entity_mut(e).insert(shader.clone()); // each entity owns its material
+        }
+        render(&gpu, &sim).unwrap()
+    };
+    let still = shot(
+        "// @still
+fn vertex(v: ptr<function, Vertex>) {
+    (*v).base_color = vec4<f32>(game.params[0].xyz, 1.0);
+    (*v).position.x = (*v).position.x * 0.25;
+}
+",
+    );
+    let shade = rgb(&still, col(-2.0 + 2.0 * 0.6 + 1.3), H / 2);
+    let open = rgb(&still, col(5.0), H / 2);
+    assert!(shade[2] + 40 < open[2], "the box's shadow: {shade:?} vs {open:?}");
+    let worst = still.iter().zip(&shot(TINT)).map(|(a, b)| a.abs_diff(*b)).max();
+    assert!(worst <= Some(1), "not the picture `surface` makes: {worst:?}");
+}
+
 #[test]
 fn blended_and_unlit_shaders_draw_after_opaque_ones() {
     let Some(gpu) = gpu() else { return };

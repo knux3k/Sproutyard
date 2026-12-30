@@ -106,6 +106,8 @@ export function update(self: Entity): void {
   engine.log(close.length, close[0].length);
   engine.crowdLook(5, row, { second: { r: 0.8, g: 0.1, b: 0.1, a: 1 }, fade: 0.5, patch: 2, place: 1, hide: 3 });
   engine.crowdLook(5, row, {});
+  engine.crowdPose(5, row, { clip: 3, yaw_degrees: 90 });
+  engine.crowdPose(5, row, null);
   engine.crowdBody(5, row, 3);
   engine.log(engine.crowdPace(5, row, 1.5), crowdRow?.pace ?? 1);
   engine.bodySet(3, [128, null, 200], 0.5);
