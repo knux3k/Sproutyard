@@ -1,6 +1,6 @@
 # Adds or removes the Sproutyard stand-in headset driver in SteamVR (decision 0910).
 #
-#   .\install.ps1 -Driver <folder holding sproutyard_standin>   add it
+#   .\install.ps1 -Driver <driver folder, or the one above it>   add it
 #   .\install.ps1 -Remove                                        take it out again
 #   .\install.ps1 -Restore <backup folder>                       put SteamVR's two files back
 #
@@ -53,7 +53,8 @@ if ($Remove) {
 }
 
 if (-not $Driver) { throw 'give -Driver <folder>, -Remove or -Restore <backup folder>' }
-$src = if ((Split-Path $Driver -Leaf) -eq 'sproutyard_standin') { $Driver } else { Join-Path $Driver 'sproutyard_standin' }
+# CI's artifact holds the driver's files without their folder, under whatever name it was unpacked.
+$src = if (Test-Path (Join-Path $Driver 'driver.vrdrivermanifest')) { $Driver } else { Join-Path $Driver 'sproutyard_standin' }
 if (-not (Test-Path (Join-Path $src 'driver.vrdrivermanifest'))) { throw "no driver.vrdrivermanifest in $src" }
 if (-not (Test-Path (Join-Path $src 'bin\win64\driver_sproutyard_standin.dll'))) { throw "no bin\win64\driver_sproutyard_standin.dll in $src" }
 New-Item -ItemType Directory -Force (Split-Path $installed) | Out-Null

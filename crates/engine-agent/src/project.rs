@@ -706,7 +706,12 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
             None => None,
         };
         let mut save_host = match &input.saves {
-            Some(dir) => Some(crate::save_host::Saves::open(agent, dir, &mut sim)?),
+            Some(dir) => Some(crate::save_host::Saves::open(
+                agent,
+                dir,
+                &mut sim,
+                input.input.is_none(),
+            )?),
             None => None,
         };
         let host = crate::input_bind::run_with_bindings(

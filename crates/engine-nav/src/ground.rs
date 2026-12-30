@@ -350,6 +350,7 @@ pub(crate) fn read_cells(world: &World, s: &mut Surface, cells: &[u32], scratch:
     }
     if moved {
         s.grid.wall_mm.clear();
+        s.repaint.whole();
         s.dirty = true;
     }
     found.len()
@@ -542,11 +543,10 @@ pub(crate) fn read_rect(world: &World, s: &mut Surface, r: CellRect, scratch: &m
             let hc = hs[k];
             if hc == NO_GROUND {
                 // Height kept: an agent standing there is not moved; the cell is closed.
-                s.grid.base[c] = 0;
+                *s.decks.ground_of(&mut s.grid, c).1 = 0;
                 rt.pct[c] = 0;
                 continue;
             }
-            s.grid.height[c] = (hc - base_y) as f32 * 0.001;
             // Slope by central differences (one-sided next to no ground).
             let along = |lo: usize, hi: usize| -> f64 {
                 let (l, r) = (hs[lo], hs[hi]);
@@ -562,13 +562,16 @@ pub(crate) fn read_rect(world: &World, s: &mut Surface, r: CellRect, scratch: &m
             let steep = gx * gx + gz * gz > g2;
             let wts = scratch.weights[k];
             let (pct, open) = cell_cost(wts, &layer_pct, spec.cost_number >= 0);
-            s.grid.base[c] = u8::from(!steep && open);
+            let (height, base) = s.decks.ground_of(&mut s.grid, c);
+            (*height, *base) = ((hc - base_y) as f32 * 0.001, u8::from(!steep && open));
             rt.pct[c] = pct;
             costly |= pct != 100;
         }
     }
     rt.costly |= costly;
     s.grid.wall_mm.clear();
+    // Costs under the boxes, and heights the boxes are tested against.
+    s.repaint.rect([i0, j0, i1, j1]);
     s.dirty = true;
     // Steps are checked one clearance (and a cell) further out.
     let k = (area.clearance / cell).ceil().max(0.0) as u32 + 1;
@@ -670,13 +673,6 @@ pub(crate) fn read_queued(world: &World, s: &mut Surface, scratch: &mut Scratch)
     done
 }
 
-/// The step costs the grid uses where layers made any cell other than 100 (cells over no
-/// ground count 100: they are blocked anyway). `None`: costs are all 100.
-pub(crate) fn grid_costs(s: &Surface) -> Option<Vec<u16>> {
-    let g = s.ground.as_ref().filter(|g| g.costly)?;
-    Some(g.pct.iter().map(|&p| if p == 0 { 100 } else { p }).collect())
-}
-
 /// Whether a local point lies where the area has no ground: outside it, or over a cell the
 /// seam found no ground for.
 pub(crate) fn off_ground(s: &Surface, local: [f32; 3]) -> bool {
@@ -691,7 +687,8 @@ pub(crate) fn off_ground(s: &Surface, local: [f32; 3]) -> bool {
         return true;
     }
     let c = s.grid.cell_of(local);
-    g.pct.get(s.grid.column(c) as usize).is_some_and(|&p| p == 0)
+    // A deck over no ground is a place to stand.
+    !s.decks.covers(c) && g.pct.get(s.grid.column(c) as usize).is_some_and(|&p| p == 0)
 }
 
 /// The cell a route aims for: the goal's own, or, when the goal lies where the area has no

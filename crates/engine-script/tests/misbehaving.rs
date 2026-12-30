@@ -292,6 +292,10 @@ fn an_entity_put_back_into_its_crowd_during_a_turn_is_let_go() {
             near: |_, _, _, _, _| Err(String::new()),
             look: |_, _, _, _| Err(String::new()),
             body: |_, _, _, _| Err(String::new()),
+            pose: |_, _, _, _| Err(String::new()),
+            add_many: |_, _, _, _, _, _| Err(String::new()),
+            send_many: |_, _, _, _| Err(String::new()),
+            pace: |_, _, _, _| Err(String::new()),
         });
         s.step();
         assert_eq!(events(&s, "script_error"), Vec::<serde_json::Value>::new());
@@ -434,6 +438,8 @@ const NO_SCATTER: engine_core::module::ScatterAccess = engine_core::module::Scat
     take: |_, _, _, _| Err(String::new()),
     put: |_, _| Err(String::new()),
     plant: |_, _, _| Err(String::new()),
+    plant_many: |_, _, _, _| Err(String::new()),
+    occupied: |_, _, _, _| Vec::new(),
     set_stage: |_, _, _, _, _| Err(String::new()),
     set_data: |_, _, _, _| Err(String::new()),
     count: |_, _, _| Err(String::new()),

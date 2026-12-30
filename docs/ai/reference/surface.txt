@@ -156,6 +156,7 @@ cli run --seed?: value
 cli run --settings?: value
 cli run --size?: value
 cli run --ticks?: value
+cli run --title-card?: switch
 cli run --title?: value
 cli run --trace?: value
 cli run --ui-scale?: value
@@ -246,6 +247,7 @@ cli xr --scale?: value
 cli xr --seed?: value
 cli xr --settings?: value
 cli xr --ticks?: value
+cli xr --title-card?: switch
 cli xr <scene>?: value
 cli xr: command
 component AngularVelocity.x: number
@@ -450,8 +452,14 @@ component FluidFine: fields
 component FluidFocus.field: integer
 component FluidFocus.radius: number
 component FluidFocus: fields
+component FluidFocusKeep.m: number
+component FluidFocusKeep: fields
 component FluidIgnore: fields
 component FluidNoWind: fields
+component FluidRest: fields
+component FluidSettle.level_mm: number
+component FluidSettle.speed_mm_s: number
+component FluidSettle: fields
 component FluidSink.field: integer
 component FluidSink.kind: string
 component FluidSink.radius: number
@@ -485,6 +493,9 @@ component FluidVolume: fields
 component FluidWindRest.calm_mps: number
 component FluidWindRest.step_mps: number
 component FluidWindRest: fields
+component FluidWindSettle.held: string
+component FluidWindSettle.hold_ticks: integer
+component FluidWindSettle: fields
 component Follow.gain: number
 component Follow.target: integer
 component Follow: fields
@@ -745,6 +756,11 @@ component NavCost: fields
 component NavCrossing.kind: "Jump" | "Drop" | "Ladder" | "Door"
 component NavCrossing.link: integer
 component NavCrossing: fields
+component NavDeck.length: number
+component NavDeck.surface: integer
+component NavDeck.top: number
+component NavDeck.width: number
+component NavDeck: fields
 component NavFloors.count: integer
 component NavFloors.headroom: number
 component NavFloors: fields
@@ -776,6 +792,11 @@ component NavSurface.radius: number
 component NavSurface.resolution: integer
 component NavSurface.sea_level: number
 component NavSurface: fields
+component NavWater.bands: array of object {cost, depth}
+component NavWater.cells_per_tick: integer
+component NavWater.hysteresis: number
+component NavWater.settle: number
+component NavWater: fields
 component NotBaked: fields
 component Occluder2d.closed: boolean
 component Occluder2d.points: array of object {x, y}
@@ -1682,6 +1703,7 @@ error settings.file
 error settings.game_key
 error settings.unknown_key
 error sfx.other_record
+error sim.restore_stopped
 error sprite.atlas
 error sprite.no_region
 error standin.no_driver
@@ -2204,11 +2226,12 @@ op crash_replay out.snapshot_tick: integer
 op crash_replay out.state_hash: string | null
 op crash_replay out.tick: integer
 op crash_replay: read-only
-op crowd_add in.at: array of number
+op crowd_add in.at?: array of number
 op crowd_add in.count?: integer | null
 op crowd_add in.crowd: integer
 op crowd_add in.goal: integer
 op crowd_add in.kind?: integer | null
+op crowd_add in.points?: array | null
 op crowd_add in.session: string
 op crowd_add in.spread?: number | null
 op crowd_add in.tag?: integer | null
@@ -2242,6 +2265,7 @@ op crowd_info out.row: any
 op crowd_info out.tick: integer
 op crowd_info: read-only
 op crowd_look in.body?: integer | null
+op crowd_look in.clip?: integer | null
 op crowd_look in.crowd: integer
 op crowd_look in.fade?: number | null
 op crowd_look in.hide?: integer | null
@@ -2250,6 +2274,7 @@ op crowd_look in.place?: integer | null
 op crowd_look in.rows: array of integer
 op crowd_look in.second?: array | null
 op crowd_look in.session: string
+op crowd_look in.yaw_degrees?: number | null
 op crowd_look out.rows: integer
 op crowd_look: mutating
 op crowd_near in.crowd: integer
@@ -2278,6 +2303,7 @@ op crowd_send in.session: string
 op crowd_send in.tag?: integer | null
 op crowd_send in.to_entity?: integer | null
 op crowd_send in.to_point?: array | null
+op crowd_send in.to_points?: array | null
 op crowd_send in.to_row?: integer | null
 op crowd_send out.rows: integer
 op crowd_send: mutating
@@ -4722,6 +4748,8 @@ resource BuildVariant.name: string
 resource BuildVariant: fields
 resource ChromaticAberration.intensity: number
 resource ChromaticAberration: fields
+resource CloseNotice.wait_ms: integer
+resource CloseNotice: fields
 resource CloudQuality.half_resolution: boolean
 resource CloudQuality: fields
 resource Clouds.cover: number
@@ -5006,6 +5034,8 @@ resource Wind.direction: object {x, y, z}
 resource Wind.gustiness: number
 resource Wind.strength: number
 resource Wind: fields
+resource WindowBackground.pause: boolean
+resource WindowBackground: fields
 resource WindowControl.close: boolean
 resource WindowControl.lock_cursor: boolean
 resource WindowControl: fields
@@ -5035,6 +5065,8 @@ rust engine_sdk::CollisionLayers: struct
 rust engine_sdk::Contact: struct
 rust engine_sdk::Counting: struct
 rust engine_sdk::Diagnostic: struct
+rust engine_sdk::EffectsSet: enum
+rust engine_sdk::EndSet: enum
 rust engine_sdk::Engine: struct
 rust engine_sdk::EngineBuilder: struct
 rust engine_sdk::EngineEvent: struct
@@ -5052,6 +5084,7 @@ rust engine_sdk::FluidEdges: enum
 rust engine_sdk::FluidField: struct
 rust engine_sdk::FluidFine: struct
 rust engine_sdk::FluidFocus: struct
+rust engine_sdk::FluidFocusKeep: struct
 rust engine_sdk::FluidGround: enum
 rust engine_sdk::FluidIgnore: struct
 rust engine_sdk::FluidLedger: struct
@@ -5065,9 +5098,11 @@ rust engine_sdk::FluidVolume: struct
 rust engine_sdk::GameBody: struct
 rust engine_sdk::Grabbable: struct
 rust engine_sdk::GroundAccess: struct
+rust engine_sdk::GroundChanges: struct
 rust engine_sdk::GroundEdit: struct
 rust engine_sdk::GroundEditMode: enum
 rust engine_sdk::GroundFaces: struct
+rust engine_sdk::GroundLog: struct
 rust engine_sdk::GroundPoint: struct
 rust engine_sdk::GroundRead: struct
 rust engine_sdk::GroundRect: struct
@@ -5082,8 +5117,11 @@ rust engine_sdk::HandPose: struct
 rust engine_sdk::HandPoseState: struct
 rust engine_sdk::HandState: struct
 rust engine_sdk::HandTarget: struct
+rust engine_sdk::InputSet: enum
 rust engine_sdk::JoinFn: type
 rust engine_sdk::Kind: enum
+rust engine_sdk::LiveEffectsSet: enum
+rust engine_sdk::LogicSet: enum
 rust engine_sdk::MigrationAction: enum
 rust engine_sdk::MigrationFile: enum
 rust engine_sdk::MigrationStep: struct
@@ -5095,6 +5133,7 @@ rust engine_sdk::OpInfo: struct
 rust engine_sdk::Part: struct
 rust engine_sdk::PartFns: struct
 rust engine_sdk::PartMigrate: struct
+rust engine_sdk::PhysicsSet: enum
 rust engine_sdk::Position: struct
 rust engine_sdk::Precipitation: struct
 rust engine_sdk::PrecipitationKind: enum
@@ -5124,6 +5163,7 @@ rust engine_sdk::Scene: struct
 rust engine_sdk::SceneDir: struct
 rust engine_sdk::SceneId: struct
 rust engine_sdk::SceneRef: struct
+rust engine_sdk::ScriptSet: enum
 rust engine_sdk::Severity: enum
 rust engine_sdk::Sim: struct
 rust engine_sdk::SimClock: struct
@@ -5215,6 +5255,7 @@ script CrowdRow.band: band: number
 script CrowdRow.data: data: [number, number]
 script CrowdRow.goal: goal: number
 script CrowdRow.kind: kind: number
+script CrowdRow.pace: pace: number
 script CrowdRow.position: position: Vec3
 script CrowdRow.status: status: "waiting" | "moving" | "arrived" | "blocked" | "out"
 script CrowdRow.tag: tag: number
@@ -5325,20 +5366,25 @@ script engine.cells: readonly cells: {
 script engine.clone: clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity
 script engine.command: command(name: string, help?: string): void
 script engine.crowdAdd: crowdAdd(crowd: Entity | number, at: Vec3, goal: number, kind?: number, tag?: number): number
+script engine.crowdAddMany: crowdAddMany(crowd: Entity | number, points: Vec3[], goal: number, kind?: number, tag?: number): number[]
 script engine.crowdBody: crowdBody(crowd: Entity | number, row: number, body: number): number
 script engine.crowdCount: crowdCount(crowd: Entity | number, filter?: CrowdFilter): number
 script engine.crowdGoal: crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number
 script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, goal: number): number
 script engine.crowdLook: crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number
 script engine.crowdNear: crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][]
+script engine.crowdPace: crowdPace(crowd: Entity | number, row: number, pace: number): number
+script engine.crowdPose: crowdPose(crowd: Entity | number, row: number, pose: { clip: number; yaw_degrees?: number } | null): number
 script engine.crowdPut: crowdPut(entity: Entity | number): number
 script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): number
 script engine.crowdRow: crowdRow(crowd: Entity | number, row: number): CrowdRow | null
 script engine.crowdSend: crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number
+script engine.crowdSendMany: crowdSendMany(crowd: Entity | number, rows: number[], to: Vec3[]): number
 script engine.crowdSetData: crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number
 script engine.crowdTake: crowdTake(crowd: Entity | number, row: number): Entity
 script engine.curve: curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number }
 script engine.debug: readonly debug: {
+script engine.deleteSave: deleteSave(slot: string): void
 script engine.destroy: destroy(entity: Entity | number, seconds?: number): void
 script engine.dt: readonly dt: number
 script engine.ease: ease(name: Easing, t: number): number

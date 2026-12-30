@@ -30,6 +30,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+mod card;
 pub mod controls;
 pub mod gpu;
 mod vignette;
@@ -102,6 +103,8 @@ pub struct XrOptions {
     /// Put every frame's interval, render CPU time and display periods in the report
     /// (`frame_list`, at most [`FRAME_LIST_MAX`] frames).
     pub frame_list: bool,
+    /// Show the engine's start card before the first tick (decision 0940).
+    pub title_card: bool,
 }
 
 /// Most frames kept in a report's `frame_list` (about 25 minutes at 90 Hz); later frames are
@@ -131,6 +134,7 @@ impl Default for XrOptions {
             base_dir: PathBuf::from("."),
             app_name: "Sproutyard".into(),
             frame_list: false,
+            title_card: false,
         }
     }
 }
@@ -230,6 +234,9 @@ struct Base {
     hand_tracking: bool,
     /// The runtime offers the Steam Frame controller profile (decision 0727).
     frame_profile: bool,
+    /// Controller profiles whose extension the runtime offers and the instance enabled
+    /// (decision 0913).
+    extension_profiles: Vec<&'static str>,
 }
 
 /// The application name as runtimes may use it: SteamVR builds file names from it (saved
@@ -275,6 +282,7 @@ fn instance(app_name: &str) -> Result<Base, XrError> {
     if frame_profile {
         ext.other.push(controls::FRAME_EXTENSION.as_bytes().to_vec());
     }
+    let extension_profiles = controls::enable_extension_profiles(&available, &mut ext);
     let instance = entry
         .create_instance(
             &xr::ApplicationInfo {
@@ -302,6 +310,7 @@ fn instance(app_name: &str) -> Result<Base, XrError> {
         system,
         hand_tracking,
         frame_profile,
+        extension_profiles,
     })
 }
 
@@ -352,6 +361,7 @@ pub fn probe() -> Result<Value, Errors> {
         "position_tracking": sys.tracking_properties.position_tracking,
         "hand_tracking": base.hand_tracking,
         "frame_controller_profile": base.frame_profile,
+        "extension_controller_profiles": base.extension_profiles,
     }))
 }
 
@@ -431,14 +441,59 @@ fn mat(t: engine_core::spatial::Vec3, q: engine_core::spatial::Quat) -> glam::Ma
     )
 }
 
+/// The play space in the world: where the room's floor origin is (with the rig's height
+/// offset), without scale, and the rig's `ViewScale` (decision 0447) the room is seen at.
+struct PlaySpace {
+    room: glam::Mat4,
+    scale: f32,
+}
+
+impl PlaySpace {
+    /// Where an eye with pose `local` in the room (metres) is in the world. The view scale
+    /// moves the eye out from the room's origin (eye distance and height grow with it) but is
+    /// not part of the result, so the eye's view space is in world metres as a window camera's
+    /// is, and the near and far planes the camera's `ViewScale` already scaled keep their
+    /// meaning (decision 0901). At scale 1 the eye is placed exactly as before.
+    fn eye(&self, local: glam::Mat4) -> glam::Mat4 {
+        if self.scale == 1.0 {
+            return self.room * local;
+        }
+        let (_, rotation, translation) = local.to_scale_rotation_translation();
+        self.room * glam::Mat4::from_rotation_translation(rotation, translation * self.scale)
+    }
+}
+
+/// The eye's view of the frame for one OpenXR view: pose `local` in the room, field of view
+/// `fov`, the near and far planes and clear colour of `cam`.
+fn eye_view(
+    space: &PlaySpace,
+    local: glam::Mat4,
+    fov: &xr::Fovf,
+    cam: &engine_render::extract::CameraData,
+) -> View {
+    let (near, far) = match cam.camera.projection {
+        engine_core::spatial::Projection::Perspective { near, far, .. } => (near, far),
+        engine_core::spatial::Projection::Orthographic { near, far, .. } => (near.max(0.01), far),
+    };
+    let world = space.eye(local);
+    let c = cam.camera.clear_color;
+    View {
+        view: world.inverse(),
+        proj: projection(fov, near, far),
+        eye: world.w_axis.truncate(),
+        clear: [c.r, c.g, c.b, c.a],
+    }
+}
+
 /// Where the play space is in the world: the camera's rig (with its height offset), or the
 /// camera itself when it is not tracked.
-fn play_space(sim: &mut Sim, camera: u64, pace: &Pacer) -> glam::Mat4 {
+fn play_space(sim: &mut Sim, camera: u64, pace: &Pacer) -> PlaySpace {
     let world = &mut sim.world;
     let mut q = world.query::<(Entity, &SceneId)>();
     let ids: BTreeMap<u64, Entity> = q.iter(world).map(|(e, id)| (id.0, e)).collect();
+    let unscaled = |room| PlaySpace { room, scale: 1.0 };
     let Some(&cam) = ids.get(&camera) else {
-        return glam::Mat4::IDENTITY;
+        return unscaled(glam::Mat4::IDENTITY);
     };
     // Rig or camera, blended between the last two ticks under `FrameInterpolation` (0410).
     let placed = |world: &bevy_ecs::world::World, e: Entity, id: u64| {
@@ -461,14 +516,14 @@ fn play_space(sim: &mut Sim, camera: u64, pace: &Pacer) -> glam::Mat4 {
         let h = world.get::<XrRig>(rig).map_or(0.0, |r| r.height_offset);
         // The rig's `ViewScale` (decision 0447) scales the tracked space: eye distance and
         // height grow with it. A rig without one is placed exactly as before.
-        let space = placed(world, rig, t.rig.0);
-        let space = match world.get::<engine_core::frame::ViewScale>(rig).map(|v| v.get()) {
-            Some(s) if s != 1.0 => space * glam::Mat4::from_scale(glam::Vec3::splat(s)),
-            _ => space,
-        };
-        return space * glam::Mat4::from_translation(glam::Vec3::new(0.0, h, 0.0));
+        let scale = world
+            .get::<engine_core::frame::ViewScale>(rig)
+            .map_or(1.0, engine_core::frame::ViewScale::get);
+        let room =
+            placed(world, rig, t.rig.0) * glam::Mat4::from_translation(glam::Vec3::new(0.0, h * scale, 0.0));
+        return PlaySpace { room, scale };
     }
-    placed(world, cam, camera)
+    unscaled(placed(world, cam, camera))
 }
 
 fn feed(sim: &mut Sim, events: &[engine_input::InputEvent]) -> Result<(), Errors> {
@@ -493,7 +548,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         .system_properties(system)
         .map_err(session_err("headset properties"))?;
     let mut controls = controls::Controls::new(xi)?;
-    controls.suggest(xi, base.frame_profile)?;
+    controls.suggest(xi, base.frame_profile, &base.extension_profiles)?;
     let (gpu, vk) = gpu::create(xi, system)?;
     // SAFETY: the handles are the Vulkan objects the runtime made for this system.
     let (session, mut frame_wait, mut frame_stream) = unsafe {
@@ -580,6 +635,23 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     let mut shots = engine_render::ShotDraws::for_renderer(&renderer);
     renderer.set_streaming(true);
     let vignette = vignette::Vignette::new(&gpu.device, format);
+    // The start card (decision 0940): a card that cannot be made is told and left out.
+    let mut problems: Vec<String> = Vec::new();
+    let mut card = None;
+    let mut card_frames: u64 = 0;
+    if opts.title_card {
+        match card::CardLayer::new(&session, &gpu, format) {
+            Ok(c) => card = Some(c),
+            Err(e) => problems.push(e.message),
+        }
+    }
+
+    // Scene changes and save loads build their world off this thread while frames go on
+    // (decisions 0909 and 0918): the loading card shows meanwhile, placed in the world.
+    sim.hold_scene_changes(true);
+    let mut loading = engine_render::loading::SceneLoading::new();
+    let mut load_layer: Option<card::LoadingLayer> = None;
+    let mut loading_frames: u64 = 0;
 
     // Tick accumulator and the placements of the tick before (decision 0410).
     // A headset's ticks may use 4 ms of a frame while fast forward is asked (0357).
@@ -589,9 +661,13 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     let mut event_buf = xr::EventDataBuffer::new();
     let mut running = false;
     let mut states: Vec<String> = Vec::new();
+    let mut states_at: Vec<f64> = Vec::new();
+    let mut steps = FirstFrame::default();
     let mut frames: u64 = 0;
     let mut rendered: u64 = 0;
     let mut exit_requested = false;
+    // Whether the game closed itself after hearing the runtime end the session (0917).
+    let mut closed_by_game: Option<bool> = None;
     let mut cpu_ms = Vec::new();
     let mut loop_ms = Vec::new();
     // Late frames as the runtime saw them (decision 0707): its predicted display time skips
@@ -604,7 +680,6 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     let mut frames_unlisted: u64 = 0;
     let mut last_wait: Option<Instant> = None;
     let mut max_tracked = 0usize;
-    let mut problems: Vec<String> = Vec::new();
     // What could not be drawn and was told already (decision 0773).
     let mut undrawn = engine_render::Problems::default();
     let started = Instant::now();
@@ -615,6 +690,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
             match event {
                 xr::Event::SessionStateChanged(e) => {
                     states.push(format!("{:?}", e.state()).to_lowercase());
+                    states_at.push((started.elapsed().as_secs_f64() * 1000.0).round() / 1000.0);
                     match e.state() {
                         xr::SessionState::READY => {
                             session
@@ -623,6 +699,18 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                             running = true;
                         }
                         xr::SessionState::STOPPING => {
+                            // The runtime ends the session (the player quit from its menu):
+                            // a game that asked hears it first (decision 0917). After the
+                            // game's own `WindowControl.close` it already knows, and under the
+                            // start card (0940) no tick has run, so it has nothing to save.
+                            if !exit_requested
+                                && card.is_none()
+                                && let Some(wait) = engine_core::ui::CloseNotice::wait(
+                                    sim.world.get_resource::<engine_core::ui::CloseNotice>(),
+                                )
+                            {
+                                closed_by_game = Some(hear_close(&mut sim, &mut pace, hooks, wait)?);
+                            }
                             session.end().map_err(session_err("end session"))?;
                             running = false;
                         }
@@ -631,6 +719,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                     }
                 }
                 xr::Event::InstanceLossPending(_) => break 'main,
+                xr::Event::InteractionProfileChanged(_) => controls.profiles_changed(xi, &session),
                 _ => {}
             }
         }
@@ -655,7 +744,13 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         // After asking to exit, frames keep going (empty) until the runtime stops the
         // session, as the OpenXR spec requires.
 
+        steps.frame(rendered);
         let fs = frame_wait.wait().map_err(session_err("wait frame"))?;
+        steps.mark(if rendered == 0 {
+            "wait_frame"
+        } else {
+            "next_wait_frame"
+        });
         let now = Instant::now();
         if let Some(l) = last_wait {
             loop_ms.push((now - l).as_secs_f64() * 1000.0);
@@ -679,28 +774,187 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         // Input for the next tick, sampled for when this frame will be seen.
         let reading = controls.read(&session, &spaces, &space, t, sim.tick(), &mut last_inputs);
         max_tracked = max_tracked.max(reading.tracked_sources);
-        if let Err(e) = hooks.inputs(&mut sim, &reading.events) {
-            result = Err(e);
-            break;
+        // The start card (decision 0940): a press skips it, and nothing read while it shows
+        // reaches the game. It holds while the world's models still stream in.
+        let mut card_look = None;
+        if let Some(c) = card.as_mut() {
+            let now = Instant::now();
+            if reading.events.iter().any(card::skips) {
+                c.timer.skip();
+            }
+            let ready = frames > 0 && renderer.models_loading() == 0;
+            card_look = if fs.should_render && !exit_requested {
+                c.timer.look(now, ready)
+            } else {
+                // Nothing is shown this frame (the headset is off the face, or the run is
+                // ending): the card's clock waits, so it is not used up unseen.
+                Some(engine_render::title_card::CardLook {
+                    content: 0.0,
+                    cover: 1.0,
+                })
+            };
+            if card_look.is_none() {
+                // Done: the runtime's images go with the swapchain, so the GPU finishes first.
+                let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+                card = None;
+            }
         }
-        hooks.hands(&mut sim, &reading.joints);
+        if let Some(look) = card_look {
+            // No tick, and the card's time is not owed to the simulation.
+            last_display = None;
+            let mut shown = false;
+            if fs.should_render && !exit_requested {
+                let frame: FrameData = pace.extract(&sim.world);
+                match undrawn.sift(renderer.prepare(&frame)) {
+                    Ok(found) => found.iter().for_each(|d| hooks.problem(d)),
+                    Err(e) => {
+                        result = Err(e);
+                        break;
+                    }
+                }
+                if let Some(c) = card.as_mut() {
+                    if let Ok((_, views)) =
+                        session.locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, t, &space)
+                    {
+                        c.quad.place(&views);
+                    }
+                    match c.draw(&gpu, look) {
+                        Ok(()) => shown = true,
+                        Err(e) => problems.push(e.message),
+                    }
+                }
+            }
+            let layer = card.as_ref().filter(|_| shown).and_then(|c| c.quad.layer(&space));
+            match &layer {
+                Some(l) => frame_stream.end(t, blend, &[l]),
+                None => frame_stream.end(t, blend, &[]),
+            }
+            .map_err(session_err("end frame"))?;
+            frames += 1;
+            card_frames += 1;
+            continue;
+        }
+        // While a scene loads nothing read reaches the game and no tick runs (decision 0918).
+        if !loading.busy() {
+            if let Err(e) = hooks.inputs(&mut sim, &reading.events) {
+                result = Err(e);
+                break;
+            }
+            hooks.hands(&mut sim, &reading.joints);
+            steps.mark("inputs");
 
-        // Catch the simulation up with display time, in fixed ticks.
-        if let Some(prev) = last_display {
-            // Scaled by `TimeControl.scale` (decision 0340); capped at 8 ticks.
-            let elapsed = (t.as_nanos() - prev) as f64 * 1e-9;
-            pace.add(elapsed, &sim.world);
+            // Catch the simulation up with display time, in fixed ticks.
+            if let Some(prev) = last_display {
+                // Scaled by `TimeControl.scale` (decision 0340); capped at 8 ticks.
+                let elapsed = (t.as_nanos() - prev) as f64 * 1e-9;
+                pace.add(elapsed, &sim.world);
+            }
+            last_display = Some(t.as_nanos());
+            while pace.due(&sim.world) && !opts.max_ticks.is_some_and(|m| sim.tick() >= m) {
+                // A tick asked for a scene change, or a save load builds its world: no tick
+                // runs until it is in place.
+                if sim.held_scene_change().is_some() || sim.building() {
+                    break;
+                }
+                pace.step(&mut sim);
+                hooks.tick(&mut sim);
+            }
         }
-        last_display = Some(t.as_nanos());
-        while pace.due(&sim.world) && !opts.max_ticks.is_some_and(|m| sim.tick() >= m) {
-            pace.step(&mut sim);
-            hooks.tick(&mut sim);
+        // The next world is built off this thread and put in place here (decision 0918).
+        let step = loading.update(&mut sim, renderer.models_loading());
+        if step == engine_render::loading::LoadStep::Done {
+            // As the window does: the loading's time is not owed to the simulation, and what
+            // the old scene drew and the new one does not goes.
+            pace.reset();
+            last_display = None;
+            renderer.trim(&pace.extract(&sim.world));
         }
         hooks.after_ticks(&mut sim);
+        if loading.busy() {
+            last_display = None;
+            let mut shown = false;
+            if fs.should_render && !exit_requested {
+                if loading.uploading() {
+                    // The new world's meshes, textures and pipelines come in behind the card a
+                    // few milliseconds a frame, and its models stream in (decision 0919).
+                    let frame: FrameData = pace.extract(&sim.world);
+                    let (found, left) = renderer.prepare_step(&frame);
+                    match undrawn.sift(found) {
+                        Ok(found) => found.iter().for_each(|d| hooks.problem(d)),
+                        Err(e) => {
+                            result = Err(e);
+                            break;
+                        }
+                    }
+                    loading.prepared(left);
+                }
+                if load_layer.as_ref().is_none_or(|l| l.loading != loading.count()) {
+                    // A new loading's card: the old one's images go first, after the GPU.
+                    if load_layer.is_some() {
+                        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+                        load_layer = None;
+                    }
+                    match card::LoadingLayer::new(&session, &gpu, format, &loading, &opts.base_dir) {
+                        Ok(l) => load_layer = Some(l),
+                        Err(e) => problems.push(e.message),
+                    }
+                }
+                if let Some(l) = load_layer.as_mut() {
+                    if let Ok((_, views)) =
+                        session.locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, t, &space)
+                    {
+                        l.quad.place(&views);
+                    }
+                    match l.draw(&gpu, loading.card().2) {
+                        Ok(()) => shown = true,
+                        Err(e) => problems.push(e.message),
+                    }
+                }
+            }
+            let layer = load_layer
+                .as_ref()
+                .filter(|_| shown)
+                .and_then(|l| l.quad.layer(&space));
+            match &layer {
+                Some(l) => frame_stream.end(t, blend, &[l]),
+                None => frame_stream.end(t, blend, &[]),
+            }
+            .map_err(session_err("end frame"))?;
+            // Listed like any frame, with no eye drawing time.
+            if opts.frame_list && !exit_requested {
+                if frame_list.len() < FRAME_LIST_MAX {
+                    let r3 = |v: f64| (v * 1000.0).round() / 1000.0;
+                    frame_list.push(json!([interval.map(r3), Value::Null, periods]));
+                } else {
+                    frames_unlisted += 1;
+                }
+            }
+            frames += 1;
+            loading_frames += 1;
+            continue;
+        }
+        if load_layer.is_some() {
+            // The loading is over: its card's images go with its swapchain, after the GPU.
+            let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+            load_layer = None;
+        }
+        // A game quits from the headset as from a window (decision 0915): `WindowControl.close`
+        // asks the runtime to end the session, which then stops the loop.
+        if !exit_requested
+            && sim
+                .world
+                .get_resource::<engine_core::ui::WindowControl>()
+                .is_some_and(|w| w.close)
+        {
+            exit_requested = true;
+            let _ = session.request_exit();
+        }
         if let Some(mut h) = sim.world.get_resource_mut::<XrHaptics>() {
             let pulses = std::mem::take(&mut h.pulses);
             controls.vibrate(&session, &pulses);
         }
+
+        steps.mark("ticks");
 
         let mut layers_views = Vec::new();
         if fs.should_render && !exit_requested {
@@ -719,6 +973,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                 &pace,
                 &mut undrawn,
                 hooks,
+                &mut steps,
             ) {
                 Ok((v, head)) => {
                     layers_views = v;
@@ -777,8 +1032,16 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                 .end(t, blend, &[])
                 .map_err(session_err("end frame"))?;
         }
+        steps.mark("end_frame");
         frames += 1;
     }
+
+    // A change still loading when the session ended ends here, as it would have headless
+    // (decision 0918): its thread ends. Its card goes first, after the GPU.
+    let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+    drop(load_layer);
+    loading.finish(&mut sim);
+    sim.hold_scene_changes(false);
 
     // Tear down in order: GPU work done, wgpu views of runtime images gone, then the
     // swapchains and session, then the GPU (which owns the Vulkan device and instance).
@@ -802,6 +1065,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     drop(vignette);
     drop(gpu);
     result?;
+    problems.extend(no_focus(&states, rendered));
     let report = json!({
         "runtime": format!("{} {}", props.runtime_name, props.runtime_version),
         "headset": sys.system_name,
@@ -811,11 +1075,13 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         "hand_tracking": base.hand_tracking,
         "refused_controller_profiles": controls.refused_profiles,
         "session_states": states,
+        "session_states_s": states_at,
         "frames": frames,
         "frames_rendered": rendered,
         "ticks": sim.tick(),
         "tracked_sources_max": max_tracked,
         "render_cpu_ms": stats(&mut cpu_ms),
+        "first_frame_ms": steps.to_json(),
         "frame_interval_ms": stats(&mut loop_ms),
         "display_period_ms": median_ms(&mut period_ns),
         "frames_late": frames_late,
@@ -823,14 +1089,112 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         "late_fonts": late_fonts,
         "display_periods_missed": periods_missed,
         "problems": problems,
+        "title_card_frames": card_frames,
+        "loading_frames": loading_frames,
     });
     let mut report = report;
+    if let Some(closed) = closed_by_game {
+        report["closed_by_game"] = json!(closed);
+    }
     if opts.frame_list {
         report["frame_list_columns"] = json!(["interval_ms", "render_cpu_ms", "display_periods"]);
         report["frame_list"] = Value::Array(frame_list);
         report["frames_unlisted"] = json!(frames_unlisted);
     }
     Ok((sim, report))
+}
+
+/// Where the first drawn frame's time went, step by step, up to the wait for the frame after it.
+/// That frame makes the pipelines and may wait on the runtime, so it can take seconds, and a
+/// single total doesn't say which of the two did. Later frames are not timed here.
+#[derive(Default)]
+struct FirstFrame {
+    /// When the last step ended; `None` once the frame after the first has started.
+    last: Option<Instant>,
+    steps: Vec<(&'static str, f64)>,
+}
+
+impl FirstFrame {
+    /// A loop turn starts, with `rendered` frames drawn so far.
+    fn frame(&mut self, rendered: u64) {
+        if rendered == 0 {
+            self.steps.clear();
+        }
+        self.last = (rendered == 0 || (rendered == 1 && self.last.is_some())).then(Instant::now);
+    }
+
+    /// `step` ended now.
+    fn mark(&mut self, step: &'static str) {
+        let Some(last) = self.last else { return };
+        let now = Instant::now();
+        self.steps.push((step, (now - last).as_secs_f64() * 1000.0));
+        // The wait after the first frame is the last step.
+        self.last = (step != "next_wait_frame").then_some(now);
+    }
+
+    /// The steps in milliseconds, or null when no frame was drawn.
+    fn to_json(&self) -> Value {
+        if !self.steps.iter().any(|(step, _)| *step == "draw") {
+            return Value::Null;
+        }
+        let ms = |v: f64| json!((v * 1000.0).round() / 1000.0);
+        Value::Object(self.steps.iter().map(|&(k, v)| (k.to_owned(), ms(v))).collect())
+    }
+}
+
+/// A run that drew but never had the runtime's input focus. OpenXR gives controller input only
+/// to a focused session, so without this line the run looks like one with broken controllers.
+fn no_focus(states: &[String], rendered: u64) -> Option<String> {
+    let focused = states.iter().any(|s| s == "focused");
+    (rendered > 0 && !focused).then(|| {
+        "the session never had input focus, so the game got no controller input: close the \
+         runtime's menu or dashboard, and let the run last longer"
+            .to_owned()
+    })
+}
+
+/// The runtime is ending the session and the game asked to hear it (decision 0917): sets the
+/// recorded action `window.close` to 1, then runs ticks without frames, as fast as they run,
+/// until the game sets `WindowControl.close` or `wait` passes, in wall time or in game time,
+/// whichever comes first. The hooks see every tick, so a save the game asks for is written.
+/// Returns whether the game closed itself.
+pub fn hear_close(
+    sim: &mut Sim,
+    pace: &mut Pacer,
+    hooks: &mut dyn XrHooks,
+    wait: Duration,
+) -> Result<bool, Errors> {
+    let event = engine_input::InputEvent {
+        tick: sim.tick(),
+        input: None,
+        action: Some(engine_core::ui::CLOSE_ACTION.to_string()),
+        value: 1.0,
+        ..engine_input::InputEvent::default()
+    };
+    hooks.inputs(sim, &[event])?;
+    let dt = sim
+        .world
+        .get_resource::<engine_core::builtin::FixedStep>()
+        .map_or(engine_core::builtin::DEFAULT_DT, |s| s.dt);
+    // At least one tick, so the action is seen even with a very long tick.
+    let ticks = ((wait.as_secs_f64() / f64::from(dt.max(1e-6))).ceil() as u64).max(1);
+    let end = Instant::now() + wait;
+    for _ in 0..ticks {
+        pace.step(sim);
+        hooks.tick(sim);
+        hooks.after_ticks(sim);
+        if sim
+            .world
+            .get_resource::<engine_core::ui::WindowControl>()
+            .is_some_and(|w| w.close)
+        {
+            return Ok(true);
+        }
+        if Instant::now() >= end {
+            break;
+        }
+    }
+    Ok(false)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -848,6 +1212,7 @@ fn render_eyes(
     pace: &Pacer,
     problems: &mut engine_render::Problems,
     hooks: &mut dyn XrHooks,
+    steps: &mut FirstFrame,
 ) -> Result<(Vec<xr::View>, glam::Mat4), Errors> {
     let (_, views) = session
         .locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, t, space)
@@ -857,12 +1222,9 @@ fn render_eyes(
     for problem in lost.iter().chain(&problems.sift(renderer.prepare(&frame))?) {
         hooks.problem(problem);
     }
-    let (near, far) = match cam.camera.projection {
-        engine_core::spatial::Projection::Perspective { near, far, .. } => (near, far),
-        engine_core::spatial::Projection::Orthographic { near, far, .. } => (near.max(0.01), far),
-    };
-    let space_m = play_space(sim, cam.entity, pace);
+    let space = play_space(sim, cam.entity, pace);
     let clear = cam.camera.clear_color;
+    steps.mark("prepare");
     let mut indices = Vec::new();
     for eye in eyes.iter_mut() {
         let i = eye
@@ -874,6 +1236,7 @@ fn render_eyes(
             .map_err(session_err("wait eye image"))?;
         indices.push(i as usize);
     }
+    steps.mark("eye_images");
     let mut eye_views = Vec::new();
     let mut head = glam::Mat4::IDENTITY;
     for v in views.iter().take(eyes.len()) {
@@ -882,14 +1245,9 @@ fn render_eyes(
             glam::Quat::from_xyzw(p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w),
             glam::Vec3::new(p.position.x, p.position.y, p.position.z),
         );
-        let world = space_m * local;
-        head = world;
-        eye_views.push(View {
-            view: world.inverse(),
-            proj: projection(&v.fov, near, far),
-            eye: world.w_axis.truncate(),
-            clear: [clear.r, clear.g, clear.b, clear.a],
-        });
+        let view = eye_view(&space, local, &v.fov, &cam);
+        head = space.eye(local);
+        eye_views.push(view);
     }
     let targets: Vec<Target> = eyes
         .iter()
@@ -931,13 +1289,16 @@ fn render_eyes(
             eye.width as f32 / eye.height as f32,
         );
     }
+    steps.mark("draw");
     gpu.queue.submit([encoder.finish()]);
+    steps.mark("submit");
     shots.submitted();
     for eye in eyes.iter_mut() {
         eye.swapchain
             .release_image()
             .map_err(session_err("release eye image"))?;
     }
+    steps.mark("release_images");
     // The head sits between the eyes.
     if let (Some(a), Some(b)) = (eye_views.first(), eye_views.last()) {
         let mid = (a.eye + b.eye) * 0.5;
@@ -948,8 +1309,143 @@ fn render_eyes(
 }
 
 #[cfg(test)]
+mod eye_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_drawn_frame_is_timed_and_no_other() {
+        let mut f = FirstFrame::default();
+        f.frame(0);
+        f.mark("wait_frame");
+        assert_eq!(f.to_json(), Value::Null, "nothing drawn yet");
+        f.frame(0);
+        f.mark("wait_frame");
+        f.mark("draw");
+        f.frame(1);
+        f.mark("next_wait_frame");
+        f.mark("inputs");
+        f.frame(1);
+        f.mark("next_wait_frame");
+        let names: Vec<_> = f.steps.iter().map(|(k, _)| *k).collect();
+        assert_eq!(names, ["wait_frame", "draw", "next_wait_frame"]);
+        assert!(f.to_json()["draw"].is_number());
+    }
+
+    #[test]
+    fn a_run_without_input_focus_says_why_the_controllers_are_silent() {
+        let states = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let visible = states(&["idle", "ready", "synchronized", "visible", "stopping"]);
+        assert!(no_focus(&visible, 300).is_some_and(|p| p.contains("input focus")));
+        assert_eq!(no_focus(&states(&["ready", "visible", "focused"]), 300), None);
+        // Nothing drawn: another problem, told elsewhere.
+        assert_eq!(no_focus(&visible, 0), None);
+    }
+
+    /// Hooks standing in for a game: they keep what they were fed and set
+    /// `WindowControl.close` on the tick after `close_after` ticks, if given.
+    struct Game {
+        fed: Vec<engine_input::InputEvent>,
+        ticks: u64,
+        close_after: Option<u64>,
+    }
+
+    impl XrHooks for Game {
+        fn inputs(&mut self, _sim: &mut Sim, events: &[engine_input::InputEvent]) -> Result<(), Errors> {
+            self.fed.extend_from_slice(events);
+            Ok(())
+        }
+        fn tick(&mut self, sim: &mut Sim) {
+            self.ticks += 1;
+            if self.close_after.is_some_and(|n| self.ticks >= n)
+                && let Some(mut w) = sim.world.get_resource_mut::<engine_core::ui::WindowControl>()
+            {
+                w.close = true;
+            }
+        }
+    }
+
+    fn closing_sim() -> Sim {
+        let scene = r#"{"format":"marionette.scene","version":1,"entities":[],
+            "resources":{"WindowControl":{"lock_cursor":false,"close":false}}}"#;
+        Sim::with_modules(scene, None, 1, Default::default(), ".".into()).unwrap()
+    }
+
+    #[test]
+    fn a_game_told_of_the_session_ending_closes_itself_after_its_save() {
+        let mut sim = closing_sim();
+        let mut pace = Pacer::new();
+        let mut game = Game {
+            fed: Vec::new(),
+            ticks: 0,
+            close_after: Some(3),
+        };
+        let closed = hear_close(&mut sim, &mut pace, &mut game, Duration::from_secs(2)).unwrap();
+        assert!(closed);
+        assert_eq!(game.ticks, 3, "it stops on the tick the game closed");
+        assert_eq!(sim.tick(), 3);
+        assert_eq!(game.fed.len(), 1);
+        assert_eq!(game.fed[0].action.as_deref(), Some("window.close"));
+        assert_eq!(game.fed[0].value, 1.0);
+        assert_eq!(game.fed[0].tick, 0, "fed for the first tick it runs");
+    }
+
+    #[test]
+    fn a_close_heard_while_a_world_builds_plays_on_in_the_new_world() {
+        let dir = engine_host::temp_dir("xr-close-build").unwrap();
+        let next = dir.path().join("next.scene.json");
+        std::fs::write(
+            &next,
+            r#"{"format":"marionette.scene","version":1,
+            "entities":[{"id":7,"name":"new","components":{}}],
+            "resources":{"WindowControl":{"lock_cursor":false,"close":false}}}"#,
+        )
+        .unwrap();
+        let mut sim = closing_sim();
+        sim.hold_scene_changes(true);
+        sim.world.insert_resource(engine_core::module::SceneChange {
+            path: next.to_string_lossy().into_owned(),
+        });
+        sim.step();
+        assert!(sim.begin_scene_change(None));
+        assert!(sim.building());
+        let mut pace = Pacer::new();
+        let mut game = Game {
+            fed: Vec::new(),
+            ticks: 0,
+            close_after: Some(2),
+        };
+        let closed = hear_close(&mut sim, &mut pace, &mut game, Duration::from_secs(2)).unwrap();
+        assert!(closed);
+        assert!(
+            !sim.building(),
+            "the first tick waited for the build and put it in place"
+        );
+        assert_eq!(
+            game.fed[0].tick, 1,
+            "the close is fed for the next tick, as without a build"
+        );
+        let mut q = sim.world.query::<&engine_core::scene::SceneId>();
+        assert_eq!(q.iter(&sim.world).map(|i| i.0).collect::<Vec<_>>(), [7]);
+        assert_eq!(sim.tick(), 3);
+    }
+
+    #[test]
+    fn a_stuck_game_is_ended_once_its_wait_has_passed_in_game_time() {
+        let mut sim = closing_sim();
+        let mut pace = Pacer::new();
+        let mut game = Game {
+            fed: Vec::new(),
+            ticks: 0,
+            close_after: None,
+        };
+        // 100 ms at the default 60 ticks a second: at most 6 ticks.
+        let closed = hear_close(&mut sim, &mut pace, &mut game, Duration::from_millis(100)).unwrap();
+        assert!(!closed);
+        assert!((1..=6).contains(&game.ticks), "{}", game.ticks);
+    }
 
     #[test]
     fn a_skipped_display_slot_counts_as_a_late_frame() {

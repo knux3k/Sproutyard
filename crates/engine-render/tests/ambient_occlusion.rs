@@ -283,3 +283,70 @@ fn works_in_stereo_with_render_scale_and_at_1x() {
         assert!(d.mean < 12.0, "{samples}x: {d:?}");
     }
 }
+
+/// The contact view with `source` as the floor's game shader.
+fn shaded_floor(source: &str, ao: Option<AmbientOcclusion>) -> Sim {
+    let mut sim = room(Some(CONTACT), ao);
+    sim.world
+        .get_resource_or_insert_with(engine_core::shader::GameShaders::default)
+        .set("ground", source);
+    let floor = sim
+        .world
+        .query::<(bevy_ecs::entity::Entity, &engine_core::spatial::Model)>()
+        .iter(&sim.world)
+        .find(|(_, m)| m.asset == "primitive:plane")
+        .map(|(e, _)| e)
+        .unwrap();
+    sim.world
+        .entity_mut(floor)
+        .insert(engine_core::shader::ShaderMaterial {
+            shader: "ground".into(),
+            ..Default::default()
+        });
+    sim
+}
+
+/// A `vertex` function marked `// @still` (decision 0955) keeps the ground's contact shade: the
+/// picture is the one the same colours make in `surface`. Without the line the ground is left
+/// out of the depth pass, as before; and one that says it and moves the ground does not move it.
+#[test]
+fn a_still_vertex_function_keeps_contact_shade() {
+    let Some(gpu) = gpu() else { return };
+    const PAINT: &str = "(*v).base_color = vec4<f32>(0.6, 0.5, 0.3, 1.0);";
+    let surface = "fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
+        (*s).base_color = vec4<f32>(0.6, 0.5, 0.3, 1.0);
+    }";
+    let vertex = |head: &str, more: &str| {
+        format!("{head}\nfn vertex(v: ptr<function, Vertex>) {{ {PAINT} {more} }}\n")
+    };
+    let still = vertex("// @still", "");
+    let shot = |src: &str, ao| draw(&gpu, &extract(&shaded_floor(src, ao).world));
+    let on = Some(scene_ao());
+    let (in_surface, bare) = (shot(surface, on), shot(surface, None));
+    let kept = shot(&still, on);
+    let unmarked = shot(&vertex("", ""), on);
+    if let Ok(dir) = std::env::var("STILL_SHOTS") {
+        for (name, px) in [("still", &kept), ("unmarked", &unmarked)] {
+            std::fs::write(format!("{dir}/{name}.png"), encode_png(SIZE.0, SIZE.1, px)).unwrap();
+        }
+    }
+    let shade = [&in_surface, &kept, &unmarked].map(|px| darkened(px, &bare));
+    let d = diff(&kept, &in_surface, REFERENCE_THRESHOLD);
+    eprintln!("pixels shaded, in surface, still, unmarked: {shade:?}; still against surface {d:?}");
+    assert!(d.max <= 1, "the still floor differs: {d:?}");
+    assert!(
+        shade[2] + 1000 < shade[1],
+        "the unmarked floor is left out: {shade:?}"
+    );
+    // Both eyes, and a shader that breaks its word: put back where the depth pass drew it.
+    let moved = shot(&vertex("// @still", "(*v).position.y += 0.3;"), on);
+    assert!(moved == kept, "a still shader moved the floor");
+    let eye = |src: &str| {
+        let mut off = Offscreen::new(&gpu, SIZE.0, SIZE.1, 4, repo().join("examples"));
+        off.render_eyes(&gpu, &extract(&shaded_floor(src, on).world), None, 2, 0.064)
+            .unwrap();
+        off.read_pixels(&gpu).unwrap()
+    };
+    let d = diff(&eye(&still), &eye(surface), REFERENCE_THRESHOLD);
+    assert!(d.max <= 1, "in an eye: {d:?}");
+}

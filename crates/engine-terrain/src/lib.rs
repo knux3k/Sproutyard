@@ -38,7 +38,7 @@ use bevy_reflect::Reflect;
 use engine_core::active::Off;
 use engine_core::ground::{GroundAccess, GroundEdit, GroundRead, GroundRect, NO_GROUND, to_mm};
 use engine_core::mesh::GameMeshes;
-use engine_core::module::{EventLog, SceneDir, Stage};
+use engine_core::module::{EventLog, SceneDir};
 use engine_core::scene::SceneId;
 use engine_core::shader::{GameShaders, ShaderMaterial};
 use engine_core::spatial::{BulkDraw, BulkDrawContext, BulkDrawHooks, Color, Hidden, Transform, Vec3};
@@ -149,8 +149,9 @@ pub struct TerrainWorld {
     tiles: BTreeMap<u64, tiles::TileSet>,
     /// Reused list of loaded cells, so following cells allocates nothing per tick.
     scratch: Vec<(i32, i32)>,
-    /// Ground rectangles changed since the end of the last tick.
-    changed: Vec<GroundRect>,
+    /// Ground rectangles changed, numbered (decision 0897): readers of the per-tick list get
+    /// what came since the end of the last tick, numbered readers what came since they read.
+    changed: engine_core::ground::GroundLog,
     last: Option<Tick>,
     /// The first refresh after a load or a restore is done. The tiles that refresh loads are
     /// not a change of the ground: readers read it whole after a load and kept what they read
@@ -216,8 +217,8 @@ impl Module for TerrainModule {
     fn add_systems(&self, schedule: &mut Schedule) {
         // After scripts (edits made this tick) and before physics (they collide this tick).
         // Tiles load in the same pass, after world cells chose this tick's cells.
-        schedule.add_systems(terrain_tick.in_set(Stage::Logic));
-        schedule.add_systems(terrain_end.in_set(Stage::End));
+        schedule.add_systems(terrain_tick.in_set(engine_core::sets::LogicSet::Terrain));
+        schedule.add_systems(terrain_end.in_set(engine_core::sets::EndSet::Terrain));
     }
 
     fn reload_on_edit(&self) -> &'static [&'static str] {
@@ -241,9 +242,28 @@ impl Module for TerrainModule {
         }
     }
 
-    // No `save` or `load`: on a restore `init` builds the grid from the component (whose
-    // edit strings are the snapshot's) with the same body keys, and the physics snapshot
-    // then puts back the bodies exactly as they were, contacts included.
+    // On a restore `init` builds the grid from the component (whose edit strings are the
+    // snapshot's) with the same body keys, and the physics snapshot then puts back the bodies
+    // exactly as they were, contacts included. The snapshot data is only the numbered change
+    // log (decision 0897), and only while it keeps changes that readers may not have read:
+    // a change made after a reader's read is still owed to it after a restore.
+    fn save(&self, world: &World) -> Option<Vec<u8>> {
+        let tw = world.get_resource::<TerrainWorld>()?;
+        tw.changed.has_kept().then(|| tw.changed.to_bytes())
+    }
+
+    fn load(&self, world: &mut World, bytes: &[u8]) -> Result<()> {
+        let Some(log) = engine_core::ground::GroundLog::from_bytes(bytes) else {
+            return Err(Errors(vec![Diagnostic::error(
+                codes::TERRAIN,
+                "the terrain's saved change log is damaged",
+            )]));
+        };
+        if let Some(mut tw) = world.get_resource_mut::<TerrainWorld>() {
+            tw.changed = log;
+        }
+        Ok(())
+    }
 
     fn reload_assets(&self, world: &mut World, changed: &engine_core::reload::AssetChanges) -> Result<()> {
         let touched = {
@@ -294,6 +314,9 @@ fn install(world: &mut World) {
     });
     world.insert_resource(engine_core::ground::GroundFaces {
         face_mm: seam_face_mm,
+    });
+    world.insert_resource(engine_core::ground::GroundChanges {
+        since: seam_changes_since,
     });
     world.insert_resource(engine_core::climate::ClimateAccess {
         at: tiles::climate_at,
@@ -374,10 +397,8 @@ fn terrain_tick(world: &mut World, present: &mut QueryState<(), AnyGround>, mut 
 }
 
 fn terrain_end(world: &mut World) {
-    if let Some(mut tw) = world.get_resource_mut::<TerrainWorld>()
-        && !tw.changed.is_empty()
-    {
-        tw.changed.clear();
+    if let Some(mut tw) = world.get_resource_mut::<TerrainWorld>() {
+        tw.changed.end_tick();
     }
     stores::end(world);
 }
@@ -765,6 +786,17 @@ fn build_chunks(
     Ok(())
 }
 
+/// The ground that vertices `[x0, z0, x1, z1]` (inclusive) shape: a vertex bends every cell it
+/// is a corner of, so the rectangle reaches one cell past them on each side (decision 0983).
+fn vertices_rect(origin_mm: &[i64; 3], cell: i64, [x0, z0, x1, z1]: [usize; 4]) -> GroundRect {
+    GroundRect {
+        x_mm: origin_mm[0] + (x0 as i64 - 1) * cell,
+        z_mm: origin_mm[2] + (z0 as i64 - 1) * cell,
+        width_mm: (x1 as i64 - x0 as i64 + 2) * cell,
+        depth_mm: (z1 as i64 - z0 as i64 + 2) * cell,
+    }
+}
+
 /// FNV-1a over every field but the edits, plus the position and whether it is off.
 fn look_hash(t: &Terrain, tr: &Transform, off: bool) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -887,12 +919,8 @@ fn edit_in(
         s.dirty.insert(c);
     }
     let cell = s.grid.cell_mm;
-    tw.changed.push(GroundRect {
-        x_mm: s.origin_mm[0] + t.x0 as i64 * cell,
-        z_mm: s.origin_mm[2] + t.z0 as i64 * cell,
-        width_mm: (t.x1 - t.x0) as i64 * cell,
-        depth_mm: (t.z1 - t.z0) as i64 * cell,
-    });
+    tw.changed
+        .push(vertices_rect(&s.origin_mm, cell, [t.x0, t.z0, t.x1, t.z1]));
     let Some(mut comp) = world.get_mut::<Terrain>(s.entity) else {
         return Err("the terrain's entity is gone".into());
     };
@@ -1045,6 +1073,10 @@ fn heights_for(world: &World, read: &GroundRead, coarse_mm: i64, out: &mut [i64]
     }
     let mut on = 0;
     let c = read.cell_mm.max(1);
+    // Tiles the read finds unread are read together first, and points in a row reuse their
+    // tile's samples (decision 0898).
+    tiles::warm_coarse(world, tw, read, coarse_mm);
+    let mut last: tiles::LastCoarse = None;
     for j in 0..read.rows {
         for i in 0..read.columns {
             let k = j * read.columns + i;
@@ -1061,7 +1093,8 @@ fn heights_for(world: &World, read: &GroundRead, coarse_mm: i64, out: &mut [i64]
                 // Cells as coarse as a tile's coarse step or more are answered from its coarse
                 // heights, loaded or not, so streaming never changes them (WLD-19, decision
                 // 0652); finer cells from loaded tiles only.
-                None => tiles::coarse_mm_at(world, tw, x, z, coarse_mm).or_else(|| tiles::mm_at(tw, x, z)),
+                None => tiles::coarse_mm_at(world, tw, x, z, coarse_mm, &mut last)
+                    .or_else(|| tiles::mm_at(tw, x, z)),
             };
             if let Some(h) = h {
                 out[k] = h;
@@ -1121,9 +1154,15 @@ fn seam_version(world: &World, x_mm: i64, z_mm: i64) -> u64 {
     s.versions.get(cz * s.grid.chunks_x() + cx).copied().unwrap_or(0)
 }
 
+fn seam_changes_since(world: &World, from: Option<u64>, out: &mut Vec<GroundRect>) -> u64 {
+    world
+        .get_resource::<TerrainWorld>()
+        .map_or(0, |tw| tw.changed.since(from, out))
+}
+
 fn seam_changed(world: &World, out: &mut Vec<GroundRect>) {
     if let Some(tw) = world.get_resource::<TerrainWorld>() {
-        out.extend_from_slice(&tw.changed);
+        tw.changed.this_tick(out);
     }
 }
 

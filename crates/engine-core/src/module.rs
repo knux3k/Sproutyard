@@ -45,6 +45,13 @@ pub trait Module: Send + Sync + 'static {
     fn add_systems(&self, _schedule: &mut Schedule) {}
     /// Called after a scene is loaded into `world` (also after reload and restore). Build
     /// runtime state from components here. [`SceneDir`] is available.
+    ///
+    /// The promise (decision 0909): one world's inits run one at a time, in registration
+    /// order, on one thread, with that world to themselves. That thread may be neither the
+    /// one that ticks nor the one that draws (a window or headset builds the next scene's
+    /// world on a thread of its own), so leave nothing bound to a thread: no `thread_local!`
+    /// a system reads, no handle that only works on the thread that made it. On the web
+    /// everything runs on the page's thread.
     fn init(&self, _world: &mut World) -> Result<()> {
         Ok(())
     }
@@ -331,6 +338,9 @@ impl BeforeExtract {
     }
 }
 
+/// [`FluidAccess::depths`] and [`FluidAccess::surfaces`]: world, points `[x, z]`, out.
+pub type FluidDepths = fn(&World, &[[f32; 2]], &mut [Option<f32>]) -> usize;
+
 /// Fluid reads and edits offered by the fluid module to code that must not depend on it
 /// (scripts' `engine.fluid*` calls, decision 0719). The module inserts it in its `init`; not
 /// simulation state. Points are world `x`, `z`; an area is `[x, z, radius]` (radius 0: the
@@ -342,6 +352,13 @@ impl BeforeExtract {
 pub struct FluidAccess {
     /// Total depth and surface height (world y) at a point; `None` outside every field.
     pub sample: fn(&World, f32, f32) -> Option<[f32; 2]>,
+    /// Total depth at many points `[x, z]` at once: `out[i]` is what `sample` gives as the
+    /// depth at `points[i]` (`None` outside the field), without the surface, the flow or the
+    /// layers. Fills as many as both slices hold; returns how many points lie in the field.
+    pub depths: FluidDepths,
+    /// Surface height (world y) at many points at once, the same way: the bed's height where
+    /// the field is dry.
+    pub surfaces: FluidDepths,
     /// Volume of a type in an area.
     pub volume: fn(&World, &str, [f32; 3]) -> f64,
     /// Adds fluid of one type over an area; returns what fitted.
@@ -452,7 +469,26 @@ pub struct CrowdAccess {
     /// A row's body (package ANI-13, decision 0832): crowd, row, index in the `BodyTable` (0
     /// none).
     pub body: fn(&mut World, u64, u32, u32) -> std::result::Result<(), String>,
+    /// A row's pose (decision 0953): crowd, row, the clip it is drawn in and its facing; `None`
+    /// takes it away.
+    pub pose: fn(&mut World, u64, u32, Option<CrowdRowPose>) -> std::result::Result<(), String>,
+    /// Adds one row at each point (decision 0827): crowd, points, goal, kind, tag. Returns the
+    /// rows in the points' order; all or nothing.
+    pub add_many: CrowdAddManyFn,
+    /// Sends each row to its own target (decision 0827): crowd, rows, targets (one each).
+    /// Returns how many; all or nothing.
+    pub send_many: CrowdSendManyFn,
+    /// How fast one row walks, times its kind's speed (decision 0950): crowd, row, pace from 0
+    /// to 10. Cheap enough to call for many rows a tick.
+    pub pace: fn(&mut World, u64, u32, f32) -> std::result::Result<(), String>,
 }
+
+/// [`CrowdAccess::add_many`].
+pub type CrowdAddManyFn =
+    fn(&mut World, u64, &[[f32; 3]], u32, u32, u32) -> std::result::Result<Vec<u32>, String>;
+
+/// [`CrowdAccess::send_many`].
+pub type CrowdSendManyFn = fn(&mut World, u64, &[u32], &[CrowdTarget]) -> std::result::Result<u32, String>;
 
 /// [`CrowdAccess::near`].
 pub type CrowdNearFn = fn(&mut World, u64, &[u32], f32, u32) -> std::result::Result<Vec<Vec<u32>>, String>;
@@ -486,6 +522,12 @@ pub struct ScatterAccess {
     pub put: fn(&mut World, u64) -> std::result::Result<u64, String>,
     /// Plants a new row. Returns its id.
     pub plant: fn(&mut World, u64, ScatterPlant) -> std::result::Result<u64, String>,
+    /// Plants many rows of one scatter at once, updating each touched cell once.
+    pub plant_many: ScatterPlantManyFn,
+    /// For each point, whether any row stands within a radius of it across the ground:
+    /// scatter (0: every scatter with a state), points, radius. Much cheaper than `near`
+    /// when only that is asked.
+    pub occupied: ScatterOccupiedFn,
     /// Moves the rows that pass a filter to a stage, at most `limit` of them (the last
     /// argument). Returns how many moved.
     pub set_stage: fn(&mut World, u64, ScatterFilter, u32, u64) -> std::result::Result<u64, String>,
@@ -504,6 +546,15 @@ pub struct ScatterAccess {
     pub ray: ScatterRayFn,
 }
 
+/// [`ScatterAccess::plant_many`]: world, scatter, rows, spacing. The result has one entry per
+/// row, in order: its id, or `None` when `spacing` is above 0 and a row of this scatter,
+/// one planted earlier in the same call included, stands within that many metres across the
+/// ground. With no row skipped this ends with the rows, ids and copies that many `plant` calls
+/// give. A bad row is an error and nothing is planted.
+pub type ScatterPlantManyFn =
+    fn(&mut World, u64, &[ScatterPlant], f32) -> std::result::Result<Vec<Option<u64>>, String>;
+/// [`ScatterAccess::occupied`]: world, scatter, points, radius.
+pub type ScatterOccupiedFn = fn(&World, u64, &[[f32; 3]], f32) -> Vec<bool>;
 /// [`ScatterAccess::near`]: world, scatter, point, radius, limit, skip.
 pub type ScatterNearFn = fn(&World, u64, [f32; 3], f32, usize, usize) -> Vec<ScatterRowView>;
 /// [`ScatterAccess::ray`]: world, scatter, origin, direction, maximum distance.
@@ -619,6 +670,16 @@ impl Default for CrowdRowLook {
     }
 }
 
+/// How a crowd row is drawn while it holds a pose (decision 0953), such as lying asleep: one
+/// clip of its draw entity's bake, whatever the row does, facing one way.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct CrowdRowPose {
+    /// Clip, by its index in the bake (`anim_bake_crowd` lists them in order).
+    pub clip: u32,
+    /// Turn about the row's up in degrees, as `CrowdCopy::yaw_degrees`.
+    pub yaw_degrees: f32,
+}
+
 /// A crowd row as games see it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CrowdRowView {
@@ -631,6 +692,8 @@ pub struct CrowdRowView {
     pub tag: u32,
     pub data: [f32; 2],
     pub band: u32,
+    /// Times its kind's speed (decision 0950).
+    pub pace: f32,
 }
 
 /// [`TileAccess::get`]: world, map entity, layer, column, row.
