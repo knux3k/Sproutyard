@@ -7,6 +7,61 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
+- Added: a game with its own `Cargo.toml` plays in the headset too: packaging reads VR from its
+  features or an `XrRig` in its scenes, and warns when the binary lacks `xr` (#580).
+- Added: packaged games can keep the Escape key for themselves with `package.keep_escape`, and
+  `WindowControl.close` ends a headset session (#595).
+- Added: a game can hear that its window is closing, or its headset session is ending, through
+  `CloseNotice` and the action `window.close`, and save before it closes (#614).
+- Added: game code can delete a save slot with `engine.deleteSave(slot)` (`delete_request`); a
+  replay never deletes (#613).
+- Added: scatter `plant_many` and `occupied` plant and check many copies in one call, and `near`
+  and `plant` are much cheaper (0857, #619).
+- Added: packaged games open on a short, skippable "Made with Sproutyard" card in a window or a
+  headset (no tick runs under it; `package.title_card: false` turns it off; `run --title-card` and
+  `xr --title-card` show it in development) (0940, #607).
+- Changed: on the Valve Index the grip (`xr:<hand>/squeeze`) now reads how hard it is pressed, not
+  how far the fingers curl. On the HTC Vive and Windows Mixed Reality controllers, `primary` is
+  the trackpad press, and the Vive no longer sends `thumbstick_click`. New `xr.left.controller`
+  and `xr.right.controller` actions name the controller in each hand (#587).
+- Added: controller bindings for the HP Reverb G2, HTC Vive Cosmos and Vive Focus 3, Pico 4, and
+  Meta Touch Plus and Touch Pro, each used only when the runtime offers its extension. None has
+  been tried on a real controller yet (#587).
+- Added: Steam Frame inputs `xr:<hand>/bumper`, `xr:right/button_x`, `xr:right/button_y`,
+  `xr:left/dpad_left` and `xr:left/dpad_right`; they stay 0 on other controllers (#587).
+- Added: a headset run's report says when the game never had input focus, and times the steps of
+  its first frame (#587).
+- Fixed: water, paths and plants at the rim of a ground edit read the new ground, and a restored
+  snapshot no longer differs from the run it came from there. State hashes of runs that edit
+  ground beside water or paths change (0983, #636).
+- Fixed: after a scene change, ground and other code-built meshes and images no longer show the
+  last scene's until they are edited (0984, #636).
+- Changed: scenes with many game-shader materials spend less time per frame finding them, and no
+  longer allocate memory for it (#608).
+- Changed: the first frame's pipelines are built on several threads, so big scenes start sooner on
+  machines with several cores (#608).
+- Changed: world cells do less work per tick while no anchor moves (#608).
+- Changed: a scene change or a save load no longer freezes the window or the headset. The new
+  world is built on another thread, then uploaded a few milliseconds a frame behind the scene's
+  `LoadingCard`, which a headset now shows in the world. Ticks, hashes and recordings stay the
+  same (#625).
+- Changed: a module's init may run on a thread that neither ticks nor draws, so it must leave
+  nothing bound to a thread. One world's inits still run one at a time, in order (#625).
+- Fixed: loading in steps now waits for the graphics card between steps, so a big load on a slow
+  card no longer ends in one very long frame (#640).
+- Changed: engine systems run in fixed public sets in each stage (`engine_sdk` exports them), so
+  adding a game system no longer reorders the engine's and changes results. A game system with no
+  order runs after the engine's sets of its stage (#639).
+- Fixed: in a headset, a rig with a `ViewScale` no longer cuts away hands and nearby ground. Games
+  that shrank their camera's near plane to work around this must remove that workaround (#639).
+- Added: a stability mode can set `timing_runs` (up to 9) to judge each tick's fastest time over
+  several runs, so load from other programs no longer fails tick budgets (#639).
+- Changed: games keep running while their window is minimized or covered; a game that wants to
+  pause there sets `WindowBackground { pause }` (0970, #633).
+- Fixed: the sea no longer throws a wave when ground unloads under open fine water (0962, #642).
+
+Internal: #634, #637, #644.
+
 ## [0.9.0] - 2026-12-24
 
 Round worlds now match flat lands (crowds, water, clouds, far views and streamed tiles), the

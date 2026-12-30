@@ -592,12 +592,36 @@ pub fn own_exists(path: &Path) -> bool {
 
 /// Reads a whole game file.
 pub fn read(path: &Path) -> std::io::Result<Vec<u8>> {
-    let found = match resolve(path)? {
-        Found::Packed(pack, entry) => return pack.read(&entry),
+    read_found(&resolve(path)?)
+}
+
+/// [`read`], or `None` when [`exists`] says the file is not there: one look at the disk for
+/// both (decision 0961). Asking first opens a loose file twice on Windows, where opening is
+/// most of the cost of a small file. An error is a file that is there and cannot be read.
+pub fn read_if_there(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    // A name outside the game while mods are on does not exist, as `exists` answers it.
+    let Ok(found) = resolve(path) else {
+        return Ok(None);
+    };
+    match read_found(&found) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && matches!(found, Found::Disk(_)) => Ok(None),
+        // Not a plain missing file: a folder of that name is no file, all else is the error.
+        Err(e) => match &found {
+            Found::Disk(p) if !p.is_file() => Ok(None),
+            _ => Err(e),
+        },
+    }
+}
+
+/// The bytes of a file already located.
+fn read_found(found: &Found) -> std::io::Result<Vec<u8>> {
+    let path = match found {
+        Found::Packed(pack, entry) => return pack.read(entry),
         Found::Disk(p) => p,
     };
     let _place = Place::take()?;
-    let mut file = std::fs::File::open(found)?;
+    let mut file = std::fs::File::open(path)?;
     // Sized from the file so the buffer is allocated once; a file that grows while it is read
     // still reads whole.
     let len = file.metadata().map(|m| m.len()).unwrap_or(0);
@@ -872,6 +896,37 @@ mod tests {
     fn write(path: &Path, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
+    }
+
+    /// `read_if_there` answers as `exists` then `read` do, for every kind of name.
+    #[test]
+    fn a_file_is_read_with_one_look_and_a_missing_one_is_none() {
+        let dir = crate::temp_dir("files-if-there").unwrap();
+        let game = dir.path().join("game");
+        let over = dir.path().join("over");
+        write(&game.join("a.tile"), "loose");
+        write(&game.join("c.tile"), "own");
+        write(&over.join("c.tile"), "laid");
+        std::fs::create_dir_all(game.join("folder.tile")).unwrap();
+        let mut w = crate::pack::Writer::new();
+        w.file("b.tile", b"packed".to_vec()).unwrap();
+        mount_memory(&game, "if-there-test", w.to_bytes(false)).unwrap();
+        lay_over(&game, std::slice::from_ref(&over)).unwrap();
+        for (name, want) in [
+            ("a.tile", Some("loose")),
+            ("b.tile", Some("packed")),
+            ("c.tile", Some("laid")),
+            ("none.tile", None),
+            ("folder.tile", None),
+            ("a.tile/inside.tile", None),
+        ] {
+            let path = game.join(name);
+            let got = read_if_there(&path).unwrap();
+            assert_eq!(got.as_deref(), want.map(str::as_bytes), "{name}");
+            assert_eq!(exists(&path), want.is_some(), "{name}");
+        }
+        lay_over(&game, &[]).unwrap();
+        unmount(&game);
     }
 
     #[test]

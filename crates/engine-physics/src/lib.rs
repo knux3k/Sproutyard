@@ -29,7 +29,7 @@ use components::*;
 use engine_core::actions::ActionState;
 use engine_core::active::Off;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, SimClock, Velocity};
-use engine_core::module::{EventLog, Module, PhysicsPlane, RayCaster, SceneDir, Stage};
+use engine_core::module::{EventLog, Module, PhysicsPlane, RayCaster, SceneDir};
 pub use engine_core::module::{RayFilter, RayHit};
 use engine_core::scene::SceneId;
 use engine_core::{Diagnostic, Errors, Registry, Result};
@@ -102,6 +102,8 @@ pub const SHAPE_REFUSED: &str = "character_shape_refused";
 #[derive(Default)]
 pub struct Pushes {
     pub forces: Vec<(u64, [f32; 3], [f32; 3])>,
+    /// See `BodyForces::steady`.
+    pub steady: Vec<(u64, [f32; 3], [f32; 3])>,
     pub impulses: Vec<(u64, [f32; 3], [f32; 3])>,
 }
 
@@ -149,15 +151,18 @@ pub(crate) fn gather(world: &mut World, q: &mut TickQueries) -> (Vec<(u64, Joint
             .iter(world)
             .map(|(id, f)| (id.0, v3(f.force), v3(f.torque)))
             .collect(),
+        steady: Vec::new(),
         impulses: Vec::new(),
     };
     // Forces other modules worked out this tick (fluids; decision 0483), after the
     // components' and in the order the modules wrote them: the sort below is stable.
     if let Some(mut extra) = world.get_resource_mut::<engine_core::bodies::BodyForces>() {
         p.forces.append(&mut extra.forces);
+        p.steady.append(&mut extra.steady);
         p.impulses.append(&mut extra.impulses);
     }
     p.forces.sort_by_key(|(id, ..)| *id);
+    p.steady.sort_by_key(|(id, ..)| *id);
     for (id, mut i) in q.impulses.iter_mut(world) {
         if *i != ExternalImpulse::default() {
             p.impulses.push((id.0, v3(i.linear), v3(i.angular)));
@@ -283,15 +288,19 @@ impl Module for PhysicsModule {
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
-        schedule.add_systems(physics_tick.in_set(Stage::Physics).in_set(PhysicsStep));
+        schedule.add_systems(
+            physics_tick
+                .in_set(engine_core::sets::PhysicsSet::Step)
+                .in_set(PhysicsStep),
+        );
         // A paused tick: bodies that live hands moved are put where they are (decision 0357).
         schedule.add_systems(place_moved.in_set(engine_core::time::LivePass::Bodies));
         // Wind and blasts become forces and impulses for this tick's step (decision 0479).
-        schedule.add_systems(wind::wind_tick.in_set(Stage::Logic));
+        schedule.add_systems(wind::wind_tick.in_set(engine_core::sets::LogicSet::Physics));
         // Stages, breaks and freed pieces, before the step that moves them (decision 0626).
         schedule.add_systems(
             structure::structure_tick
-                .in_set(Stage::Logic)
+                .in_set(engine_core::sets::LogicSet::Physics)
                 .before(wind::wind_tick),
         );
     }

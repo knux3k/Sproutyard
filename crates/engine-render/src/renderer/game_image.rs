@@ -102,11 +102,8 @@ impl Renderer {
         self.surfaces.forget(|p| p == full);
         if let Some(g) = self.game.as_mut() {
             g.textures.remove(&full);
-            // Material keys end with `#tex|tex|`: drop the groups that bound this image.
-            g.groups.retain(|key, _| {
-                key.rsplit_once('#')
-                    .is_none_or(|(_, textures)| !textures.split('|').any(|t| t == full))
-            });
+            // Drop the material groups that bound this image.
+            g.retain_materials(|m| !m.textures.contains(&full));
         }
     }
 

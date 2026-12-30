@@ -258,7 +258,6 @@ pub const PREFIX: &str = "game:";
 #[derive(bevy_ecs::prelude::Resource, Debug, Clone, Default)]
 pub struct GameImages {
     map: ImageMap,
-    next_version: u64,
 }
 
 impl GameImages {
@@ -274,9 +273,8 @@ impl GameImages {
             return Err("a game image needs a name".into());
         }
         image.validate_layout(&layout)?;
-        self.next_version += 1;
         let entry = ImageEntry {
-            version: self.next_version,
+            version: crate::mesh::next_version(),
             image: Arc::new(image),
             layout,
         };
@@ -287,8 +285,7 @@ impl GameImages {
     /// Replaces the pixels of an image already stored at the same size, reusing its buffer
     /// when no frame still holds the old copy (the common case: one write per frame).
     pub fn update(&mut self, name: &str, write: impl FnOnce(&mut [u8])) -> Result<(), String> {
-        self.next_version += 1;
-        let version = self.next_version;
+        let version = crate::mesh::next_version();
         let entry = Arc::make_mut(&mut self.map)
             .get_mut(name)
             .ok_or_else(|| format!("no game image named `{name}` (store one with GameImages::set)"))?;

@@ -5,7 +5,8 @@ Page of skill `sproutyard-add-rust-code`.
 - Mesh: build a GameMesh (`engine_core::mesh`; `GameMesh::grid` for height fields),
   store it with `GameMeshes::set_in(world, "patch", mesh)`, draw `Model { asset:
   "mesh:patch" }`. Storing again rewrites it (same sizes reuse GPU buffers); culling, level of
-  detail and shadows apply. Bending meshes (creatures posed by your own code): give the mesh
+  detail and shadows apply. A mesh stored anew every few ticks: set `fixed_detail: true`, or
+  under `LevelOfDetail` the renderer simplifies it each time. Bending meshes (creatures posed by your own code): give the mesh
   `joints` and `weights`, draw it from a bulk draw hook with one joint palette per copy in
   `BulkDraw::palettes` (joint matrix times inverse bind); game shaders work on it too.
 - Per-copy look in bulk: give `BulkDraw::shader` and `BulkDraw::values` (one `[f32; 4]` per

@@ -44,7 +44,7 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_assets::rig::{Rig, load_rig};
 use engine_core::builtin::{DEFAULT_DT, FixedStep, SimClock};
-use engine_core::module::{EventLog, Module, SceneDir, Stage};
+use engine_core::module::{EventLog, Module, SceneDir};
 use engine_core::scene::SceneId;
 use engine_core::spatial::{Model, Pose};
 use engine_core::{Diagnostic, Errors, Registry, Result};
@@ -265,12 +265,16 @@ impl Module for AnimModule {
 
     fn add_systems(&self, schedule: &mut Schedule) {
         // The graph sets the Animator's layers, then the same tick samples them.
-        schedule.add_systems((graph::step, animate).chain().in_set(Stage::Effects));
+        schedule.add_systems(
+            (graph::step, animate)
+                .chain()
+                .in_set(engine_core::sets::EffectsSet::Anim),
+        );
         // A paused tick poses `WhilePaused` entities only (decision 0357).
         schedule.add_systems(
             (graph::step, animate)
                 .chain()
-                .in_set(engine_core::time::LivePass::Effects),
+                .in_set(engine_core::sets::LiveEffectsSet::Anim),
         );
     }
 
