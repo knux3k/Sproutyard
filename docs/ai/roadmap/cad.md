@@ -153,7 +153,7 @@ on Linux and Windows CI with its colliders; a model with no collider changes no 
 
 ## AST-20 Material maps
 
-- Status (AST-20): done 2026-12-25, PR 594, level usable
+- Status (AST-20): done 2026-12-25, PR 659, level usable
 - Proof (AST-20): `cargo test -p engine-render --test material_maps` (12 parts in 4 draws, two game shaders and a lit entry; uncovered map draws the same picture; first frame; live reload); `-p engine-assets --lib material_map` (codes); `-p engine-cli --test asset_reload material_map` (reload, broken map, no hash). Linux cloud container.
 - Unchecked (AST-20): Windows; merged parts ignore an animated pose; skinned parts take no entry shader.
 - Tier: Opus. Size: L. Wave: 2. Escalate before changing how `ShaderMaterial` draws.
@@ -181,7 +181,7 @@ moves.
 
 ## AST-21 Grain coordinates and baked wear
 
-- Status (AST-21): done 2026-12-25, PR 596, level usable
+- Status (AST-21): done 2026-12-25, PR 659, level usable
 - Proof (AST-21): `cargo test -p engine-assets --lib step_file` (`wear.step`: V along a plank within 1 degree, offsets per part and per re-import, shut box darker in red, source and ground falloff, worn corners, pinned bake, no colour without wear); `-p engine-step --lib wear` (threads give the same bits); `-p engine-render --test material_maps baked_wear` (engine shading unchanged, game shader reads it). Linux cloud container.
 - Unchecked (AST-21): Windows (the pin runs there in CI); grain along bent parts.
 - Tier: Opus. Size: M. Wave: 2.
@@ -208,7 +208,7 @@ colour.
 
 ## AST-22 Detail levels from the surfaces
 
-- Status (AST-22): done 2026-12-25, PR 598, level usable
+- Status (AST-22): done 2026-12-25, PR 659, level usable
 - Proof (AST-22): `cargo test --release -p engine-render --test step_levels -- --ignored` (triangles, largest gap mm, silhouette px at the level's size on 1080 lines; surface / simplify): shed L1 4720 0.21 1 / 4258 0.35 1, L2 1680 0.44 0 / 2132 1.85 0; small L1 2760 0.13 3 / 2508 0.14 5, L2 830 0.29 3 / 1252 0.35 1; no open edges; import 0.07 / 0.06 s, 0.02 / 0.03 s. Surface is the default. Linux cloud container.
 - Unchecked (AST-22): Windows; levels mesh on one thread.
 - Tier: Opus. Size: M. Wave: 2.
@@ -229,7 +229,7 @@ other stays a setting; levels from the surfaces are closed like the finest one.
 
 ## AST-23 The game's buildings, measured
 
-- Status (AST-23): done 2026-12-25, PR 598, level usable
+- Status (AST-23): done 2026-12-25, PR 659, level usable
 - Proof (AST-23): checked once on the owner's files, outside this repository; no figures are kept here.
 - Tier: Opus. Size: S. Wave: 2.
 - Needs: AST-17 to AST-22; the game's STEP files on the owner's machine.
