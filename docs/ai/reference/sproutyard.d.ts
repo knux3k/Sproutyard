@@ -2566,6 +2566,24 @@ type JobDraw = {
   z: string;
 };
 
+/** Shows arrays of the entity's [`JobData`] as pictures that follow every change a job makes: a simulated grid, a painted canvas, a height map (decision 0986). Built at render time: the simulation pays nothing for it. A picture that does not fit its array is left out, and what draws it reports the missing name. */
+type JobImages = {
+  images: Array<{
+    /** The [`JobData`] array of the same entity that holds the pixels, row 0 at the top. In an `I32` array each element is a pixel, `r | g << 8 | b << 16 | a << 24`, 8-bit sRGB colour. In an `F32` array a pixel is `channels` numbers, read in a shader with `textureLoad` (its slot declared `// @texture texN data`). */
+    array: string;
+    /** Numbers in a pixel of an `F32` array: 1, 2 or 4. An `I32` array ignores it. */
+    channels: number;
+    /** Element of the array where the picture starts, so one array may hold several. */
+    first: number;
+    height: number;
+    /** Drawn wherever an image name goes, as `game:<name>` (`ShaderMaterial.textures`, `Sprite.image`, `UiImage`). One name is one picture in the whole scene. */
+    name: string;
+    /** Sample the nearest pixel (pixel art) instead of blending. */
+    nearest: boolean;
+    width: number;
+  }>;
+};
+
 /** Job steps run every tick over this entity's [`JobData`] (decision 0070). Steps run in order, after scripts and before physics. */
 type JobSchedule = {
   steps: Array<{
@@ -5920,6 +5938,7 @@ interface Components {
   Inactive: Inactive;
   JobData: JobData;
   JobDraw: JobDraw;
+  JobImages: JobImages;
   JobSchedule: JobSchedule;
   Joint: Joint;
   KinematicHold: KinematicHold;

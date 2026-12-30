@@ -1,0 +1,33 @@
+{
+  "files": [
+    {
+      "path": "dig.wav"
+    },
+    {
+      "path": "home.wav"
+    },
+    {
+      "path": "pour.wav"
+    },
+    {
+      "path": "steam.wav"
+    },
+    {
+      "path": "stream.ogg"
+    },
+    {
+      "path": "tune.ogg"
+    },
+    {
+      "path": "won.wav"
+    }
+  ],
+  "format": "marionette.pool_asset/1",
+  "license": "CC0-1.0",
+  "name": "Paper Boats sounds",
+  "source": {
+    "author": "Marionette Contributors",
+    "origin": "made",
+    "tool": "tools/ui.py"
+  }
+}

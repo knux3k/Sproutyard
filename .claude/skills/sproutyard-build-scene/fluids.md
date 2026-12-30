@@ -13,7 +13,7 @@ the `sproutyard` tool; a game adds it to its engine features).
 - `FluidBlock` (`size`) on a house or wall standing on the ground: fluid flows round it.
 - Types come from a `*.fluids.json` beside the scene: `{"format": 1, "types": [...]}`, each
   `name`, `density` (kg/m3; lighter floats on heavier), `viscosity` (0 to 1: flow
-  lost per second), `rest_depth` (metres a film stops at), `color`. No file: one `water`.
+  lost per second), `rest_depth` (metres a film stops at), `color`, `glow` (lava: 2).
 - Mixing: `"dissolves_in": ["water"]` makes a type (silt) join that carrier's
   layer where they meet and flow with it, its volume still exact (two such types per
   carrier). `"meet": {"water": "lava_cools"}` reports cells where both are as event

@@ -1,0 +1,25 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 420,
+  "input": "tests/crush.inputs.json",
+  "assertions": [
+    {
+      "field": {
+        "entity": 3,
+        "path": "ScriptState.data.under",
+        "op": "eq",
+        "value": 29
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "312c3ff4a5f61ccbe8dba92fba00bc566e2e8ea36e04c3fb22666f2d0bf072ac"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "files": [
+    {
+      "path": "bloom.wav"
+    },
+    {
+      "path": "dig.wav"
+    },
+    {
+      "path": "stream.ogg"
+    },
+    {
+      "path": "tree.wav"
+    },
+    {
+      "path": "tune.ogg"
+    }
+  ],
+  "format": "marionette.pool_asset/1",
+  "license": "CC0-1.0",
+  "name": "Many Hands sounds",
+  "source": {
+    "author": "Marionette Contributors",
+    "origin": "made",
+    "tool": "tools/ui.py"
+  }
+}

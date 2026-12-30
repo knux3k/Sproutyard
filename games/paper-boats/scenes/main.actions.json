@@ -1,0 +1,22 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "use": {"bindings": [{"input": "mouse:Left", "scale": 1.0}]},
+    "tool_dig": {"bindings": [{"input": "key:Digit1", "scale": 1.0}]},
+    "tool_raise": {"bindings": [{"input": "key:Digit2", "scale": 1.0}]},
+    "tool_pour": {"bindings": [{"input": "key:Digit3", "scale": 1.0}]},
+    "tool_ink": {"bindings": [{"input": "key:Digit4", "scale": 1.0}]},
+    "again": {"bindings": [{"input": "key:KeyR", "scale": 1.0}]},
+    "next": {"bindings": [{"input": "key:Enter", "scale": 1.0}]},
+    "autoplay": {"bindings": [{"input": "key:F1", "scale": 1.0}]},
+    "careless": {"bindings": [{"input": "key:F2", "scale": 1.0}]},
+    "menu": {"bindings": [{"input": "key:KeyL", "scale": 1.0}]},
+    "level1": {"bindings": [{"input": "key:Numpad1", "scale": 1.0}]},
+    "level2": {"bindings": [{"input": "key:Numpad2", "scale": 1.0}]},
+    "level3": {"bindings": [{"input": "key:Numpad3", "scale": 1.0}]},
+    "level4": {"bindings": [{"input": "key:Numpad4", "scale": 1.0}]},
+    "level5": {"bindings": [{"input": "key:Numpad5", "scale": 1.0}]},
+    "level6": {"bindings": [{"input": "key:Numpad6", "scale": 1.0}]}
+  }
+}

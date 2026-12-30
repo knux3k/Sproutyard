@@ -1,0 +1,6 @@
+{
+  "format": "marionette.project",
+  "name": "fluid-lab",
+  "version": 1,
+  "package": { "title": "Fluid Lab", "keep_unreferenced": true }
+}

@@ -1,0 +1,31 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 3700,
+  "input": "tests/alone.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "tree_awake",
+        "at_least": 1,
+        "at_most": 3
+      }
+    },
+    {
+      "event": {
+        "kind": "day_over",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "1f5c845887272e678108e5c77a837342666beab59217cedb6160a7d52b456997"
+    }
+  ]
+}
