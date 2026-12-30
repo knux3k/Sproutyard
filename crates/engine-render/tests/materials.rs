@@ -509,3 +509,69 @@ fn a_double_sided_panel_lit_from_behind_does_not_shadow_itself() {
         );
     }
 }
+
+/// Solid materials draw with a shader that never discards (decision 0995); a cut-out one is
+/// still cut, a `Material` over it is solid as before, with textures of its own or without, and
+/// no pipeline is made late for any of them.
+#[test]
+fn a_cut_out_is_cut_and_its_override_is_solid() {
+    let Some(gpu) = gpu() else { return };
+    let tmp = scratch("cutout-own");
+    let dir = tmp.path();
+    std::fs::write(dir.join("fence.glb"), materials::fence()).unwrap();
+    let wall = cube(11, [0.0, 0.0, -1.0], [6.0, 6.0, 0.1], [1.0, 0.0, 0.0, 1.0]);
+    let red = |extra: &str| {
+        let fence = model(10, "fence.glb", [0.0; 3], NO_TURN, [2.0, 2.0, 1.0], extra);
+        let sim = scene([0.0, 0.0, 3.0], [0.0; 3], "", &format!("{fence}, {wall}"));
+        let mut off = Offscreen::new(&gpu, W, H, 4, dir.to_path_buf());
+        off.render(&gpu, &extract(&sim.world), None).unwrap();
+        assert_eq!(off.late_pipelines(), 0, "{:?}", off.late_pipeline_names());
+        let pixels = off.read_pixels(&gpu).unwrap();
+        // Inside the panel, which is 92 pixels wide around the middle of the image.
+        let inside = (40..120).flat_map(|y| (40..120).map(move |x| (x, y)));
+        inside
+            .filter(|&(x, y)| {
+                let p = px(&pixels, x, y);
+                p[0] > 200.0 && p[1] < 40.0
+            })
+            .count()
+    };
+    let green = r#", "Material": {"base_color": {"r": 0, "g": 1, "b": 0, "a": 1}, "metallic": 0.0, "roughness": 1.0}"#;
+    let own = r#", "MaterialTextures": {"base_color": "", "emissive": "", "metallic_roughness": "", "normal": "", "occlusion": "", "offset": {"x": 0, "y": 0}, "tiling": {"x": 1, "y": 1}}"#;
+    let holes = red("");
+    assert!(holes > 1000, "the wall shows through the holes: {holes} pixels");
+    assert_eq!(red(own), holes, "textures of its own keep the cutoff");
+    assert_eq!(red(green), 0);
+    assert_eq!(red(&format!("{green}{own}")), 0);
+}
+
+/// Costs for decision 0995's record (run by hand: `--ignored --nocapture`): 24 cubes that fill
+/// the view, farthest first and nearest first, per frame on this machine.
+#[test]
+#[ignore = "a measurement, run by hand"]
+fn cost_of_hidden_solid_pixels() {
+    let Some(gpu) = gpu() else { return };
+    for nearest_first in [false, true] {
+        let cubes: Vec<String> = (0..24u32)
+            .map(|k| {
+                let depth = if nearest_first { k } else { 23 - k };
+                let at = [0.0, 0.0, -0.2 * depth as f32];
+                cube(10 + k, at, [20.0, 20.0, 0.1], [0.5, 0.6, 0.7, 1.0])
+            })
+            .collect();
+        let sim = scene([0.0, 0.0, 3.0], [0.0; 3], "", &cubes.join(","));
+        let mut off = Offscreen::new(&gpu, 1920, 1080, 4, repo().join("examples"));
+        let frame = extract(&sim.world);
+        for _ in 0..2 {
+            off.render(&gpu, &frame, None).unwrap();
+            off.read_pixels(&gpu).unwrap();
+        }
+        let start = std::time::Instant::now();
+        for _ in 0..5 {
+            off.render(&gpu, &frame, None).unwrap();
+            off.read_pixels(&gpu).unwrap();
+        }
+        let ms = start.elapsed().as_secs_f64() * 200.0;
+        eprintln!("nearest first {nearest_first}: {ms:.1} ms a frame");
+    }
+}

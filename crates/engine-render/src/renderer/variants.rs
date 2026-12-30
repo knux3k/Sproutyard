@@ -1,7 +1,9 @@
 //! Lit pipeline variants per material (decision 0280): single- or double-sided, opaque or
-//! blended. Cut-outs need no variant (the fragment shader discards below the material's
-//! cutoff), except under multisampling with `AntiAliasing.cutouts` (REN-2, decision 0384):
-//! the coverage variant turns alpha into sample coverage. Variants other than the plain one
+//! blended. Cut-outs have their own variant (decision 0995), whose fragment shader discards
+//! below the material's cutoff: a shader that may discard keeps the GPU from settling depth
+//! first, so solid materials draw with one that never does. Under multisampling with
+//! `AntiAliasing.cutouts` (REN-2, decision 0384) cut-outs draw with the coverage variant
+//! instead, which turns alpha into sample coverage. Variants other than the plain one
 //! are built the first time a frame draws them, so scenes without such materials pay
 //! nothing.
 
@@ -9,11 +11,12 @@ use crate::assets::{AlphaMode, MaterialData};
 use std::sync::OnceLock;
 
 /// Number of variants: bit 0 = both faces drawn, bit 1 = blended, bit 2 = alpha to coverage
-/// (cut-outs only, never with bit 1).
-pub(crate) const VARIANTS: usize = 8;
+/// (cut-outs only), bit 3 = cut below the material's cutoff. At most one of bits 1 to 3.
+pub(crate) const VARIANTS: usize = 16;
 pub(crate) const DOUBLE_SIDED: usize = 1;
 pub(crate) const BLENDED: usize = 2;
 pub(crate) const COVERAGE: usize = 4;
+pub(crate) const CUT: usize = 8;
 
 /// How one drawn part looks to the pipelines: its variant and whether it is cut out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -32,9 +35,17 @@ impl Look {
     pub fn variant_with(self, coverage: bool) -> usize {
         let v = self.variant as usize;
         if coverage && self.masked && v & BLENDED == 0 {
-            v | COVERAGE
+            (v & !CUT) | COVERAGE
         } else {
             v
+        }
+    }
+
+    /// This look mixed with what is behind it (which cuts nothing off).
+    pub fn blend(self) -> Self {
+        Self {
+            variant: (self.variant as usize & !CUT | BLENDED) as u8,
+            ..self
         }
     }
 
@@ -43,20 +54,21 @@ impl Look {
     /// is see-through.
     pub fn of(m: &MaterialData, over: Option<&engine_core::spatial::Material>) -> Self {
         let sides = if m.double_sided { DOUBLE_SIDED } else { 0 };
-        match over {
-            Some(o) => Self {
-                variant: (sides | if o.base_color.a < 1.0 { BLENDED } else { 0 }) as u8,
-                masked: false,
-            },
-            None => Self {
-                variant: (sides
-                    | if m.alpha_mode == AlphaMode::Blend {
-                        BLENDED
-                    } else {
-                        0
-                    }) as u8,
-                masked: matches!(m.alpha_mode, AlphaMode::Mask { .. }),
-            },
+        let (blended, masked) = match over {
+            Some(o) => (o.base_color.a < 1.0, false),
+            None => (
+                m.alpha_mode == AlphaMode::Blend,
+                matches!(m.alpha_mode, AlphaMode::Mask { .. }),
+            ),
+        };
+        let kind = match (blended, masked) {
+            (true, _) => BLENDED,
+            (false, true) => CUT,
+            (false, false) => 0,
+        };
+        Self {
+            variant: (sides | kind) as u8,
+            masked,
         }
     }
 }
@@ -87,7 +99,8 @@ pub(crate) fn state(
 }
 
 /// Fragment entry point and multisampling of a variant: the coverage variant runs
-/// `fs_coverage` with alpha to coverage on (which needs more than one sample).
+/// `fs_coverage` with alpha to coverage on (which needs more than one sample), a solid one
+/// `fs_solid`, which never discards (decision 0995).
 pub(crate) fn fragment(
     variant: usize,
     multisample: wgpu::MultisampleState,
@@ -98,6 +111,8 @@ pub(crate) fn fragment(
             ..multisample
         };
         ("fs_coverage", ms)
+    } else if variant & (BLENDED | COVERAGE | CUT) == 0 {
+        ("fs_solid", multisample)
     } else {
         ("fs_main", multisample)
     }

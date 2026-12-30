@@ -1697,8 +1697,9 @@ fn lit_pipelines(
     variants::VariantPipelines::new(Box::new(move |variant, target| {
         let (cull_mode, blend, depth) = variants::state(variant, &depth);
         let (fragment_entry, multisample) = variants::fragment(variant, multisample);
-        // Mid copies cross-fading into their cards drop pixels (decision 0469).
-        let fragment_entry = if fragment_entry == "fs_main" {
+        // Mid copies cross-fading into their cards drop pixels (decision 0469), so solid
+        // materials gain nothing from an entry point that never does (decision 0995).
+        let fragment_entry = if matches!(fragment_entry, "fs_main" | "fs_solid") {
             "fs_crowd"
         } else {
             fragment_entry
@@ -1938,7 +1939,8 @@ pub(super) fn draw(
         let variant = match lib.materials.get(call.slot as usize) {
             Some((material, md)) => {
                 pass.set_bind_group(2, material, &[]);
-                variants::Look::of(md, None).variant_with(r.sample_count > 1)
+                // One pipeline draws solid and cut-out crowd parts (`fs_crowd`).
+                variants::Look::of(md, None).variant_with(r.sample_count > 1) & !variants::CUT
             }
             None => {
                 let Some(material) = part_material(crowds, &r.models, call.crowd) else {

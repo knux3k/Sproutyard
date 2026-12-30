@@ -264,7 +264,7 @@ fn crowd_dither(px: vec2<f32>) -> f32 {
 // runs first so the discard leaves every derivative defined.
 @fragment
 fn fs_crowd(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    let color = lit_pixel(in, front, false);
+    let color = lit_pixel(in, front, false, true);
     // The share kept: with no fade (z = 1) exactly today's test.
     let kept = in.value.w * in.value.z;
     if (kept < 1.0 && crowd_dither(in.clip.xy) >= kept) {

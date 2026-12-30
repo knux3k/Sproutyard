@@ -64,7 +64,7 @@ fn fs_see_through(in: VsOut, @builtin(front_facing) front: bool) -> @location(0)
     // branch, because lighting takes screen-space derivatives.
     var lit_in = in;
     lit_in.normal = water_normal(in, st);
-    let surface = lit_pixel(lit_in, front, false);
+    let surface = lit_pixel(lit_in, front, false, true);
     if (st.water_c.w > 0.5) {
         return water_pixel(lit_in, front, st, surface, in.normal);
     }
@@ -121,7 +121,7 @@ struct CrossingOut {
 
 @fragment
 fn fs_crossing(in: VsOut, @builtin(front_facing) front: bool) -> CrossingOut {
-    let surface = lit_pixel(in, front, false);
+    let surface = lit_pixel(in, front, false, true);
     let st = st_settings(in);
     let distance = length(view.eye.xyz - in.world_pos);
     let fade = st_fade(st, distance, in.clip.xy / vec2<f32>(textureDimensions(scene_depth)));

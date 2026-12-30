@@ -219,11 +219,12 @@ pub(crate) fn part_look(
     tint: Option<[f32; 4]>,
 ) -> variants::Look {
     let (_, md) = &model.materials[part.material.min(model.materials.len() - 1)];
-    let mut look = variants::Look::of(md, over);
+    let look = variants::Look::of(md, over);
     if tint.is_some_and(|t| t[3] < 1.0) {
-        look.variant |= variants::BLENDED as u8;
+        look.blend()
+    } else {
+        look
     }
-    look
 }
 
 /// Base color and (metallic, roughness, normal scale, has normal map) of one instance, its

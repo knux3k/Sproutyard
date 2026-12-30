@@ -43,10 +43,10 @@ use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 pub(super) struct Warm {
     /// Variants wanted and already made, per kind: static parts, deformed (skinned or morphed)
     /// parts.
-    wanted: [u8; 2],
-    made: [u8; 2],
+    wanted: [u16; 2],
+    made: [u16; 2],
     /// Coverage variants of the cut-out parts (REN-2), added to `wanted` while a frame asks.
-    cutouts: [u8; 2],
+    cutouts: [u16; 2],
     /// Particle blend modes wanted and made: bit 0 additive, bit 1 alpha.
     particles_wanted: u8,
     particles_made: u8,
@@ -223,7 +223,7 @@ enum WarmItem {
 }
 
 /// The variants a part of sidedness `double_sided` and own variant `own` can be drawn with.
-fn part_variants(own: u8, double_sided: bool) -> u8 {
+fn part_variants(own: u8, double_sided: bool) -> u16 {
     let sides = if double_sided { DOUBLE_SIDED } else { 0 };
     (1 << own) | (1 << (sides | BLENDED))
 }
@@ -274,9 +274,9 @@ impl Renderer {
         }
         let new_targets = w.targets & !w.targets_made;
         // A new target needs every wanted variant again; a new variant needs every target.
-        let todo = |wanted: u8, made: u8| if new_targets != 0 { wanted } else { wanted & !made };
+        let todo = |wanted: u16, made: u16| if new_targets != 0 { wanted } else { wanted & !made };
         let lit = [todo(w.wanted[0], w.made[0]), todo(w.wanted[1], w.made[1])];
-        let particles = todo(w.particles_wanted, w.particles_made);
+        let particles = todo(w.particles_wanted.into(), w.particles_made.into());
         let targets = w.targets;
         // The list, in the order they were always made: per target the lit, skinned and
         // particle variants.
@@ -535,5 +535,7 @@ mod tests {
         assert_eq!(part_variants(0, false), 0b0101);
         assert_eq!(part_variants(DOUBLE_SIDED as u8, true), 0b1010);
         assert_eq!(part_variants((DOUBLE_SIDED | BLENDED) as u8, true), 0b1000);
+        // A cut-out: the variant that cuts, and the blended one.
+        assert_eq!(part_variants(variants::CUT as u8, false), 0b1_0000_0100);
     }
 }

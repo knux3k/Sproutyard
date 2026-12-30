@@ -222,7 +222,7 @@ fn fs_crowd_card(in: CardOut) -> @location(0) vec4<f32> {
     v.emissive = vec4<f32>(0.0);
     v.color = vec4<f32>(1.0);
     v.value = vec4<f32>(0.0);
-    let lit = lit_pixel(v, true, false);
+    let lit = lit_pixel(v, true, false, true);
     // A fading copy (decision 0824) keeps the pixels under its fade, its card the share of
     // those its mid mesh leaves; with no fade (f = 1) exactly the cross-fade test.
     let f = f32(in.look.y & 255u) / 255.0;

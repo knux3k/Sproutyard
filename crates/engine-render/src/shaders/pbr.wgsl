@@ -1317,7 +1317,14 @@ fn transform_uv(uv: vec2<f32>) -> vec2<f32> {
 
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    return lit_pixel(in, front, false);
+    return lit_pixel(in, front, false, true);
+}
+
+// Opaque materials without a cutoff (decision 0995). A shader that may discard cannot settle
+// its depth before it runs; this one never does, so hidden pixels are not shaded.
+@fragment
+fn fs_solid(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return lit_pixel(in, front, false, false);
 }
 
 // Cut-out materials under multisampling with `AntiAliasing.cutouts` (REN-2, decision 0384):
@@ -1325,7 +1332,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
 // samples allow instead of a hard cut.
 @fragment
 fn fs_coverage(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    return lit_pixel(in, front, true);
+    return lit_pixel(in, front, true, false);
 }
 
 // Shadows of game shaders with `// @cut_shadows` (REN-15, decision 0596): the surface starts
@@ -1364,7 +1371,9 @@ fn specular_aa_roughness(roughness: f32, dn: mat2x3<f32>) -> f32 {
     return sqrt(sqrt(clamp(a * a + kernel, 0.0, 1.0)));
 }
 
-fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
+// `coverage` and `cut` say what becomes of a pixel under the material's cutoff: alpha to
+// coverage, a discard, or nothing. Each entry point passes constants.
+fn lit_pixel(in: VsOut, front: bool, coverage: bool, cut: bool) -> vec4<f32> {
     let bits = u32(in.params.w + 0.5);
     var tint = in.base_color;
     if ((bits & PARAM_VERTEX_COLORS) != 0u) {
@@ -1417,7 +1426,7 @@ fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
     var base = s.base_color;
     if (coverage) {
         base.a = clamp((base.a - material.emissive.w) / max(alpha_width, 1e-4) + 0.5, 0.0, 1.0);
-    } else if (base.a < material.emissive.w) {
+    } else if (cut && base.a < material.emissive.w) {
         discard;
     }
     let metallic = clamp(s.metallic, 0.0, 1.0);
