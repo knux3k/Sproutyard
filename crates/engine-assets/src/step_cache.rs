@@ -197,8 +197,11 @@ fn put_mesh(out: &mut Vec<u8>, mesh: &MeshData) {
     }
 }
 
-/// Most levels a part's mesh may hold in a blob.
-const MAX_LEVELS: usize = engine_step::MAX_LEVELS;
+/// Most levels a part's mesh may hold in a blob: the reader's own limit, written out because a
+/// game built without the reader (feature `step`) still loads blobs.
+const MAX_LEVELS: usize = 4;
+#[cfg(feature = "step")]
+const _: () = assert!(MAX_LEVELS == engine_step::MAX_LEVELS);
 
 /// What [`put_mesh`] wrote, or `None` when it is cut short or does not hold together.
 fn get_mesh(r: &mut Cursor) -> Option<MeshData> {
