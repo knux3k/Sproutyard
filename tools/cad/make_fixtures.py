@@ -10,7 +10,8 @@ frame. Between them its faces cover planes, cylinders, cones, spheres, tori, B-s
 extrusions, revolutions, a face with a hole and a solid with an inner void. The tests make
 their damaged copies of it themselves, one fault each. `small.step`, three parts, seeds the
 hostile-input test. `stages.step` is a box building of two stages whose parts repeat a name
-(`wood_oak.001` in each), for pieces and structure files.
+(`wood_oak.001` in each), for pieces and structure files. `wear.step` is a box shut inside a
+hollow block, a like box outside it and two equal planks along their grain, for baked wear.
 """
 import os
 import sys
@@ -107,12 +108,32 @@ def stages():
     return model
 
 
+def wear():
+    # Baked wear (AST-21): a box shut inside a hollow block sees no open air, a like box outside
+    # does; two equal planks along X, their frames' Z along the grain, lie on the ground.
+    model = cq.Assembly(name="wear")
+    box = lambda x, y, z: cq.Workplane("XY").box(x, y, z).val()
+    at = lambda x, y, z: cq.Location(cq.Vector(x, y, z))
+    along_x = lambda x, y, z: cq.Location(cq.Vector(x, y, z), cq.Vector(0, 1, 0), 90)
+    st = cq.Assembly(name="1_parts")
+    st.add(box(40, 40, 40).cut(box(30, 30, 30)), name="stone_grey.001", loc=at(0, 0, 20),
+           color=cq.Color(*COLOURS["stone_grey"]))
+    st.add(box(6, 6, 6), name="iron_dark.001", loc=at(0, 0, 20), color=cq.Color(*COLOURS["iron_dark"]))
+    st.add(box(6, 6, 6), name="iron_dark.002", loc=at(45, 0, 3), color=cq.Color(*COLOURS["iron_dark"]))
+    plank = box(4, 8, 40)
+    st.add(plank, name="wood_oak.001", loc=along_x(0, 40, 2), color=cq.Color(*COLOURS["wood_oak"]))
+    st.add(plank, name="wood_oak.002", loc=along_x(0, 55, 2), color=cq.Color(*COLOURS["wood_oak"]))
+    model.add(st, name="1_parts")
+    return model
+
+
 def main(out):
     os.makedirs(out, exist_ok=True)
     good = os.path.join(out, "shed.step")
     shed().save(good, exportType="STEP", mode="default", write_pcurves=True)
     small().save(os.path.join(out, "small.step"), exportType="STEP", mode="default", write_pcurves=True)
     stages().save(os.path.join(out, "stages.step"), exportType="STEP", mode="default", write_pcurves=True)
+    wear().save(os.path.join(out, "wear.step"), exportType="STEP", mode="default", write_pcurves=True)
     for f in sorted(os.listdir(out)):
         print(f, os.path.getsize(os.path.join(out, f)))
 
