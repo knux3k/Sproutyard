@@ -69,6 +69,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `assets_reload` | yes | Re-read changed asset files of a live session (images, models with skins and clips, sounds, fonts, action maps, .wgsl shaders) and replace every copy in use: GPU textures and meshes, colliders built from a model, animation rigs. `paths` (relative to the scene) or, when omitted, every file under the scene folder that changed on disk. World state is kept; a file that fails keeps its old version and is listed in `failed`. |
 | `asset_list` | no | The project's textures, models, sounds and fonts, paged: size on disk, pixels or triangles, files using it, verdict (filter `verdict`). Read-only. |
 | `asset_info` | no | One asset in depth: size, pixel size or triangle, material, image, skin and clip counts, sound length, who uses it, its import settings (`<file>.import.json`: colour_space, max_size, filter, compression, scale, up_axis, streaming) and its provenance. Read-only. |
+| `asset_material_map` | no | Which material names of a model a material map (`.materials.json`, decision 0795) covers and with which entry, which fall back to their own colour, which entries the model leaves unused, and the parts drawn before and after (parts that share an entry draw as one). Paths relative to the project. A bad map answers with its `material_map.*` code. Read-only. |
 | `asset_check` | no | Problems in the project's art under stable `asset.*` codes (skill sproutyard-find-assets): counts, then a page of findings. Read-only. |
 | `asset_stats` | no | Measure one glTF model as the renderer holds it: triangles and vertices per part and per detail level, materials with texture sizes, bounds in metres, vertex colours, bones and clips, draws, a GPU memory estimate, its verdict, and faults under stable `asset.*` codes. Read-only. |
 | `asset_compare` | no | Compare two glTF models (or two versions of one): statistics side by side, what changed under stable `compare.*` codes, and a difference image per shot (folder `.sproutyard/asset-compare`; `images: false` skips drawing). |
@@ -1940,6 +1941,28 @@ Output:
 | `provenance` | boolean | yes |  |
 | `used_by` | array of string | yes |  |
 | `uses` | integer | yes |  |
+
+## `asset_material_map`
+
+Which material names of a model a material map (`.materials.json`, decision 0795) covers and with which entry, which fall back to their own colour, which entries the model leaves unused, and the parts drawn before and after (parts that share an entry draw as one). Paths relative to the project. A bad map answers with its `material_map.*` code. Read-only.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `map` | string | yes | The `.materials.json` map, relative to the project. |
+| `model` | string | yes | The model (glTF or STEP, a piece after `#` allowed), relative to the project. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `covered` | array of CoveredName | yes | Names with an entry, in the model's material order. |
+| `fallback` | array of string | yes | Names the map lacks: they draw in their own colour (`""` for an unnamed material). |
+| `parts` | array of integer | yes | Parts without the map, and with it. |
+| `unused` | array of string | yes | Entries no material of this model uses. |
 
 ## `asset_check`
 
