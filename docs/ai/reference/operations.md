@@ -3392,6 +3392,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `atlas` | integer \| null |  | Atlas side in texels holding every part's material (power of two to 4096, default 1024; 0: none). |
 | `bake` | string | yes | The crowd bake whose skeleton every mesh is skinned to (relative to the project root). |
 | `band` | number \| null |  | Distance from the join over which a part's skin weights blend into its own. |
 | `clearance` | number \| null |  | Least distance a worn part sits outside the surface, in metres (default 0.0005). |
@@ -3407,9 +3408,11 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `atlas` | integer | yes | The atlas side (0: none) and how each material slot draws, in draw order. |
 | `bytes` | integer | yes |  |
 | `file` | string | yes |  |
 | `places` | array of BakedPlace | yes |  |
+| `slots` | array of string | yes |  |
 
 ## `body_set`
 
