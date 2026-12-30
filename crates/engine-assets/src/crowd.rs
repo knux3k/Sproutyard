@@ -637,7 +637,7 @@ impl Reader<'_> {
         self.bytes.len().saturating_sub(self.at)
     }
 
-    fn take(&mut self, n: usize) -> Result<&[u8], String> {
+    pub(crate) fn take(&mut self, n: usize) -> Result<&[u8], String> {
         let end = self.at.checked_add(n).filter(|&e| e <= self.bytes.len());
         let Some(end) = end else {
             return Err(format!(

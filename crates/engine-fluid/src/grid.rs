@@ -123,6 +123,10 @@ pub struct Grid {
     /// rest changes nothing and marks nothing), or a cell in it was woken, walled, copied or
     /// given new ground. Cleared by the calm trade that rebuilds those chunks.
     pub touched: Vec<bool>,
+    /// Whether steps keep `touched` up to date: set by the first calm search. Comparing every
+    /// cell's flows costs 4 % of a step, and only a field with counted air water reads the
+    /// marks (decision 0963); a fine tile's never are.
+    pub track: bool,
     /// Per cell, the index of its volume-to-level table in `hyps`, or [`NO_HYPS`]: a cell
     /// whose ground is uneven inside (a pond smaller than the cell) fills from its lowest
     /// part (PHY-10, decision 0482). Empty: no cell has one.
@@ -138,6 +142,9 @@ pub struct Grid {
     /// Per cell (or empty: none): owned by a fine tile. Faces between two owned cells do not
     /// flow here; the tile moves that fluid at its own resolution.
     pub owned: Vec<bool>,
+    /// Per cell under a fine tile: only films lie there, so it sends nothing over the seam
+    /// (decision 0965). Empty without `FluidSettle`; worked out from the tile, not saved.
+    pub held: Vec<bool>,
     /// Micrometres of depth per cm3, as a 32-bit fraction (cell area dependent).
     um_q32: u64,
     /// Flow gained per step per (micrometre of depth x micrometre of head difference), in
@@ -145,6 +152,14 @@ pub struct Grid {
     k_q40: i64,
     /// Head differences up to this count as level (see [`STILL_UM`]).
     pub still_um: i64,
+    /// Head differences up to this count as level on a face of a cell that a fine tile owns
+    /// (0 without tiles): the fine tile's own [`Grid::still_um`]. A fine cell holds whole
+    /// cubic centimetres, a far coarser step in level than a coarse cell's, so fine water
+    /// at rest over uneven ground stands a few hundredths of a millimetre off level; the
+    /// coarse grid saw that as a slope across the seam and kept a current going round it.
+    pub seam_still_um: i64,
+    /// What counts as settled under `FluidSettle` (nothing without it).
+    pub settle: Settle,
     /// Deepest face, micrometres, the pull counts (see [`deep_um`]).
     pub deep_um: i64,
     /// Under `FluidWindRest`: on a face the wind leans, a trickle (under one cubic
@@ -351,15 +366,19 @@ impl Grid {
             dirty: vec![false; chunks],
             redraw: vec![true; chunks],
             touched: vec![true; chunks],
+            track: false,
             hyp_of: Vec::new(),
             hyps: Vec::new(),
             wind: Vec::new(),
             always_awake: false,
             halo: false,
             owned: Vec::new(),
+            held: Vec::new(),
             um_q32,
             k_q40: (libm::round(k) as i64).max(1),
-            still_um: STILL_UM.max(2 * (um_q32 >> 32) as i64 + 2),
+            still_um: still_um(cell_mm),
+            seam_still_um: 0,
+            settle: Settle::default(),
             deep_um: deep_um(cell_mm, dt),
             wind_min_pull: 0,
             round: None,
@@ -644,6 +663,201 @@ impl Grid {
         }
     }
 
+    /// The wind's lean (micrometres across the cell, along X and Z) on the water of `cell`
+    /// under push `push`, as [`Grid::outflow`] works it out; `None` when the cell is not
+    /// plain water the tilt may move: one layer of a type the wind takes, deep enough to flow,
+    /// nothing dissolved, no fine tile over it, no volume-to-level table.
+    fn tilt_lean(&self, cell: usize, push: [i64; 2], consts: &[Consts]) -> Option<[i64; 2]> {
+        let slots = self.cell_slots(cell);
+        let s = slots[0];
+        if s.kind == EMPTY || s.vol == 0 || slots[1..].iter().any(|o| o.kind != EMPTY) {
+            return None;
+        }
+        if self.owned.get(cell).copied().unwrap_or(false)
+            || self.hyp_of.get(cell).is_some_and(|&h| h != NO_HYPS)
+            || self.dis[cell * self.layers].iter().any(|&d| d != 0)
+        {
+            return None;
+        }
+        let c = consts[s.kind as usize];
+        let depth = self.depth_um(s.vol);
+        if c.wind_k == 0 || depth <= c.rest_um {
+            return None;
+        }
+        let d = depth.max(10_000);
+        let w = |v: i64| (((v * c.wind_k) >> 16) / d).clamp(-depth / 4, depth / 4);
+        Some([w(push[0]), w(push[1])])
+    }
+
+    /// Moves the water straight to the tilt of a changed wind (decision 0878): `old` is the
+    /// push the water last stood under (one per cell, like [`Grid::wind`]), `self.wind` the
+    /// new one. Each connected body of plain water ([`Grid::tilt_lean`]) gets the plane
+    /// whose slope is the body's mean change of lean, about the body's middle, so its
+    /// surface leans as far as the new wind holds it and no slosh across the body starts.
+    /// Whatever already moves on it (waves, a pour, a thrown thing's splash) is kept: the
+    /// plane is added to the water there. Volumes stay exact: what rounding and dry cells
+    /// leave over is taken from or given to the body's cells in cell order. Changed cells'
+    /// chunks wake. Returns the cells changed.
+    pub fn settle_tilt(&mut self, old: &[[i64; 2]], consts: &[Consts]) -> usize {
+        let n = self.cells();
+        if old.len() != n || self.wind.len() != n {
+            return 0;
+        }
+        // Bodies: 4-connected plain water, labelled in cell order so every machine agrees.
+        const NONE: u32 = u32::MAX;
+        let mut label = vec![NONE; n];
+        let mut dl: Vec<[i64; 2]> = vec![[0; 2]; n];
+        for c in 0..n {
+            if let (Some(a), Some(b)) = (
+                self.tilt_lean(c, self.wind[c], consts),
+                self.tilt_lean(c, old[c], consts),
+            ) {
+                dl[c] = [a[0] - b[0], a[1] - b[1]];
+                label[c] = NONE - 1;
+            }
+        }
+        // Per body: cells, the sums of their columns and rows, and of the change of lean.
+        struct Body {
+            n: i128,
+            si: i128,
+            sj: i128,
+            sdx: i128,
+            sdz: i128,
+        }
+        let mut bodies: Vec<Body> = Vec::new();
+        let mut stack = Vec::new();
+        // Each body's cells in the order found, one after another; body `b` is
+        // `members[starts[b]..starts[b + 1]]`.
+        let (mut members, mut starts) = (Vec::new(), vec![0usize]);
+        for start in 0..n {
+            if label[start] != NONE - 1 {
+                continue;
+            }
+            let id = bodies.len() as u32;
+            let mut b = Body {
+                n: 0,
+                si: 0,
+                sj: 0,
+                sdx: 0,
+                sdz: 0,
+            };
+            label[start] = id;
+            stack.push(start);
+            while let Some(c) = stack.pop() {
+                let (i, j) = (c % self.nx, c / self.nx);
+                members.push(c);
+                b.n += 1;
+                b.si += i as i128;
+                b.sj += j as i128;
+                b.sdx += i128::from(dl[c][0]);
+                b.sdz += i128::from(dl[c][1]);
+                let mut visit = |m: usize| {
+                    if label[m] == NONE - 1 {
+                        label[m] = id;
+                        stack.push(m);
+                    }
+                };
+                if i + 1 < self.nx {
+                    visit(c + 1);
+                }
+                if i > 0 {
+                    visit(c - 1);
+                }
+                if j + 1 < self.nz {
+                    visit(c + self.nx);
+                }
+                if j > 0 {
+                    visit(c - self.nx);
+                }
+            }
+            bodies.push(b);
+            starts.push(members.len());
+        }
+        if bodies.iter().all(|b| b.sdx == 0 && b.sdz == 0) {
+            return 0;
+        }
+        // The plane: a cell `i - mean` columns downwind of the middle stands `slope * (i -
+        // mean)` higher, slope = sdx / n; in whole micrometres, as cubic centimetres of the
+        // cell. `left` is what each body still owes (positive: water added too much).
+        let area = i128::from(self.cell_mm) * i128::from(self.cell_mm);
+        let mut left = vec![0i128; bodies.len()];
+        let mut changed = 0usize;
+        for c in 0..n {
+            let id = label[c];
+            if id >= NONE - 1 {
+                continue;
+            }
+            let b = &bodies[id as usize];
+            if b.sdx == 0 && b.sdz == 0 {
+                continue;
+            }
+            let (i, j) = ((c % self.nx) as i128, (c / self.nx) as i128);
+            let um = (b.sdx * (i * b.n - b.si) + b.sdz * (j * b.n - b.sj)).div_euclid(b.n * b.n);
+            let dv = (um * area).div_euclid(1_000_000);
+            let slot = &mut self.slots[c * self.layers];
+            let vol = i128::from(slot.vol);
+            let new = (vol + dv).max(0);
+            if new != vol {
+                slot.vol = new as u64;
+                left[id as usize] += new - vol;
+                changed += 1;
+                let ch = self.chunk_of(c);
+                self.touched[ch] = true;
+                self.awake[ch] = true;
+                self.dirty[ch] = true;
+                self.redraw[ch] = true;
+            }
+        }
+        // Give back what the plane's rounding and clamped cells left over, over the body's
+        // cells in the order the body was found: evenly, the remainder a cubic centimetre
+        // each from the first. Adding always fits; taking may meet empty cells, so it goes
+        // round again with the cells still holding water (the water it takes was just put
+        // in, so there is enough). A round either pays all it owes or empties a cell, so it
+        // ends within as many rounds as the body has cells.
+        for (id, owed) in left.iter_mut().enumerate() {
+            let cells = &members[starts[id]..starts[id + 1]];
+            while *owed != 0 {
+                let take = *owed > 0;
+                let k = if take {
+                    cells
+                        .iter()
+                        .filter(|&&c| self.slots[c * self.layers].vol > 0)
+                        .count() as i128
+                } else {
+                    cells.len() as i128
+                };
+                if k == 0 {
+                    break;
+                }
+                let (share, mut extra) = (owed.abs() / k, owed.abs() % k);
+                for &c in cells {
+                    let slot = &mut self.slots[c * self.layers];
+                    if take && slot.vol == 0 {
+                        continue;
+                    }
+                    let mut amt = share + i128::from(extra > 0);
+                    extra -= i128::from(extra > 0);
+                    if take {
+                        amt = amt.min(i128::from(slot.vol));
+                        slot.vol -= amt as u64;
+                        *owed -= amt;
+                    } else {
+                        slot.vol += amt as u64;
+                        *owed += amt;
+                    }
+                    if amt != 0 {
+                        let ch = self.chunk_of(c);
+                        self.touched[ch] = true;
+                        self.awake[ch] = true;
+                        self.dirty[ch] = true;
+                        self.redraw[ch] = true;
+                    }
+                }
+            }
+        }
+        changed
+    }
+
     /// Wakes and marks every chunk (after its ground changed under it).
     pub fn wake_all(&mut self) {
         self.awake.fill(true);
@@ -807,6 +1021,7 @@ impl Grid {
         }
         // Pass A: outflows of the cells of chunks in set A, piece by piece, from the old state.
         let me = &*self;
+        let extra = !me.owned.is_empty() || me.settle.head_um > 0;
         let pieces = self.pieces_in(&set_a);
         type PartA = (Vec<[u64; 4]>, bool, Vec<bool>);
         let parts_a: Vec<Option<PartA>> = self.run_pieces(jobs, &pieces, |p| {
@@ -819,9 +1034,18 @@ impl Grid {
             let mut moved = vec![false; p.cx1 - p.cx0];
             me.each_cell(p, &set_a, |cell, x, z, local| {
                 let (local, l) = (local * me.layers, me.layers);
+                if !me.track {
+                    let outs = &mut outs[local..local + l];
+                    new_kind |= if extra {
+                        me.outflow::<true>(cell, x, z, consts, outs)
+                    } else {
+                        me.outflow::<false>(cell, x, z, consts, outs)
+                    };
+                    return;
+                }
                 let mut old = [[0u64; 4]; MAX_LAYERS];
                 old[..l].copy_from_slice(&outs[local..local + l]);
-                new_kind |= me.outflow(cell, x, z, consts, &mut outs[local..local + l]);
+                new_kind |= me.outflow::<true>(cell, x, z, consts, &mut outs[local..local + l]);
                 if outs[local..local + l] != old[..l] {
                     moved[x / CHUNK - p.cx0] = true;
                 }
@@ -917,7 +1141,9 @@ impl Grid {
                 let r = local * me.layers..(local + 1) * me.layers;
                 let d = if mixing { r.clone() } else { 0..0 };
                 let mut old = [[0u64; 4]; MAX_LAYERS];
-                old[..me.layers].copy_from_slice(&outs[r.clone()]);
+                if me.track {
+                    old[..me.layers].copy_from_slice(&outs[r.clone()]);
+                }
                 let mut c = CellMut {
                     cs: &mut slots[r.clone()],
                     os: &mut outs[r.clone()],
@@ -927,7 +1153,7 @@ impl Grid {
                 };
                 if me.settle(cell, (x, z), consts, &mut c) {
                     busy[x / CHUNK] = true;
-                } else if outs[r] != old[..me.layers] {
+                } else if me.track && outs[r] != old[..me.layers] {
                     eased[x / CHUNK] = true;
                 }
             });
@@ -1184,13 +1410,26 @@ impl Grid {
         out
     }
 
-    /// The pieces with a chunk in `set`. The pool hands each worker a run of the pieces it is
-    /// given, so pieces with nothing to do (dry land beside a sea, rows outside a band's set)
-    /// left some workers a run of empty pieces while others had all the work.
+    /// The pieces with a chunk in `set`, each cut down to the chunks from its first in `set`
+    /// to its last. The pool hands each worker a run of the pieces it is given, so pieces with
+    /// nothing to do (dry land beside a sea, rows outside a band's set) left some workers a
+    /// run of empty pieces while others had all the work. A piece is copied in and out whole
+    /// ([`Grid::gather`], [`scatter`]): a 32-row strip across a wide field with one awake
+    /// chunk copied every array of the whole strip, both passes, which cost more than the
+    /// cells it stepped. A cell's result never depends on its piece.
     fn pieces_in(&self, set: &[bool]) -> Vec<Piece> {
         let ncx = self.chunks_x();
         let mut pieces = self.pieces();
-        pieces.retain(|p| (p.cx0..p.cx1).any(|cx| set[p.bz * ncx + cx]));
+        pieces.retain_mut(|p| {
+            let row = &set[p.bz * ncx..(p.bz + 1) * ncx];
+            let Some(first) = (p.cx0..p.cx1).find(|&cx| row[cx]) else {
+                return false;
+            };
+            let last = (p.cx0..p.cx1).rev().find(|&cx| row[cx]).unwrap_or(first);
+            p.cx0 = first;
+            p.cx1 = last + 1;
+            true
+        });
         pieces
     }
 
@@ -1310,7 +1549,12 @@ impl Grid {
             Some(r) if r.edge_col[x] || z == 0 || z + 1 == self.nz => {
                 [0, 1, 2, 3].map(|d| Some(r.step(x, z, d, self.nx)))
             }
-            _ => [0, 1, 2, 3].map(|d| self.nb(cell, x, z, d).map(|n| (n, BACK[d]))),
+            // Written out: as an array `map` the compiler stopped inlining it here, 4.5 % of a
+            // step (decision 0963).
+            _ => {
+                let nb = |d: usize| self.nb(cell, x, z, d).map(|n| (n, BACK[d]));
+                [nb(0), nb(1), nb(2), nb(3)]
+            }
         }
     }
 
@@ -1423,13 +1667,27 @@ impl Grid {
 
     /// Pass A for one cell: writes the new outflow of each of its slots into `outs`.
     /// Returns whether some flow goes to a cell that has no slot of its type yet.
-    fn outflow(&self, cell: usize, x: usize, z: usize, consts: &[Consts], outs: &mut [[u64; 4]]) -> bool {
+    ///
+    /// `EXTRA` is false in a grid that neither lies under fine tiles nor has `FluidSettle`:
+    /// a fine tile, where most cells are. Two copies of the loop, as a C `static inline`
+    /// called with a constant gives: asking on every face cost 4 % of a step (decision 0963).
+    fn outflow<const EXTRA: bool>(
+        &self,
+        cell: usize,
+        x: usize,
+        z: usize,
+        consts: &[Consts],
+        outs: &mut [[u64; 4]],
+    ) -> bool {
         let mut new_kind = false;
-        // A dry cell sends nothing (the slot loop below would only zero its outflows).
-        if self
-            .cell_slots(cell)
-            .iter()
-            .all(|s| s.kind == EMPTY || s.vol == 0)
+        // A dry cell sends nothing (the slot loop below would only zero its outflows). Nor does
+        // a wall: water whose ground went from under it stays until the ground is back, where
+        // the wall's height as a head would throw it all at its neighbours (decision 0962).
+        if self.ground[cell] >= WALL_UM
+            || self
+                .cell_slots(cell)
+                .iter()
+                .all(|s| s.kind == EMPTY || s.vol == 0)
         {
             outs.fill([0; 4]);
             return false;
@@ -1471,7 +1729,13 @@ impl Grid {
                 [0; 4]
             };
             let mut o = outs[si];
-            let mine = !self.owned.is_empty() && self.owned[cell];
+            let (tiled, settles) = (EXTRA && !self.owned.is_empty(), EXTRA && self.settle.head_um > 0);
+            let mine = tiled && self.owned[cell];
+            // Only films lie in the tile here (`Grid::held`).
+            if mine && settles && self.held.get(cell) == Some(&true) {
+                outs[si] = [0; 4];
+                continue;
+            }
             for d in 0..4 {
                 let there = match nbs[d].map(|(n, _)| n) {
                     Some(n) if mine && self.owned[n] => {
@@ -1500,6 +1764,18 @@ impl Grid {
                 // pushed by its whole depth, and water carried uphill by its momentum is held
                 // back by its own weight rather than by the dry cell above it (PHY-13).
                 let old = o[d];
+                let seam = tiled && (mine || nbs[d].is_some_and(|(n, _)| self.owned[n]));
+                let still = if seam {
+                    self.still_um.max(self.seam_still_um)
+                } else {
+                    self.still_um
+                };
+                // Under `FluidSettle` water this slow over a head this small only fades.
+                let dh = here + lean[d] - there;
+                if settles && self.settle.fades(old, depth, dh, seam) {
+                    o[d] = if old < SETTLED { 0 } else { old / 2 };
+                    continue;
+                }
                 let face = match nbs[d].map(|(n, _)| n) {
                     Some(_) if here >= there || old > 0 => depth,
                     Some(n) => self.depth_um(self.vol_in(n, s.kind)),
@@ -1508,10 +1784,10 @@ impl Grid {
                 o[d] = flow(
                     old,
                     face.min(self.deep_um),
-                    here + lean[d] - there,
+                    dh,
                     c.keep_q16,
                     self.k_q40,
-                    self.still_um,
+                    still,
                     if lean[d] == 0 { 0 } else { self.wind_min_pull },
                 );
                 // A trickle below one cubic centimetre a step that is not growing would never
@@ -1936,6 +2212,52 @@ fn flow(old: u64, depth: i64, dh: i64, keep_q16: u64, k_q40: i64, still_um: i64,
     }
     let kept = if old < 1 << OUT_SHIFT { old as i64 } else { damped };
     kept.saturating_add(pull).max(0) as u64
+}
+
+/// A fading flow under `FluidSettle` below this (1/16 cm3 a step) stops.
+const SETTLED: u64 = 1 << (OUT_SHIFT - 4);
+
+/// The coarse grid's settling rule under `FluidSettle` (decision 0960): a flow no faster than
+/// a set speed, over a head no larger than a set one, fades by half a step and takes no pull.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Settle {
+    /// Heads up to this, micrometres; 0 turns the rule off.
+    pub head_um: i64,
+    /// The same on a face of a cell that a fine tile owns.
+    pub seam_um: i64,
+    /// The speed, as outflow (1/16777216 cm3 a step) per micrometre of depth.
+    pub speed_q24: u64,
+}
+
+impl Settle {
+    /// Heads up to `head_mm` and speeds up to `speed_mm_s`, for cells `cell_mm` wide stepped
+    /// every `dt` seconds, beside tiles whose resting water may stand `slack_um` off level
+    /// over one coarse cell (0 without tiles).
+    pub fn new(head_mm: f32, speed_mm_s: f32, cell_mm: u32, dt: f32, slack_um: i64) -> Settle {
+        let whole = |v: f64| libm::round(v.clamp(0.0, 1e12)) as i64;
+        let head_um = whole(f64::from(head_mm) * 1e3);
+        // Metres a step, times the cell's width: the cm3 that pass per micrometre of depth.
+        let swept = f64::from(speed_mm_s) * 1e-3 * f64::from(dt) * f64::from(cell_mm) * 1e-3;
+        Settle {
+            head_um,
+            seam_um: if head_um > 0 { head_um.max(slack_um) } else { 0 },
+            speed_q24: whole(swept * (1u64 << OUT_SHIFT) as f64) as u64,
+        }
+    }
+
+    /// Asked only when the rule is on (`head_um` over 0).
+    fn fades(&self, old: u64, depth: i64, dh: i64, seam: bool) -> bool {
+        let head = if seam { self.seam_um } else { self.head_um };
+        dh.unsigned_abs() <= head.unsigned_abs() && old <= depth.unsigned_abs().saturating_mul(self.speed_q24)
+    }
+}
+
+/// [`Grid::still_um`] for cells `cell_mm` wide: [`STILL_UM`], or two depth steps of one cubic
+/// centimetre and a little more where those are larger.
+pub fn still_um(cell_mm: u32) -> i64 {
+    let area = u128::from(cell_mm) * u128::from(cell_mm);
+    let um_q32 = ((1_000_000u128 << 32) / area.max(1)) as u64;
+    STILL_UM.max(2 * (um_q32 >> 32) as i64 + 2)
 }
 
 /// The deepest face depth (micrometres) a step of `dt` seconds over cells `cell_mm` wide

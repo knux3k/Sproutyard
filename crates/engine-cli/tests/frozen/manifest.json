@@ -337,7 +337,11 @@
     },
     {
       "format": "sproutyard.parts 1",
-      "why": "A part library is a cache made from its glTF parts and body surface by anim_bake_parts (decisions 0833, 0847): a reader refuses other versions and the fix is to bake again, so old libraries are never migrated. crates/engine-agent/tests/body_parts.rs bakes, reads and draws fresh ones."
+      "why": "The part library file before its atlas (decision 0849). Libraries are baked again, never migrated; this one still reads, which `a_look_reads_back_and_a_format_1_file_still_reads` in crates/engine-assets/src/parts.rs checks on bytes it writes itself."
+    },
+    {
+      "format": "sproutyard.parts 2",
+      "why": "A part library is a cache made from its glTF parts and body surface by anim_bake_parts (decisions 0833, 0847, 0849): the fix for an old one is to bake again, so libraries are never migrated (format 1 still reads, without an atlas). crates/engine-agent/tests/body_parts.rs bakes, reads and draws fresh ones."
     },
     {
       "format": "sproutyard.crowd_bake/1",

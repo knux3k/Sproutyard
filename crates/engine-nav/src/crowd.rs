@@ -46,7 +46,9 @@ use bevy_reflect::Reflect;
 use engine_core::active::Off;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, SceneRef, SimClock};
 use engine_core::cells::CellAccess;
-use engine_core::module::{BeforeExtract, CrowdAccess, CrowdFilter, CrowdRowLook, CrowdRowView, CrowdTarget};
+use engine_core::module::{
+    BeforeExtract, CrowdAccess, CrowdFilter, CrowdRowLook, CrowdRowPose, CrowdRowView, CrowdTarget,
+};
 use engine_core::scene::SceneId;
 use engine_core::slow::{SlowRegistry, SlowSystem};
 use engine_core::spatial::{BulkDrawContext, CrowdCopies, CrowdCopy, CrowdDrawHooks, Quat, Transform, Vec3};
@@ -235,8 +237,8 @@ impl RowStatus {
     }
 }
 
-/// One crowd agent. Plain data (64 bytes); positions and velocities are local to the area.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// One crowd agent. Plain data (56 bytes); positions and velocities are local to the area.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Row {
     pub pos: [f32; 3],
     pub vel: [f32; 3],
@@ -246,9 +248,36 @@ pub struct Row {
     pub data: [f32; 2],
     pub status: RowStatus,
     pub band: u8,
+    /// Times its kind's speed (decision 0950): 1 unless a game sets another, 0 to
+    /// [`MAX_PACE`].
+    pub pace: f32,
     /// The tick it last moved (far rows move a pass at a time).
     pub last: u64,
 }
+
+impl Default for Row {
+    fn default() -> Self {
+        Self {
+            pos: [0.0; 3],
+            vel: [0.0; 3],
+            goal: 0,
+            kind: 0,
+            tag: 0,
+            data: [0.0; 2],
+            status: RowStatus::Free,
+            band: 0,
+            pace: 1.0,
+            last: 0,
+        }
+    }
+}
+
+/// The largest pace a row can have.
+pub const MAX_PACE: f32 = 10.0;
+
+/// Bit set in a row's status number in `Crowd::state` when a pace other than 1 follows the
+/// row (after its target).
+const PACE_FLAG: u64 = 0x20;
 
 /// A flow field toward one goal.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -306,6 +335,15 @@ struct CrowdRt {
     /// the `BodyTable`. Presentation and runtime, like the table: a game sets them again after
     /// a load.
     bodies: BTreeMap<u32, u32>,
+    /// Rows that hold a pose (decision 0953), by row. Presentation, saved like the looks.
+    poses: BTreeMap<u32, RowPose>,
+}
+
+/// A row's pose as the crowd keeps it: `CrowdRowPose`, 8 bytes a row that has one.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct RowPose {
+    pub clip: u32,
+    pub yaw_degrees: f32,
 }
 
 /// A row's look as the crowd keeps it: each value in 8 bits, as the renderer's instance holds
@@ -343,6 +381,12 @@ struct SavedLooks {
     crowds: BTreeMap<u64, BTreeMap<u32, RowLook>>,
 }
 
+/// Row poses in a module save (after the graph parts), only when a crowd has one.
+#[derive(Serialize, Deserialize, Default)]
+struct SavedPoses {
+    crowds: BTreeMap<u64, BTreeMap<u32, RowPose>>,
+}
+
 /// A far group: rows of one crowd, with one goal, in one cell.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 struct Group {
@@ -370,21 +414,27 @@ struct Saved {
 #[derive(Resource, Default)]
 pub struct CrowdWorld {
     crowds: BTreeMap<u64, CrowdRt>,
-    /// Surfaces whose cells changed this tick (noted by the navigation step).
-    changed: BTreeSet<u64>,
+    /// Surfaces whose cells changed this tick (noted by the navigation step), with the tiles
+    /// the change touched when it was told cell by cell (`None`: anywhere).
+    changed: BTreeMap<u64, Option<BTreeSet<u32>>>,
     /// The far-band slow system's groups for the current pass.
     far: Vec<Group>,
     /// Tile graphs of the areas that rows with places of their own walk (NAV-8), by area.
     graphs: BTreeMap<u64, graph::TileGraph>,
     /// Areas restored from a snapshot whose graph is built whole on the first tick, with the
     /// tick from which it is used.
-    graphs_restored: BTreeMap<u64, u64>,
+    graphs_restored: BTreeMap<u64, graph::SavedGraph>,
 }
 
 impl CrowdWorld {
-    /// Navigation notes surfaces whose cells changed this tick.
-    pub(crate) fn note_changed(&mut self, ids: impl Iterator<Item = u64>) {
-        self.changed.extend(ids);
+    /// Navigation notes a surface whose cells changed this tick: the cells, or `None` for a
+    /// change anywhere.
+    pub(crate) fn note_changed(&mut self, id: u64, cells: Option<(&crate::grid::Grid, &[u32])>) {
+        let slot = self.changed.entry(id).or_insert_with(|| Some(BTreeSet::new()));
+        match (slot.as_mut(), cells) {
+            (Some(tiles), Some((g, cells))) => tiles.extend(cells.iter().map(|&c| g.tile_of(c))),
+            _ => *slot = None,
+        }
     }
 
     /// A crowd's rows, by crowd entity id.
@@ -445,6 +495,10 @@ impl Module for CrowdModule {
             near: access_near,
             look: access_look,
             body: set_row_body,
+            pose: set_row_pose,
+            add_many: add_rows_at,
+            send_many: send_rows_each,
+            pace: set_row_pace,
         });
         BeforeExtract::add(world, "crowd", flush);
         CrowdDrawHooks::add(world, draw);
@@ -518,8 +572,17 @@ impl Module for CrowdModule {
         };
         let mut bytes = postcard::to_allocvec(&saved).ok()?;
         // Own routes follow, only when there is something of theirs: other crowds save what they did.
+        let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+        // A graph restored but not built yet (saved again before a tick ran) is saved as it
+        // was restored, so a second restore runs on as the first.
+        let graphs: BTreeMap<u64, graph::SavedGraph> = cw
+            .graphs
+            .iter()
+            .map(|(id, g)| (*id, g.saved(tick)))
+            .chain(cw.graphs_restored.iter().map(|(id, g)| (*id, g.clone())))
+            .collect();
         let own = route::SavedOwn {
-            graphs: cw.graphs.iter().map(|(id, g)| (*id, g.ready_at)).collect(),
+            graphs: graphs.iter().map(|(id, g)| (*id, g.ready_at)).collect(),
             crowds: cw
                 .crowds
                 .iter()
@@ -555,15 +618,36 @@ impl Module for CrowdModule {
                 .map(|(id, c)| (*id, c.looks.clone()))
                 .collect(),
         };
-        if !own.crowds.is_empty()
-            || !own.graphs.is_empty()
-            || !own.again.is_empty()
-            || !looks.crowds.is_empty()
-        {
+        // Then graphs of which a part is being made (written after empty looks if need be).
+        let parts: BTreeMap<u64, graph::GraphPart> = graphs
+            .into_iter()
+            .filter_map(|(id, g)| Some((id, g.part?)))
+            .collect();
+        // Last the rows' poses. Each block is read by its place, so the ones before a block
+        // that has something are written even when empty.
+        let poses = SavedPoses {
+            crowds: cw
+                .crowds
+                .iter()
+                .filter(|(_, c)| !c.poses.is_empty())
+                // A copy: a snapshot keeps its own poses while the world runs on.
+                .map(|(id, c)| (*id, c.poses.clone()))
+                .collect(),
+        };
+        let has_poses = !poses.crowds.is_empty();
+        let has_parts = !parts.is_empty() || has_poses;
+        let has_looks = !looks.crowds.is_empty() || has_parts;
+        if !own.crowds.is_empty() || !own.graphs.is_empty() || !own.again.is_empty() || has_looks {
             bytes.extend(postcard::to_allocvec(&own).ok()?);
         }
-        if !looks.crowds.is_empty() {
+        if has_looks {
             bytes.extend(postcard::to_allocvec(&looks).ok()?);
+        }
+        if has_parts {
+            bytes.extend(postcard::to_allocvec(&parts).ok()?);
+        }
+        if has_poses {
+            bytes.extend(postcard::to_allocvec(&poses).ok()?);
         }
         Some(bytes)
     }
@@ -581,8 +665,18 @@ impl Module for CrowdModule {
         } else {
             postcard::take_from_bytes(rest).map_err(bad)?
         };
-        let looks: SavedLooks = if rest.is_empty() {
-            SavedLooks::default()
+        let (looks, rest): (SavedLooks, &[u8]) = if rest.is_empty() {
+            (SavedLooks::default(), rest)
+        } else {
+            postcard::take_from_bytes(rest).map_err(bad)?
+        };
+        let (mut parts, rest): (BTreeMap<u64, graph::GraphPart>, &[u8]) = if rest.is_empty() {
+            (BTreeMap::new(), rest)
+        } else {
+            postcard::take_from_bytes(rest).map_err(bad)?
+        };
+        let poses: SavedPoses = if rest.is_empty() {
+            SavedPoses::default()
         } else {
             postcard::from_bytes(rest).map_err(bad)?
         };
@@ -603,7 +697,14 @@ impl Module for CrowdModule {
             }
         }
         cw.graphs.clear();
-        cw.graphs_restored = own.graphs;
+        cw.graphs_restored = own
+            .graphs
+            .into_iter()
+            .map(|(id, ready_at)| {
+                let part = parts.remove(&id);
+                (id, graph::SavedGraph { ready_at, part })
+            })
+            .collect();
         for (id, saved) in own.crowds {
             if let Some(c) = cw.crowds.get_mut(&id) {
                 c.own.routes = saved.routes;
@@ -613,10 +714,16 @@ impl Module for CrowdModule {
         }
         for c in cw.crowds.values_mut() {
             c.looks.clear();
+            c.poses.clear();
         }
         for (id, l) in looks.crowds {
             if let Some(c) = cw.crowds.get_mut(&id) {
                 c.looks = l;
+            }
+        }
+        for (id, p) in poses.crowds {
+            if let Some(c) = cw.crowds.get_mut(&id) {
+                c.poses = p;
             }
         }
         cw.far = saved.far;
@@ -800,7 +907,7 @@ fn crowd_tick(world: &mut World) {
         let Some(s) = nav.surfaces.get(&rt.surface).filter(|s| !s.pending) else {
             continue;
         };
-        let changed = changed.contains(&rt.surface);
+        let changed = changed.contains_key(&rt.surface);
         update_fields(s, rt, c, tick, changed, settings.field_cells_per_tick);
     }
     build_fields(&nav, &mut cw, &jobs, settings.field_cells_per_tick);
@@ -838,7 +945,7 @@ fn crowd_tick(world: &mut World) {
             rt,
             c.arrive_distance.max(1e-3),
             &entities,
-            changed.contains(&rt.surface),
+            changed.contains_key(&rt.surface),
             &route_settings,
             graph,
             &jobs,
@@ -866,7 +973,7 @@ fn crowd_tick(world: &mut World) {
 fn update_graphs(
     nav: &NavWorld,
     cw: &mut CrowdWorld,
-    changed: &BTreeSet<u64>,
+    changed: &BTreeMap<u64, Option<BTreeSet<u32>>>,
     specs: &[(u64, Crowd)],
     tick: u64,
     settings: &CrowdRouteSettings,
@@ -884,21 +991,30 @@ fn update_graphs(
         let Some(s) = nav.surfaces.get(&id).filter(|s| !s.pending) else {
             continue;
         };
-        if let Some(ready_at) = cw.graphs_restored.remove(&id) {
-            let mut g = graph::TileGraph::start(&s.grid, tick, per_tick);
-            g.step(&s.grid, jobs, usize::MAX);
-            g.ready_at = ready_at;
+        if let Some(saved) = cw.graphs_restored.remove(&id) {
+            let g = graph::TileGraph::restored(saved, &s.grid, tick, per_tick, jobs);
             cw.graphs.insert(id, g);
-            continue;
+            // Cells that changed since the snapshot count like for a graph that ran on.
+            if !changed.contains_key(&id) {
+                continue;
+            }
         }
-        if changed.contains(&id) || !cw.graphs.contains_key(&id) {
-            // The build's shares start next tick.
-            cw.graphs
-                .insert(id, graph::TileGraph::start(&s.grid, tick, per_tick));
-            continue;
+        // The build's shares start next tick: the part round the changed tiles when the
+        // change was told cell by cell, else the whole graph.
+        match (changed.get(&id), cw.graphs.get_mut(&id)) {
+            (Some(Some(tiles)), Some(g)) => {
+                g.again(&s.grid, tick, per_tick, tiles);
+                continue;
+            }
+            (Some(None), _) | (_, None) => {
+                cw.graphs
+                    .insert(id, graph::TileGraph::start(&s.grid, tick, per_tick));
+                continue;
+            }
+            _ => {}
         }
         if let Some(g) = cw.graphs.get_mut(&id) {
-            g.step(&s.grid, jobs, per_tick as usize);
+            g.step(&s.grid, jobs, false);
         }
     }
 }
@@ -922,6 +1038,11 @@ impl Events<'_> {
             .push((self.crowd, kind, serde_json::json!({ "row": row, "goal": goal })));
     }
 }
+
+/// Near rows from which their aims and steps go to the job pool: below it, waking the pool
+/// costs more than the rows' share saves (measured with 500 rows walking: 0.36 ms a tick on
+/// one thread, 0.42 on four; with 2,000 rows four threads were a fifth faster).
+const PARALLEL_ROWS: usize = 1_024;
 
 /// The least ticks a set of goals keeps the fields when more than [`MAX_FIELDS`] are wanted.
 const TURN: u64 = 300;
@@ -1089,6 +1210,15 @@ fn ahead(g: &Grid, f: &Field, c: u32) -> Option<u32> {
         if !g.line_open(c, n) {
             break;
         }
+        // Where cells have costs the straight line must be no dearer than the way down the
+        // field, or rows would cut through mud and off a road (decision 0829).
+        let (here, there) = (f.cost[c as usize], f.cost[n as usize]);
+        if !g.cost_pct.is_empty()
+            && here != UNSET
+            && g.line_cost(c, n) > u64::from(here.saturating_sub(there))
+        {
+            break;
+        }
         best = n;
         cur = n;
     }
@@ -1219,7 +1349,7 @@ fn step_near(
     let aims: Vec<Aim> = {
         let (rows, near, goals, fields, own) = (&rt.rows, &near, &goals, &rt.fields, &rt.own);
         let empty = &empty;
-        jobs.map_chunks_heavy(near.len(), 512, |r| {
+        jobs.map_chunks_when(near.len(), 512, near.len() >= PARALLEL_ROWS, |r| {
             r.map(|k| {
                 let i = near[k];
                 let row = &rows[i as usize];
@@ -1288,6 +1418,7 @@ fn step_near(
     // arrived rows stand aside).
     let kinds: Vec<(f32, f32)> = c.kinds.iter().map(|k| (k.speed, k.radius)).collect();
     let kind = |r: &Row| kinds.get(r.kind as usize).copied().unwrap_or((0.0, 0.0));
+    let pace_of = |r: &Row| kind(r).0 * r.pace;
     // Index into `near` of each band 0 row, and back (u32::MAX: band 1).
     let mut body_of = vec![u32::MAX; near.len()];
     let mut zero: Vec<u32> = Vec::new();
@@ -1317,7 +1448,7 @@ fn step_near(
             steer::Want {
                 target: a.target,
                 last: a.last,
-                speed: kind(&rt.rows[near[k as usize] as usize]).0,
+                speed: pace_of(&rt.rows[near[k as usize] as usize]),
                 accel: 8.0,
             }
         })
@@ -1335,8 +1466,8 @@ fn step_near(
         let own_at = &rt.own.at;
         let (near, aims, bodies, wants, buckets, goals, body_of) =
             (&near, &aims, &bodies, &wants, &buckets, &goals, &body_of);
-        let kind = &kind;
-        jobs.map_chunks_heavy(near.len(), 256, |r| {
+        let pace_of = &pace_of;
+        jobs.map_chunks_when(near.len(), 256, near.len() >= PARALLEL_ROWS, |r| {
             r.map(|k| {
                 let i = near[k];
                 let row = &rows[i as usize];
@@ -1354,12 +1485,12 @@ fn step_near(
                 let v = if b != u32::MAX {
                     steer::velocity(b as usize, bodies, wants, buckets, &params)
                 } else {
-                    // Band 1: straight along the field at full speed, no avoidance.
+                    // Band 1: straight along the field at the row's own speed, no avoidance.
                     let up = s.grid.up(row.pos);
                     let to = sub(t, row.pos);
                     let to = sub(to, scale(up, dot(to, up)));
                     let d = len(to);
-                    let speed = kind(row).0;
+                    let speed = pace_of(row);
                     let sp = if a.last { speed.min(d / dt) } else { speed };
                     if d > 1e-5 { scale(to, sp / d) } else { [0.0; 3] }
                 };
@@ -1555,6 +1686,7 @@ fn drop_lost_members(world: &mut World, cw: &mut CrowdWorld) {
                 rt.own.clear(i as u32);
                 rt.looks.remove(&(i as u32));
                 rt.bodies.remove(&(i as u32));
+                rt.poses.remove(&(i as u32));
             }
         }
     }
@@ -1647,7 +1779,7 @@ fn far_slice(world: &mut World, from: u64, to: u64) {
             if !row.status.walking() || row.band <= 1 || row.goal != g.goal {
                 continue;
             }
-            let speed = c.kinds.get(row.kind as usize).map_or(0.0, |k| k.speed);
+            let speed = c.kinds.get(row.kind as usize).map_or(0.0, |k| k.speed) * row.pace;
             let dist = speed * dt * (tick.saturating_sub(row.last)) as f32;
             let own_at = rt.own.at.get(i as usize).copied().flatten();
             let goal_local = if row.goal == OWN_GOAL {
@@ -1837,8 +1969,9 @@ fn unbase64(s: &str) -> std::result::Result<Vec<u8>, String> {
 
 /// The rows as `"<chunk>:<base64>"` strings, chunks with no row left out. The same rows
 /// always give the same text. A row with a target of its own (NAV-8, decision 0822) has
-/// [`route::TARGET_FLAG`] in its status number and the target after its fields; a crowd
-/// without targets writes what it did before.
+/// [`route::TARGET_FLAG`] in its status number and the target after its fields, and one with a
+/// pace of its own (decision 0950) [`PACE_FLAG`] and the pace last; a crowd without either
+/// writes what it did before.
 fn encode(rows: &[Row], targets: &BTreeMap<u32, CrowdTarget>) -> Vec<String> {
     let mut out = Vec::new();
     for (k, chunk) in rows.chunks(CHUNK_ROWS).enumerate() {
@@ -1853,7 +1986,11 @@ fn encode(rows: &[Row], targets: &BTreeMap<u32, CrowdTarget>) -> Vec<String> {
             } else {
                 targets.get(&((k * CHUNK_ROWS + j) as u32))
             };
-            let flag = if target.is_some() { route::TARGET_FLAG } else { 0 };
+            let mut flag = if target.is_some() { route::TARGET_FLAG } else { 0 };
+            let paced = r.status != RowStatus::Free && r.pace != 1.0;
+            if paced {
+                flag |= PACE_FLAG;
+            }
             put_num(&mut b, r.status as u64 | flag);
             if r.status == RowStatus::Free {
                 continue;
@@ -1868,6 +2005,9 @@ fn encode(rows: &[Row], targets: &BTreeMap<u32, CrowdTarget>) -> Vec<String> {
             put_num(&mut b, r.last);
             if let Some(t) = target {
                 route::encode_target(&mut b, t, put_num);
+            }
+            if paced {
+                put_num(&mut b, u64::from(r.pace.to_bits()));
             }
         }
         out.push(format!("{k}:{}", base64(&b)));
@@ -1896,7 +2036,7 @@ fn decode(state: &[String]) -> std::result::Result<Decoded, String> {
                 return Err("a chunk holds more than 1,024 rows".into());
             }
             let number = get_num(&bytes, &mut at)?;
-            let status = RowStatus::from_u8(number & !route::TARGET_FLAG);
+            let status = RowStatus::from_u8(number & !(route::TARGET_FLAG | PACE_FLAG));
             let mut r = Row {
                 status,
                 ..Row::default()
@@ -1919,6 +2059,10 @@ fn decode(state: &[String]) -> std::result::Result<Decoded, String> {
                 r.last = get_num(&bytes, &mut at)?;
                 if number & route::TARGET_FLAG != 0 {
                     targets.insert(i as u32, route::decode_target(&bytes, &mut at, get_num)?);
+                }
+                if number & PACE_FLAG != 0 {
+                    let bits = u32::try_from(get_num(&bytes, &mut at)?).map_err(|_| "a pace is too large")?;
+                    r.pace = check_pace(f32::from_bits(bits))?;
                 }
             }
             if rows.len() <= i {
@@ -2070,6 +2214,108 @@ pub fn add_rows(
     })
 }
 
+/// Most rows one call adds or sends (each to its own point).
+pub const MANY_ROWS: usize = 10_000;
+
+/// Adds one row at each of `points` (world space, each moved to the nearest open cell),
+/// heading for goal index `goal`, of kind `kind` with tag `tag`. Returns the rows in the
+/// points' order. All or nothing: refused when a point is not finite, when they do not all
+/// fit in the crowd, or past [`MANY_ROWS`].
+pub fn add_rows_at(
+    world: &mut World,
+    crowd: u64,
+    points: &[[f32; 3]],
+    goal: u32,
+    kind: u32,
+    tag: u32,
+) -> std::result::Result<Vec<u32>, String> {
+    if points.len() > MANY_ROWS {
+        return Err(format!("at most {MANY_ROWS} rows a call"));
+    }
+    if points.iter().flatten().any(|v| !v.is_finite()) {
+        return Err("every point must be finite".into());
+    }
+    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+    with_crowd(world, crowd, |_, c, rt, s| {
+        if goal as usize >= c.goals.len() {
+            return Err(format!("goal {goal} is past the crowd's {} goals", c.goals.len()));
+        }
+        if kind as usize >= c.kinds.len() {
+            return Err(format!("kind {kind} is past the crowd's {} kinds", c.kinds.len()));
+        }
+        let used = rt.rows.iter().filter(|r| r.status != RowStatus::Free).count();
+        if used + points.len() > c.capacity as usize {
+            return Err(format!(
+                "{} rows do not fit: the crowd holds {used} of {}",
+                points.len(),
+                c.capacity
+            ));
+        }
+        let mut out = Vec::with_capacity(points.len());
+        for &p in points {
+            out.push(add_row(
+                rt,
+                s,
+                c.capacity,
+                p,
+                goal as u16,
+                kind as u16,
+                tag,
+                tick,
+            )?);
+        }
+        Ok(out)
+    })
+}
+
+/// Sends each row of `rows` to its own target, the one at the same place in `targets` (a
+/// point, a row to follow or an entity), as [`send_row`] does for one. Returns how many were
+/// sent. All or nothing: refused when the lists differ in length, past [`MANY_ROWS`], or when
+/// any row or target is refused, before any row is sent.
+pub fn send_rows_each(
+    world: &mut World,
+    crowd: u64,
+    rows: &[u32],
+    targets: &[CrowdTarget],
+) -> std::result::Result<u32, String> {
+    if rows.len() != targets.len() {
+        return Err(format!("{} rows but {} targets", rows.len(), targets.len()));
+    }
+    if rows.len() > MANY_ROWS {
+        return Err(format!("at most {MANY_ROWS} rows a call"));
+    }
+    for t in targets {
+        check_target(world, t)?;
+    }
+    with_crowd(world, crowd, |_, _, rt, _| {
+        for (&i, t) in rows.iter().zip(targets) {
+            if rt
+                .rows
+                .get(i as usize)
+                .is_none_or(|r| r.status == RowStatus::Free)
+            {
+                return Err(format!("crowd {crowd} has no row {i}"));
+            }
+            match *t {
+                CrowdTarget::Row(o) if o == i => return Err(format!("row {i} cannot follow itself")),
+                CrowdTarget::Row(o)
+                    if rt
+                        .rows
+                        .get(o as usize)
+                        .is_none_or(|r| r.status == RowStatus::Free) =>
+                {
+                    return Err(format!("there is no row {o} to follow"));
+                }
+                _ => {}
+            }
+        }
+        for (&i, &t) in rows.iter().zip(targets) {
+            send_one(rt, i, t)?;
+        }
+        Ok(rows.len() as u32)
+    })
+}
+
 /// Whether a row passes a filter.
 fn passes(s: &Surface, r: &Row, f: &CrowdFilter) -> bool {
     if r.status == RowStatus::Free {
@@ -2113,6 +2359,7 @@ pub fn remove_rows(
                 rt.own.clear(i as u32);
                 rt.looks.remove(&(i as u32));
                 rt.bodies.remove(&(i as u32));
+                rt.poses.remove(&(i as u32));
                 n += 1;
             }
         }
@@ -2327,6 +2574,55 @@ pub fn row_body(world: &World, crowd: u64, row: u32) -> Option<u32> {
     cw.crowds.get(&crowd)?.bodies.get(&row).copied()
 }
 
+/// Draws row `row` in a pose (decision 0953): one clip of its draw entity's bake and a facing,
+/// such as lying asleep, whether the row stands or walks; `None` takes it away. Drawing reads it
+/// each frame; the simulation never does, so other rows still step round it as round anyone.
+pub fn set_row_pose(
+    world: &mut World,
+    crowd: u64,
+    row: u32,
+    pose: Option<CrowdRowPose>,
+) -> std::result::Result<(), String> {
+    if pose.is_some_and(|p| !p.yaw_degrees.is_finite()) {
+        return Err("yaw_degrees must be a finite number".into());
+    }
+    let mut cw = world
+        .get_resource_mut::<CrowdWorld>()
+        .ok_or("the scene has no crowd")?;
+    let rt = cw
+        .crowds
+        .get_mut(&crowd)
+        .ok_or(format!("entity {crowd} has no Crowd"))?;
+    if rt
+        .rows
+        .get(row as usize)
+        .is_none_or(|r| r.status == RowStatus::Free)
+    {
+        return Err(format!("crowd {crowd} has no row {row}"));
+    }
+    match pose {
+        Some(p) => {
+            rt.poses.insert(
+                row,
+                RowPose {
+                    clip: p.clip,
+                    yaw_degrees: p.yaw_degrees,
+                },
+            );
+        }
+        None => {
+            rt.poses.remove(&row);
+        }
+    }
+    Ok(())
+}
+
+/// Row `row`'s pose, if it holds one.
+pub fn row_pose(world: &World, crowd: u64, row: u32) -> Option<RowPose> {
+    let cw = world.get_resource::<CrowdWorld>()?;
+    cw.crowds.get(&crowd)?.poses.get(&row).copied()
+}
+
 /// Row `row`'s look, if it has one of its own.
 pub fn row_look(world: &World, crowd: u64, row: u32) -> Option<RowLook> {
     let cw = world.get_resource::<CrowdWorld>()?;
@@ -2453,6 +2749,7 @@ pub fn row_view(world: &World, crowd: u64, row: u32) -> std::result::Result<Crow
         tag: r.tag,
         data: r.data,
         band: u32::from(r.band),
+        pace: r.pace,
     })
 }
 
@@ -2474,6 +2771,37 @@ pub fn set_row_data(
         r.data = data;
         Ok(())
     })
+}
+
+fn check_pace(pace: f32) -> std::result::Result<f32, String> {
+    // NaN is in no range.
+    if (0.0..=MAX_PACE).contains(&pace) {
+        Ok(pace)
+    } else {
+        Err(format!("a pace is 0 to {MAX_PACE}, not {pace}"))
+    }
+}
+
+/// Sets how fast a row walks, as times its kind's speed (decision 0950): 1 as its kind, 1.5 on
+/// a road, 0 stands still. It keeps the pace until it is set again or the row is removed, also
+/// while it is out as an entity. Its walk clip plays that much faster or slower.
+///
+/// Made to be called for many rows a tick: it reads the crowd's runtime alone, no entity.
+pub fn set_row_pace(world: &mut World, crowd: u64, row: u32, pace: f32) -> std::result::Result<(), String> {
+    let pace = check_pace(pace)?;
+    let mut cw = world
+        .get_resource_mut::<CrowdWorld>()
+        .ok_or("the scene has no crowd")?;
+    let r = cw
+        .crowds
+        .get_mut(&crowd)
+        .ok_or_else(|| format!("entity {crowd} has no Crowd"))?
+        .rows
+        .get_mut(row as usize)
+        .filter(|r| r.status != RowStatus::Free)
+        .ok_or_else(|| format!("crowd {crowd} has no row {row}"))?;
+    r.pace = pace;
+    Ok(())
 }
 
 /// Takes a row out as a real entity (named `crowd <id> row <n>`, with a `Transform` where
@@ -2783,19 +3111,22 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
             let walking = speed > 0.1;
             let look = rt.looks.get(&(i as u32));
             let body = rt.bodies.get(&(i as u32)).copied().unwrap_or(0);
+            // A posed row shows its clip at the clip's own speed, whatever its feet do.
+            let (clip, yaw_degrees, rate) = match rt.poses.get(&(i as u32)) {
+                Some(p) => (p.clip, p.yaw_degrees, 1.0),
+                None if walking && k.speed > 0.0 => (k.walk_clip, yaw.to_degrees(), speed / k.speed),
+                None if walking => (k.walk_clip, yaw.to_degrees(), 1.0),
+                None => (k.idle_clip, 0.0, 1.0),
+            };
             let unit = |v: u8| f32::from(v) / 255.0;
             by_draw.entry(draw).or_default().push(CrowdCopy {
                 position: Vec3::new(p[0], p[1], p[2]),
                 up,
-                yaw_degrees: if walking { yaw.to_degrees() } else { 0.0 },
-                clip: if walking { k.walk_clip } else { k.idle_clip },
+                yaw_degrees,
+                clip,
                 // Rows out of step: the golden ratio spreads phases evenly.
                 phase: (i as f32 * 0.618_034).fract(),
-                speed: if walking && k.speed > 0.0 {
-                    speed / k.speed
-                } else {
-                    1.0
-                },
+                speed: rate,
                 second: look.map_or(engine_core::spatial::NO_SECOND_COLOR, |l| {
                     let [r, g, b, a] = l.second.map(unit);
                     engine_core::spatial::Color { r, g, b, a }
@@ -2830,6 +3161,7 @@ mod tests {
             kind: 1,
             tag: 77,
             data: [4.5, -1.0],
+            pace: 1.25,
             status: RowStatus::Moving,
             band: 2,
             last: 123_456,

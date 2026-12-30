@@ -38,7 +38,7 @@ area's part before building on it. The short version:
 - Headsets: a simulated headset only; never worn. Making things from prompts in the headset (`xr --create`, 0730) ran on Monado with a stand-in agent only. The `xr` report counts late frames and can list every frame (0707); no card time in a headset yet (XR-2). The SteamVR stand-in headset (0910) is checked in a fake vrserver only; it has never met real SteamVR.
 - Audio: checked as numbers; nobody has listened.
 - Importers and porting tools: little real content has passed through them.
-- Networking: one machine only; the store backend never met a store client.
+- Networking: one machine only; the store backend never met a store client. Eight players (NET-17 to NET-20) ran as processes on one machine only; a server's save after weeks of play is untested.
 - Packages: never run on the handheld or headset devices they target.
 - Agents: no real MCP client has connected; starter games not played by a person.
 - The nightly soak has never finished in CI: every run hit its time limit (TLS-1).

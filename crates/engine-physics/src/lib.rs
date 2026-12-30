@@ -102,6 +102,8 @@ pub const SHAPE_REFUSED: &str = "character_shape_refused";
 #[derive(Default)]
 pub struct Pushes {
     pub forces: Vec<(u64, [f32; 3], [f32; 3])>,
+    /// See `BodyForces::steady`.
+    pub steady: Vec<(u64, [f32; 3], [f32; 3])>,
     pub impulses: Vec<(u64, [f32; 3], [f32; 3])>,
 }
 
@@ -149,15 +151,18 @@ pub(crate) fn gather(world: &mut World, q: &mut TickQueries) -> (Vec<(u64, Joint
             .iter(world)
             .map(|(id, f)| (id.0, v3(f.force), v3(f.torque)))
             .collect(),
+        steady: Vec::new(),
         impulses: Vec::new(),
     };
     // Forces other modules worked out this tick (fluids; decision 0483), after the
     // components' and in the order the modules wrote them: the sort below is stable.
     if let Some(mut extra) = world.get_resource_mut::<engine_core::bodies::BodyForces>() {
         p.forces.append(&mut extra.forces);
+        p.steady.append(&mut extra.steady);
         p.impulses.append(&mut extra.impulses);
     }
     p.forces.sort_by_key(|(id, ..)| *id);
+    p.steady.sort_by_key(|(id, ..)| *id);
     for (id, mut i) in q.impulses.iter_mut(world) {
         if *i != ExternalImpulse::default() {
             p.impulses.push((id.0, v3(i.linear), v3(i.angular)));

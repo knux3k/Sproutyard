@@ -448,7 +448,27 @@ pub(super) fn decode_model(asset: &str, base: &std::path::Path, want: Want) -> R
         .iter_mut()
         .map(|p| {
             let lod = want.lod && p.skin.is_none() && p.mesh.morph_targets.is_empty();
-            crate::prepared::mesh(&mut p.mesh.indices, &p.mesh.positions, lod)
+            if p.mesh.levels.is_empty() {
+                return crate::prepared::mesh(&mut p.mesh.indices, &p.mesh.positions, lod);
+            }
+            // Levels the loader made (a STEP model's surfaces, decision 0798): their vertices
+            // follow the finest mesh's in one vertex buffer (see `upload_model`), so their indices move
+            // past it.
+            crate::cull::cache_order(&mut p.mesh.indices, p.mesh.positions.len());
+            if !lod {
+                return Vec::new();
+            }
+            let mut base = p.mesh.positions.len() as u32;
+            p.mesh
+                .levels
+                .iter_mut()
+                .map(|l| {
+                    crate::cull::cache_order(&mut l.indices, l.positions.len());
+                    let moved = l.indices.iter().map(|i| base + i).collect();
+                    base += l.positions.len() as u32;
+                    moved
+                })
+                .collect()
         })
         .collect();
     let lods = if want.lod { lods } else { Vec::new() };
@@ -683,12 +703,16 @@ impl Renderer {
             .iter()
             .enumerate()
             .map(|(i, p)| {
-                let vertices: Vec<MeshVertex> = (0..p.mesh.positions.len())
-                    .map(|i| MeshVertex {
-                        position: p.mesh.positions[i],
-                        normal: p.mesh.normals[i],
-                        uv: p.mesh.uvs[i],
-                        color: p.mesh.colors.get(i).map_or([255; 4], |&c| color8(c)),
+                // The finest mesh, then each level the loader made (decision 0798).
+                let vertices: Vec<MeshVertex> = std::iter::once(&p.mesh)
+                    .chain(&p.mesh.levels)
+                    .flat_map(|m| {
+                        (0..m.positions.len()).map(|i| MeshVertex {
+                            position: m.positions[i],
+                            normal: m.normals[i],
+                            uv: m.uvs[i],
+                            color: m.colors.get(i).map_or([255; 4], |&c| color8(c)),
+                        })
                     })
                     .collect();
                 GpuPart {
@@ -713,7 +737,10 @@ impl Renderer {
                     transform: p.transform,
                     node: p.node,
                     deform: crate::skinning::Deform::upload(&self.shared.device, p, model.rig.skins.len()),
-                    colors: !p.mesh.colors.is_empty(),
+                    // Colours that are data (baked wear, decision 0797) reach game shaders
+                    // only: the engine's own shading does not tint by them.
+                    colors: !p.mesh.colors.is_empty()
+                        && !model.materials.get(p.material).is_some_and(|m| m.vertex_data),
                     bounds: crate::cull::Sphere::around(&p.mesh.positions),
                     extent: crate::occlusion::extent(&p.mesh.positions),
                     lods: lod_indices

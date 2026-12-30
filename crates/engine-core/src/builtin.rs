@@ -148,6 +148,9 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<spatial::WorldTiling>();
     registry.set_check("WorldTiling", spatial::check_world_tiling);
     registry.register_component::<crate::shader::ShaderMaterial>();
+    // Material maps (AST-20, decision 0795): materials by name, shared by many models.
+    registry.register_component::<crate::shader::MaterialMap>();
+    registry.set_check("MaterialMap", crate::shader::check_material_map);
     registry.register_component::<spatial::ModelPlacement>();
     registry.register_component::<spatial::Sprite>();
     registry.register_component::<spatial::SpriteRegion>();
@@ -299,6 +302,7 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<ui::UiOnCanvas>();
     registry.register_component::<ui::UiView>();
     registry.register_resource::<ui::WindowControl>();
+    registry.register_resource::<ui::WindowBackground>();
     registry.register_resource::<ui::CloseNotice>();
     registry.register_resource::<crate::variant::BuildVariant>();
     registry.register_resource::<ui::ReportRequest>();

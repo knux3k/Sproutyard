@@ -198,7 +198,7 @@ Options:
           Windowed mode: hide and lock the cursor while focused (mouse look)
 
       --run-in-background
-          Windowed mode: keep simulating while minimized
+          Windowed mode: the default now (decision 0970), still accepted. A game keeps simulating while minimized unless its scene's `WindowBackground` asks to stop
 
       --seconds <SECONDS>
           Windowed mode: close after this many seconds

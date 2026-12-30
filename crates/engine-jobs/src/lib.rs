@@ -222,6 +222,24 @@ impl Jobs {
             _ => ranges.into_iter().map(f).collect(),
         }
     }
+
+    /// [`Jobs::map_chunks_heavy`] when `parallel` is true, else every chunk on the calling
+    /// thread. Waking the pool costs tens of microseconds a call, more than a small batch saves,
+    /// so the caller, which knows what its items cost, says whether this batch is worth it.
+    /// Results are in range order either way, so the choice never changes them.
+    pub fn map_chunks_when<R, F>(&self, len: usize, chunk: usize, parallel: bool, f: F) -> Vec<R>
+    where
+        R: Send,
+        F: Fn(Range<usize>) -> R + Sync + Send,
+    {
+        if parallel {
+            return self.map_chunks_heavy(len, chunk, f);
+        }
+        let chunk = chunk.max(1);
+        (0..len.div_ceil(chunk))
+            .map(|i| f(i * chunk..((i + 1) * chunk).min(len)))
+            .collect()
+    }
 }
 
 impl Jobs {

@@ -17,7 +17,7 @@
 
 use crate::state::{self, Added, Changed, Rows};
 use crate::{
-    Cell, MAX_COLLIDERS, ScatterPiece, ScatterSurface, ScatterWorld, State, model_index, regroup,
+    Cell, MAX_COLLIDERS, ModelSpec, ScatterPiece, ScatterSurface, ScatterWorld, State, model_index, regroup,
     sync_cell_colliders, sync_colliders,
 };
 use bevy_ecs::prelude::*;
@@ -27,13 +27,14 @@ use engine_core::scene::SceneId;
 use engine_core::spatial::{Model, Quat, Transform, Vec3};
 use engine_core::{Registry, prefab};
 use engine_physics::Physics;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::TAU;
 use std::ops::ControlFlow;
 
 /// The calls the module offers through [`ScatterAccess`].
 pub const ACCESS: ScatterAccess = ScatterAccess {
     take,
+    take_many,
     put,
     plant,
     plant_many,
@@ -120,7 +121,7 @@ fn locate(st: &State, id: u64) -> Option<Loc> {
             && let Some(p) = st
                 .cells
                 .get(c as usize)
-                .and_then(|cell| cell.base.iter().find(|p| u64::from(p.id) == id))
+                .and_then(|cell| computed(cell, id as u32))
         {
             return Some(Loc::Computed(c, *p));
         }
@@ -131,6 +132,15 @@ fn locate(st: &State, id: u64) -> Option<Loc> {
             .ok()
             .map(|i| Loc::Added(*c, i))
     })
+}
+
+/// The computed copy with grid index `id` in its cell, removed or not.
+fn computed(cell: &Cell, id: u32) -> Option<&crate::place::Placed> {
+    let k = cell
+        .by_id
+        .binary_search_by_key(&id, |&i| cell.base.get(i as usize).map_or(0, |p| p.id))
+        .ok()?;
+    cell.base.get(*cell.by_id.get(k)? as usize)
 }
 
 /// The row at `loc` as games see it.
@@ -177,36 +187,95 @@ fn yaw_quat(yaw: f64) -> Quat {
     }
 }
 
+/// A row out of the state, its cell not yet rebuilt.
+struct Removed {
+    row: ScatterRowView,
+    spec: ModelSpec,
+}
+
+/// Takes `row` out of the state. `spawns`: whether the caller can spawn a prefab.
+fn remove_row(
+    world: &World,
+    scatter: u64,
+    st: &mut State,
+    row: u64,
+    spawns: bool,
+) -> Result<Removed, String> {
+    let loc = locate(st, row).ok_or(format!("scatter {scatter} has no row {row}"))?;
+    let v = view(world, scatter, st, loc).ok_or(format!("scatter {scatter} has no row {row}"))?;
+    let spec = st
+        .models
+        .get(model_index(&st.models, v.item as u16, v.stage as u16))
+        .cloned() // outlives the borrow of the scatter, which is put back before spawning
+        .ok_or("no model for the row")?;
+    if !spec.prefab.is_empty() && !spawns {
+        return Err(format!(
+            "row {row}'s stage takes out as prefab `{}`, which this caller cannot spawn",
+            spec.prefab
+        ));
+    }
+    let rows = st.rows.as_mut().ok_or("no state")?;
+    match loc {
+        Loc::Computed(c, p) => rows.cell_mut(c).remove(p.id),
+        Loc::Added(c, i) => {
+            rows.cell_mut(c).added.remove(i);
+        }
+    }
+    Ok(Removed { row: v, spec })
+}
+
 /// [`ScatterAccess::take`].
 pub fn take(world: &mut World, registry: Option<&Registry>, scatter: u64, row: u64) -> Result<u64, String> {
-    let (v, spec) = with_scatter(world, scatter, |world, st, physics| {
-        let loc = locate(st, row).ok_or(format!("scatter {scatter} has no row {row}"))?;
-        let v = view(world, scatter, st, loc).ok_or(format!("scatter {scatter} has no row {row}"))?;
-        let spec = st
-            .models
-            .get(model_index(&st.models, v.item as u16, v.stage as u16))
-            .cloned()
-            .ok_or("no model for the row")?;
-        if !spec.prefab.is_empty() && registry.is_none() {
-            return Err(format!(
-                "row {row}'s stage takes out as prefab `{}`, which this caller cannot spawn",
-                spec.prefab
-            ));
-        }
-        let rows = st.rows.as_mut().ok_or("no state")?;
-        let c = match loc {
-            Loc::Computed(c, p) => {
-                rows.cell_mut(c).remove(p.id);
-                c
-            }
-            Loc::Added(c, i) => {
-                rows.cell_mut(c).added.remove(i);
-                c
-            }
-        };
-        rebuild(world, scatter, st, c, physics);
-        Ok((v, spec))
+    let taken = with_scatter(world, scatter, |world, st, physics| {
+        let taken = remove_row(world, scatter, st, row, registry.is_some())?;
+        rebuild(world, scatter, st, taken.row.cell, physics);
+        Ok(taken)
     })?;
+    stand_in(world, registry, scatter, taken)
+}
+
+/// [`ScatterAccess::take_many`].
+pub fn take_many(
+    world: &mut World,
+    registry: Option<&Registry>,
+    scatter: u64,
+    rows: &[u64],
+) -> Result<Vec<Result<u64, String>>, String> {
+    let taken = with_scatter(world, scatter, |world, st, physics| {
+        let taken: Vec<_> = rows
+            .iter()
+            .map(|row| remove_row(world, scatter, st, *row, registry.is_some()))
+            .collect();
+        let touched: BTreeSet<u32> = taken.iter().flatten().map(|t| t.row.cell).collect();
+        for c in &touched {
+            redraw(world, st, *c);
+        }
+        // At the collider cap every sync looks at the whole scatter: once then, not per cell.
+        if st.capped {
+            sync_colliders(world, scatter, st, physics);
+        } else {
+            for c in &touched {
+                sync_cell_colliders(world, scatter, st, physics, *c);
+            }
+        }
+        Ok(taken)
+    })?;
+    // In the order asked, so entities get the ids that single takes would give.
+    Ok(taken
+        .into_iter()
+        .map(|t| stand_in(world, registry, scatter, t?))
+        .collect())
+}
+
+/// The entity that stands for a row just taken out.
+fn stand_in(
+    world: &mut World,
+    registry: Option<&Registry>,
+    scatter: u64,
+    taken: Removed,
+) -> Result<u64, String> {
+    let Removed { row: v, spec } = taken;
+    let row = v.row;
     let piece = ScatterPiece {
         scatter: SceneRef(scatter),
         row,
@@ -533,7 +602,7 @@ fn within(
         let (dx, dz) = (qx - px, qz - pz);
         dx * dx + dz * dz <= reach * reach
     };
-    let mut computed = |p: &crate::place::Placed| {
+    let mut visit = |p: &crate::place::Placed| {
         if inside(p.pos[0], p.pos[2]) && !rows.is_some_and(|r| r.is_removed(p.id)) {
             hit(Loc::Computed(c, *p))
         } else {
@@ -558,18 +627,14 @@ fn within(
         for gz in zs {
             for gx in xs.clone() {
                 let id = gz * lay.nx + gx;
-                if let Ok(k) = cell
-                    .by_id
-                    .binary_search_by_key(&id, |&i| cell.base.get(i as usize).map_or(0, |p| p.id))
-                    && let Some(p) = cell.by_id.get(k).and_then(|&i| cell.base.get(i as usize))
-                {
-                    computed(p)?;
+                if let Some(p) = computed(cell, id) {
+                    visit(p)?;
                 }
             }
         }
     } else {
         for p in &cell.base {
-            computed(p)?;
+            visit(p)?;
         }
     }
     for (i, a) in rows.map_or(&[][..], |r| &r.added[..]).iter().enumerate() {

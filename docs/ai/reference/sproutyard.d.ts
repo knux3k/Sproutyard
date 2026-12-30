@@ -140,6 +140,8 @@ interface CrowdRow {
   tag: number;
   data: [number, number];
   band: number;
+  /** Times its kind's speed (`crowdPace`). */
+  pace: number;
 }
 /** Which scatter rows a call applies to: every condition given must hold. `near` is world
  *  x, z and a radius across the ground; `cells` is a range of cell indexes. */
@@ -483,6 +485,15 @@ declare const engine: {
    *  goal set again ends it. Returns 1. Throws `script.bad_value` for an empty slot, a missing
    *  entity or row, or a row that would follow itself. */
   crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number;
+  /** Adds one row at each point (each moved to the nearest open cell), heading for goal
+   *  index `goal`; returns the rows in the points' order. All or nothing, at most 10,000: throws
+   *  `script.bad_value` when they do not all fit, a point is not finite or an index is out of
+   *  range. One call for many rows: each script call costs a few microseconds. */
+  crowdAddMany(crowd: Entity | number, points: Vec3[], goal: number, kind?: number, tag?: number): number[];
+  /** Sends each row of `rows` to its own point, the one at the same place in `to`, as
+   *  `crowdSend` does for one. Returns how many. All or nothing, at most 10,000: throws
+   *  `script.bad_value` when the lists differ in length or a row or point is refused. */
+  crowdSendMany(crowd: Entity | number, rows: number[], to: Vec3[]): number;
   /** A row's look (ANI-12): a second colour (`a` its strength) on the parts the drawing
    *  entity's `CrowdLooks.second_parts` names, a fade (0 to 1), patch `patch` (1 is the first;
    *  0 none) in place `place`, and a hide mask over `CrowdLooks.hide_parts`. Presentation only:
@@ -498,6 +509,11 @@ declare const engine: {
    *  takes it away. Presentation only, never in the state hash, not saved: set it again after a
    *  load. Returns 1. */
   crowdBody(crowd: Entity | number, row: number, body: number): number;
+  /** Draws a row holding clip `clip` of its bake (by number, as `anim_bake_crowd` lists them),
+   *  turned `yaw_degrees` (0 by default), whether it stands or walks: lying asleep, sitting,
+   *  kneeling. `null` lets it walk and idle again. Presentation only: never in the state hash;
+   *  saved with the row. Returns 1. */
+  crowdPose(crowd: Entity | number, row: number, pose: { clip: number; yaw_degrees?: number } | null): number;
   /** Sets body `index` (1 to 65,535) of the body table (ANI-13): one byte (0 to 255) per shape
    *  channel of the bake that draws it, in the bake's channel order (`null` leaves a channel at
    *  the bake's own value), and a stance from 0 (all legs carry) to 1 (only the back pair).
@@ -509,6 +525,10 @@ declare const engine: {
    *  out. One lookup is shared by every call until the rows change, so ask for many rows in
    *  one call. */
   crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][];
+  /** How fast a row walks, times its kind's speed (decision 0950): 1 as its kind, 1.5 on a road,
+   *  0 stands still, at most 10. It lasts until set again or the row is removed, and the walk
+   *  clip plays faster or slower with it. Cheap: call it for the rows that change. Returns 1. */
+  crowdPace(crowd: Entity | number, row: number, pace: number): number;
   /** Sets a row's tag and the two numbers the game owns (read back by `crowdRow`). Returns 1. */
   crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number;
   /** Rows that pass `filter` (0 without a crowd). */
@@ -1511,7 +1531,7 @@ type CrowdParts = {
 type CrowdRouteSettings = {
   /** Cells one search expands at most; past it the route ends as near as it got. */
   cells_per_search: number;
-  /** Tiles of the area's tile graph built a tick (when an area with such rows is first baked, and again after its cells change). */
+  /** Paces the area's tile graph (built when an area with such rows is first baked, and again after its cells change): a whole build takes one tick per this many tiles, and one per 16,384 cells, its work spread evenly over them. */
   graph_tiles_per_tick: number;
   /** Metres a followed target may move from where the route ended before the row asks for a new route. */
   reroute_distance: number;
@@ -1781,6 +1801,12 @@ type FluidFocus = {
   radius: number;
 };
 
+/** On a [`FluidFocus`]'s entity: how far past its radius it keeps tiles open, in metres. Without it a focus keeps every tile within its radius plus one tile side, so tiles that opened beside it (for another focus that passed) stay while it stays. With `m` 0 it keeps only the tiles it opens itself; the others close after the field's `keep_ticks`. */
+type FluidFocusKeep = {
+  /** Metres past the focus's radius (negative counts as 0). */
+  m: number;
+};
+
 /** Keeps a dynamic body out of every fluid: no buoyancy, no drag, nothing pushed aside. */
 type FluidIgnore = Record<string, never>;
 
@@ -1798,6 +1824,17 @@ type FluidLedger = {
 
 /** On a field's entity: the wind never pushes this field's water or wakes it (PHY-14 off). Its gases still blow. */
 type FluidNoWind = Record<string, never>;
+
+/** On a field's entity: the field rests (decision 0894). Its coarse grid, its fine tiles, its gases, sources and sinks do not step, and tiles do not follow their foci; its surface is still drawn and `sample`, `add`, `remove` and `fill_level` work as ever. What changed while it rested (edits, ground read again) stays marked awake and steps once the marker is taken off. Unlike `Inactive`, the water stays in view: for a game that changes much at once (a skipped day) and wants the step held for a while. */
+type FluidRest = Record<string, never>;
+
+/** On a field's entity: water that is nearly at rest comes to rest soon. In the coarse grid a flow slower than `speed_mm_s` over a difference in level of at most `level_mm` from one cell to the next fades instead of being pulled on. Such trickles are too small to see, but round stones, digs and fine tiles they went on for minutes and kept the water stepping. Faster or steeper water moves as without it, and the volume stays exact; water at rest may stand up to `level_mm` a cell off level (more beside fine tiles, by their own threshold). Decision 0960. A fine tile in which next to nothing flows for two seconds stands still, films left on a slope with it, until water, ground, a block or the wind changes in it or about `level_mm` of water over the tile has crossed its edge. Films under 1 mm do not count toward the level the coarse grid sees in a tile. Decision 0965. */
+type FluidSettle = {
+  /** Millimetres from one coarse cell to the next; 0 turns the rule off. */
+  level_mm: number;
+  /** Millimetres a second. */
+  speed_mm_s: number;
+};
 
 /** Takes fluid each step from the cells within `radius` of the entity. */
 type FluidSink = {
@@ -1842,7 +1879,7 @@ type FluidSurfaceEdge = {
   fade_m: number;
 };
 
-/** Holds a field's drawn surface while its water barely moves (decision 0868): a changed chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so most of its rebuilds stop; it is compared with what was drawn, never with the last step, so slow drift is drawn once it adds up to `mm`. Two neighbouring chunks may then meet up to `mm` apart at their shared edge; the chunk skirts hide the step. */
+/** Holds a field's drawn surface while its water barely moves (decision 0868): a changed chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so most of its rebuilds stop; it is compared with what was drawn, never with the last step, so slow drift is drawn once it adds up to `mm`. A rebuilt chunk or tile takes the heights its held neighbours are drawn at along their shared edge, so no gap opens between them (decision 0966). */
 type FluidSurfaceHold = {
   /** The most a drawn corner may stand from the water's height, in millimetres. */
   mm: number;
@@ -1879,6 +1916,12 @@ type FluidVolume = {
 type FluidWindRest = {
   calm_mps: number;
   step_mps: number;
+};
+
+/** On a field's entity, with `FluidWindRest` (decision 0878): the water takes the tilt of a changed held wind at once instead of sloshing into it, and the held wind is read again only once every `hold_ticks` ticks (0 or 1: at every step). On a wide sea a change of wind otherwise starts a slow swing across the whole sea that keeps it awake for minutes, and a gusty wind starts the next before it ends. The coarse water takes one wind for the whole field, the mean over it: gusts that vary every few tens of metres would drive currents that never rest. Fine tiles still take the wind where they are, every tick. Waves already on the water travel on; volumes stay exact. `held` is the held wind, kept by the engine with the scene so a loaded scene holds the same wind: "" in a new scene. */
+type FluidWindSettle = {
+  held: string;
+  hold_ticks: number;
 };
 
 /** Turns on distance fog for models: surfaces fade toward `color` with distance from the camera (exponential squared). Set the camera's `clear_color` to the same color so the horizon matches. */
@@ -2749,6 +2792,12 @@ type Material = {
   roughness: number;
 };
 
+/** Draws the entity's `Model` through a material map (AST-20, decision 0795): a `.materials.json` file, relative to the scene file, that says by material name which material or game shader each part draws with. Parts that share an entry draw as one call. Presentation only: no system reads it, so a map's contents change no state hash. With a `ShaderMaterial` too, the `ShaderMaterial` draws every part. */
+type MaterialMap = {
+  /** The map file, relative to the scene file (`maps/town.materials.json`). */
+  map: string;
+};
+
 /** Textures for a `Model`: on a built-in shape (`primitive:cube`, `primitive:plane`, ...) they give it a look, on a model file they replace its own textures for every part (decision 0401). Each is a PNG path relative to the scene file or a `builtin:` image; an empty string keeps the model's own texture (none on a built-in shape). Texture coordinates are scaled by `tiling` and then moved by `offset` (1, 1 and 0, 0 change nothing). `Material` and `Tint` still set the factors the textures are multiplied by. */
 type MaterialTextures = {
   /** Color (sRGB, alpha used by see-through and cut-out materials). */
@@ -2952,6 +3001,18 @@ type NavCrossing = {
   link: number;
 };
 
+/** A walkable deck over a flat 3D `NavArea` of one floor (decision 0951): a bridge, a pier, a ramp. It turns and tilts with the entity's `Transform` (scale is not used), so it can sit on the bridge itself. Cells whose centre is under it take its height in place of the ground's and are open, whatever lies below (steeper than the area's `max_grade`: closed); agents and crowd rows walk at that height, and `NavWater` measures from it. The way under it is not walkable (one height per cell). Obstacles and `NavCost` boxes on it count. Make it at least 1.5 cells wide, and let each end reach over the bank's edge onto walkable ground within the area's `step_height` of it. Where decks overlap, the higher one counts. */
+type NavDeck = {
+  /** Metres along the entity's own Z, centred on it. */
+  length: number;
+  /** The entity with the `NavArea`. */
+  surface: number;
+  /** Metres from the entity's origin up to the walking surface. */
+  top: number;
+  /** Metres along the entity's own X, centred on it. */
+  width: number;
+};
+
 /** Several floors per cell on a flat 3D area (decision 0488), beside its [`NavArea`]: the ground probe looks below each floor it finds for another, up to `count`, so agents walk on a bridge and under it, or on each storey of a building. Floors are joined where they meet within a step (ramps, stairs) or by a [`NavLink`] (ladders). Without it an area has one height per cell. Ignored in 2D. */
 type NavFloors = {
   /** Floors per cell at most, 1 to 8. */
@@ -3050,6 +3111,23 @@ type NavSurface = {
   resolution: number;
   /** Ground below this distance from the centre is water and not walkable (0 = none). */
   sea_level: number;
+};
+
+/** Beside a flat 3D `NavArea` of one floor (decision 0951): cells under water cost more to walk or are closed, by how deep the water stands above the cell's own ground (a bridge over the water stays dry). Follows the water: the whole area is read in turn, `cells_per_tick` cells a tick, and what changed counts from the end of each round. Reads the fluid field the scripts' fluid calls read (the lowest scene id); cells off the field are dry. A `NavDeck` keeps the cells of a bridge out of the water under it. No effect on a round surface, a 2D area or one with `NavFloors`. */
+type NavWater = {
+  /** At most 4, each from a depth on: the deepest one reached counts. */
+  bands: Array<{
+    /** Times what the cell costs without water (ground and `NavCost`), 0.1 to 50; 0 closes it. */
+    cost: number;
+    /** Metres of water from which the band counts (above 0). */
+    depth: number;
+  }>;
+  /** Cells read per tick at most (0: 4,096). */
+  cells_per_tick: number;
+  /** Metres the water must fall below a band's depth before a cell leaves the band, so waves at a band's edge change nothing. */
+  hysteresis: number;
+  /** Seconds a cell must be found shallower before it leaves its band (0: at the next round). Longer than the time between two waves, or cells on a shore change with every wave and make routes again. A cell that comes back soon after waits four times as long the next time, up to 16 times as long. */
+  settle: number;
 };
 
 /** The players in a networked session, by slot (0 is the host). Part of the state hash, so a peer that disagrees about who is playing is caught as a desync. */
@@ -5457,6 +5535,12 @@ type WindZone = {
   };
 };
 
+/** Whether the game stops while its window cannot be seen (minimized, fully covered where the system says so, or zero size). By default it plays on without drawing (decision 0970); a game that wants to stop there sets `pause`. Losing focus alone never stops a game. Read by the desktop window only: it changes no tick's result, and headless runs ignore it. */
+type WindowBackground = {
+  /** No ticks while the window cannot be seen; the time away is not caught up. */
+  pause: boolean;
+};
+
 /** What a game asks of the window it runs in (decision 0174). The window reads it after every frame's ticks; without it the window's own options decide. Headless runs ignore it, so it never changes what a tick computes. */
 type WindowControl = {
   /** Close the window after this frame (a menu's Quit); in a headset, end the session (decision 0915). */
@@ -5798,8 +5882,11 @@ interface Components {
   FluidField: FluidField;
   FluidFine: FluidFine;
   FluidFocus: FluidFocus;
+  FluidFocusKeep: FluidFocusKeep;
   FluidIgnore: FluidIgnore;
   FluidNoWind: FluidNoWind;
+  FluidRest: FluidRest;
+  FluidSettle: FluidSettle;
   FluidSink: FluidSink;
   FluidSource: FluidSource;
   FluidSurface: FluidSurface;
@@ -5808,6 +5895,7 @@ interface Components {
   FluidSwim: FluidSwim;
   FluidVolume: FluidVolume;
   FluidWindRest: FluidWindRest;
+  FluidWindSettle: FluidWindSettle;
   Follow: Follow;
   FromScene: FromScene;
   GhostTrack: GhostTrack;
@@ -5841,6 +5929,7 @@ interface Components {
   LineBetween: LineBetween;
   LookAt: LookAt;
   Material: Material;
+  MaterialMap: MaterialMap;
   MaterialTextures: MaterialTextures;
   Model: Model;
   ModelPlacement: ModelPlacement;
@@ -5854,6 +5943,7 @@ interface Components {
   NavArea: NavArea;
   NavCost: NavCost;
   NavCrossing: NavCrossing;
+  NavDeck: NavDeck;
   NavFloors: NavFloors;
   NavGround: NavGround;
   NavGroundEdge: NavGroundEdge;
@@ -5862,6 +5952,7 @@ interface Components {
   NavPassing: NavPassing;
   NavSize: NavSize;
   NavSurface: NavSurface;
+  NavWater: NavWater;
   NotBaked: NotBaked;
   Occluder2d: Occluder2d;
   OnPath: OnPath;
@@ -6087,6 +6178,7 @@ interface Resources {
   WeatherWater: WeatherWater;
   WeatherWaterState: WeatherWaterState;
   Wind: Wind;
+  WindowBackground: WindowBackground;
   WindowControl: WindowControl;
   WorldCellState: WorldCellState;
   WorldCells: WorldCells;

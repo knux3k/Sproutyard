@@ -69,6 +69,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `assets_reload` | yes | Re-read changed asset files of a live session (images, models with skins and clips, sounds, fonts, action maps, .wgsl shaders) and replace every copy in use: GPU textures and meshes, colliders built from a model, animation rigs. `paths` (relative to the scene) or, when omitted, every file under the scene folder that changed on disk. World state is kept; a file that fails keeps its old version and is listed in `failed`. |
 | `asset_list` | no | The project's textures, models, sounds and fonts, paged: size on disk, pixels or triangles, files using it, verdict (filter `verdict`). Read-only. |
 | `asset_info` | no | One asset in depth: size, pixel size or triangle, material, image, skin and clip counts, sound length, who uses it, its import settings (`<file>.import.json`: colour_space, max_size, filter, compression, scale, up_axis, streaming) and its provenance. Read-only. |
+| `asset_material_map` | no | Which material names of a model a material map (`.materials.json`, decision 0795) covers and with which entry, which fall back to their own colour, which entries the model leaves unused, and the parts drawn before and after (parts that share an entry draw as one). Paths relative to the project. A bad map answers with its `material_map.*` code. Read-only. |
 | `asset_check` | no | Problems in the project's art under stable `asset.*` codes (skill sproutyard-find-assets): counts, then a page of findings. Read-only. |
 | `asset_stats` | no | Measure one glTF model as the renderer holds it: triangles and vertices per part and per detail level, materials with texture sizes, bounds in metres, vertex colours, bones and clips, draws, a GPU memory estimate, its verdict, and faults under stable `asset.*` codes. Read-only. |
 | `asset_compare` | no | Compare two glTF models (or two versions of one): statistics side by side, what changed under stable `compare.*` codes, and a difference image per shot (folder `.sproutyard/asset-compare`; `images: false` skips drawing). |
@@ -139,11 +140,11 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `audio_check` | no | Measure a sound file or folder (WAV, OGG, FLAC, MP3): peak, clipped samples, loudness (LUFS), silence at the ends, a click where a loop meets itself, a suggested gain. `flags` name problems; flagged files come first. |
 | `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners (link ends among them), length, and whether it reaches `to`; `clearance` as a NavSize. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
-| `crowd_add` | yes | Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`. |
+| `crowd_add` | yes | Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`; or one row at each of `points`. |
 | `crowd_remove` | yes | Remove crowd rows: `rows`, those that pass a filter (`goal`, `kind`, `tag`, `near`), or `all`. |
 | `crowd_goal` | yes | Send crowd rows in a session to goal index `goal`: those in `rows`, or every row that passes the filter (`from_goal`, `kind`, `tag`, `near`). |
-| `crowd_send` | yes | Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. |
-| `crowd_look` | yes | Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` alone: the rows' body (ANI-13, 0 none), the look kept. |
+| `crowd_send` | yes | Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. `to_points`: a point per row of `rows`. |
+| `crowd_look` | yes | Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` alone: the rows' body (ANI-13, 0 none), the look kept. `clip` with `yaw_degrees`: hold that clip, for example lying down (-1: none). |
 | `crowd_near` | no | Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd within `radius` m, nearest first; one shared lookup per crowd until the rows change. |
 | `crowd_take` | yes | Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), or `put` such an entity back as its row where it stands. |
 | `crowd_info` | no | A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows per goal, flow fields built, events; `row` gives one row. |
@@ -1941,6 +1942,28 @@ Output:
 | `used_by` | array of string | yes |  |
 | `uses` | integer | yes |  |
 
+## `asset_material_map`
+
+Which material names of a model a material map (`.materials.json`, decision 0795) covers and with which entry, which fall back to their own colour, which entries the model leaves unused, and the parts drawn before and after (parts that share an entry draw as one). Paths relative to the project. A bad map answers with its `material_map.*` code. Read-only.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `map` | string | yes | The `.materials.json` map, relative to the project. |
+| `model` | string | yes | The model (glTF or STEP, a piece after `#` allowed), relative to the project. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `covered` | array of CoveredName | yes | Names with an entry, in the model's material order. |
+| `fallback` | array of string | yes | Names the map lacks: they draw in their own colour (`""` for an unnamed material). |
+| `parts` | array of integer | yes | Parts without the map, and with it. |
+| `unused` | array of string | yes | Entries no material of this model uses. |
+
 ## `asset_check`
 
 Problems in the project's art under stable `asset.*` codes (skill sproutyard-find-assets): counts, then a page of findings. Read-only.
@@ -3392,6 +3415,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `atlas` | integer \| null |  | Atlas side in texels holding every part's material (power of two to 4096, default 1024; 0: none). |
 | `bake` | string | yes | The crowd bake whose skeleton every mesh is skinned to (relative to the project root). |
 | `band` | number \| null |  | Distance from the join over which a part's skin weights blend into its own. |
 | `clearance` | number \| null |  | Least distance a worn part sits outside the surface, in metres (default 0.0005). |
@@ -3407,9 +3431,11 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `atlas` | integer | yes | The atlas side (0: none) and how each material slot draws, in draw order. |
 | `bytes` | integer | yes |  |
 | `file` | string | yes |  |
 | `places` | array of BakedPlace | yes |  |
+| `slots` | array of string | yes |  |
 
 ## `body_set`
 
@@ -3822,7 +3848,7 @@ Output:
 
 ## `crowd_add`
 
-Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`.
+Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`; or one row at each of `points`.
 
 Mutating: yes.
 
@@ -3830,11 +3856,12 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `at` | array of number | yes |  |
+| `at` | array of number |  | Where `count` rows go (unused with `points`). |
 | `count` | integer \| null |  | Default 1, at most 10,000 a call. |
 | `crowd` | integer | yes | The entity with the `Crowd`. |
 | `goal` | integer | yes |  |
 | `kind` | integer \| null |  |  |
+| `points` | array \| null |  | One row at each point instead (at most 10,000). |
 | `session` | string | yes |  |
 | `spread` | number \| null |  | Metres; default 0 (all at `at`, moved to the nearest open cell). |
 | `tag` | integer \| null |  |  |
@@ -3898,7 +3925,7 @@ Output:
 
 ## `crowd_send`
 
-Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter.
+Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. `to_points`: a point per row of `rows`.
 
 Mutating: yes.
 
@@ -3915,6 +3942,7 @@ Input:
 | `tag` | integer \| null |  |  |
 | `to_entity` | integer \| null |  |  |
 | `to_point` | array \| null |  | One of these three: a world point, a row of the crowd to follow, an entity to follow. |
+| `to_points` | array \| null |  | Or one point per row of `rows`, in order (at most 10,000). |
 | `to_row` | integer \| null |  |  |
 
 Output:
@@ -3925,7 +3953,7 @@ Output:
 
 ## `crowd_look`
 
-Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` alone: the rows' body (ANI-13, 0 none), the look kept.
+Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` alone: the rows' body (ANI-13, 0 none), the look kept. `clip` with `yaw_degrees`: hold that clip, for example lying down (-1: none).
 
 Mutating: yes.
 
@@ -3934,6 +3962,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `body` | integer \| null |  |  |
+| `clip` | integer \| null |  |  |
 | `crowd` | integer | yes |  |
 | `fade` | number \| null |  |  |
 | `hide` | integer \| null |  |  |
@@ -3942,6 +3971,7 @@ Input:
 | `rows` | array of integer | yes |  |
 | `second` | array \| null |  |  |
 | `session` | string | yes |  |
+| `yaw_degrees` | number \| null |  |  |
 
 Output:
 

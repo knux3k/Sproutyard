@@ -823,7 +823,8 @@ pub struct WindowFlags {
     /// Windowed mode: hide and lock the cursor while focused (mouse look).
     #[arg(long)]
     pub grab_cursor: bool,
-    /// Windowed mode: keep simulating while minimized.
+    /// Windowed mode: the default now (decision 0970), still accepted. A game keeps
+    /// simulating while minimized unless its scene's `WindowBackground` asks to stop.
     #[arg(long)]
     pub run_in_background: bool,
     /// Windowed mode: close after this many seconds.
@@ -1061,7 +1062,6 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     opts.escape_exits = !flags.keep_escape;
     opts.title_card = flags.title_card;
     opts.grab_cursor = flags.grab_cursor;
-    opts.run_in_background = flags.run_in_background;
     opts.max_seconds = flags.seconds;
     opts.dev_overlay = dev_overlay;
     opts.overlay_shown = dev_overlay && flags.overlay;

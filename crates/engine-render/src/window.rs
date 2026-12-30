@@ -27,7 +27,8 @@ use engine_core::builtin::{DEFAULT_DT, FixedStep};
 use engine_core::console::ConsoleLayers;
 use engine_core::scene::SceneId;
 use engine_core::ui::{
-    CLOSE_ACTION, CloseNotice, UiButton, UiClip, UiNode, UiOnCanvas, UiRotate, WindowControl, hit_turned,
+    CLOSE_ACTION, CloseNotice, UiButton, UiClip, UiNode, UiOnCanvas, UiRotate, WindowBackground,
+    WindowControl, hit_turned,
 };
 use engine_core::{Diagnostic, Errors, Sim};
 use engine_host::time::Instant;
@@ -113,7 +114,9 @@ pub struct WindowOptions {
     /// Hide and lock the cursor while the window has focus (mouse look). A scene's
     /// `WindowControl` resource overrides it (decision 0174).
     pub grab_cursor: bool,
-    /// Keep simulating while minimized or hidden (no frames are drawn then).
+    /// Keep simulating while minimized or hidden (no frames are drawn then). On by default;
+    /// a scene's `WindowBackground` can still ask to stop (decision 0970). False stops every
+    /// scene.
     pub run_in_background: bool,
     /// Close after this much wall time (scripted checks on real screens).
     pub max_seconds: Option<f64>,
@@ -147,7 +150,7 @@ impl WindowOptions {
             fullscreen_keys: true,
             escape_exits: true,
             grab_cursor: false,
-            run_in_background: false,
+            run_in_background: true,
             max_seconds: None,
             dev_overlay: false,
             overlay_shown: false,
@@ -1270,12 +1273,35 @@ impl App<'_> {
         if hidden != self.hidden {
             self.hidden = hidden;
             self.pacing.pause();
-            if !self.opts.run_in_background {
-                // Paused while hidden: do not owe the hidden time on return.
-                self.last = None;
-                self.pace.reset();
-            }
         }
+    }
+
+    /// Whether the game stops while hidden (decision 0970). Asked every time, because a
+    /// scene change or the game itself can change the answer.
+    fn stops_when_hidden(&self) -> bool {
+        !self.opts.run_in_background
+            || self
+                .sim
+                .world
+                .get_resource::<WindowBackground>()
+                .is_some_and(|b| b.pause)
+    }
+
+    /// The ticks of one loop turn with nothing drawn; false when the run is over.
+    fn hidden_turn(&mut self, event_loop: &ActiveEventLoop) -> bool {
+        self.hooks.before_ticks(&mut self.sim);
+        // A scene change is read and installed here, or no tick would run until the window
+        // is seen again. Its models are waited for then, by the frames that ask for them.
+        if self.loading.update_unseen(&mut self.sim) {
+            self.pace.reset();
+            self.last = None;
+        }
+        if self.advance(Instant::now()).is_none() {
+            event_loop.exit();
+            return false;
+        }
+        self.hooks.after_ticks(&mut self.sim);
+        !self.apply_control(event_loop)
     }
 }
 
@@ -1510,15 +1536,14 @@ impl ApplicationHandler for App<'_> {
             .unwrap_or(false);
         self.set_hidden(minimized || self.occluded || self.zero_size);
         if self.hidden {
-            // Nothing to draw: sleep. Keep ticking at the tick rate if asked to, or while the
-            // game has a close to answer (it may be saving). No tick runs under the start
-            // card, hidden or not (decision 0940).
-            if (self.opts.run_in_background || self.close_by.is_some()) && self.card.is_none() {
-                self.hooks.before_ticks(&mut self.sim);
-                if self.advance(Instant::now()).is_none() {
-                    return event_loop.exit();
+            // Nothing to draw: sleep between ticks. A game that asked to stop still ticks
+            // while it has a close to answer (it may be saving). No tick runs under the
+            // start card, hidden or not (decision 0940).
+            let stops = self.stops_when_hidden();
+            if (!stops || self.close_by.is_some()) && self.card.is_none() {
+                if !self.hidden_turn(event_loop) {
+                    return;
                 }
-                self.hooks.after_ticks(&mut self.sim);
                 let dt = self
                     .sim
                     .world
@@ -1528,7 +1553,15 @@ impl ApplicationHandler for App<'_> {
                     Instant::now() + Duration::from_secs_f32(dt),
                 ));
             } else {
-                event_loop.set_control_flow(ControlFlow::Wait);
+                // Stopped: the time spent here is not owed on return.
+                self.last = None;
+                self.pace.reset();
+                // No event may ever come: a bounded run still wakes to end.
+                let end = self
+                    .opts
+                    .max_seconds
+                    .map(|s| self.started + Duration::from_secs_f64(s.max(0.0)));
+                event_loop.set_control_flow(end.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
             }
             return;
         }

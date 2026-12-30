@@ -233,8 +233,9 @@ pub struct Renderer {
     nearest_sampler: wgpu::Sampler,
     defaults: [wgpu::TextureView; 3], // white sRGB, white linear, flat normal
     models: models::ModelCache,
-    /// Version of each uploaded game mesh (`mesh:<name>` assets, decision 0180).
-    game_mesh_versions: BTreeMap<String, u64>,
+    /// Version of each uploaded game mesh (`mesh:<name>` assets, decision 0180)
+    /// and whether its copy has the shape it hides others by (decision 0964).
+    game_mesh_versions: BTreeMap<String, (u64, bool)>,
     /// This frame's game images and their GPU copies (`game:<name>`, decision 0184).
     game_images: engine_core::image::ImageMap,
     live_images: BTreeMap<String, game_image::LiveImage>,
@@ -733,13 +734,6 @@ impl Renderer {
         // Stored game shaders compile together on warm-up's threads before drawn ones are
         // looked up (decision 0904).
         self.warm_game_sources(frame);
-        for (shader, msg) in self.sync_game_shaders(frame) {
-            errors.push(
-                Diagnostic::error(codes::SHADER, format!("{shader}: {msg}"))
-                    .component("ShaderMaterial")
-                    .fix("see docs/ai/SHADERS.md for the surface/vertex contract; the model draws with the standard shader until this is fixed"),
-            );
-        }
         let stream = self.streaming && self.prepared_once;
         // Draws of one model mostly come one after another and share one name (`MeshDraw::asset`
         // is one allocation per asset per frame): a repeat skips the lookups (decision 0416).
@@ -764,6 +758,15 @@ impl Renderer {
                         ),
                 );
             }
+        }
+        // After the models: a model drawn through a material map carries game shaders of its
+        // own (decision 0795), known once it has loaded, so a single frame draws them too.
+        for (shader, msg) in self.sync_game_shaders(frame) {
+            errors.push(
+                Diagnostic::error(codes::SHADER, format!("{shader}: {msg}"))
+                    .component("ShaderMaterial")
+                    .fix("see docs/ai/SHADERS.md for the surface/vertex contract; the model draws with the standard shader until this is fixed"),
+            );
         }
         errors.extend(self.sync_surfaces(frame));
         errors.extend(self.ensure_crowds(frame, stream));
