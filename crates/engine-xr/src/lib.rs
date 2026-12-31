@@ -32,6 +32,7 @@ use engine_core::sets::LogicSet;
 use engine_core::spatial::{Quat, Vec3};
 
 pub mod controller;
+pub mod gaze;
 pub mod pose;
 pub mod steps;
 

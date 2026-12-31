@@ -167,7 +167,7 @@ depth, and cannot follow the eyes.
 
 **Build.** Both eyes in one pass into the runtime's image array; a depth layer for better
 reprojection; the runtime's foveation where offered and eye-tracked foveation where the
-device reports gaze; automatic resolution to hold the headset's rate (with FRM-8).
+device reports gaze (the loop's `Gaze`, decision 0990; ask for the eyes only as it does); automatic resolution to hold the headset's rate (with FRM-8).
 
 **Done when.** The simulated headset job shows fewer passes and draw calls for the same
 images; a worn-headset run records frame times before and after; each feature falls back

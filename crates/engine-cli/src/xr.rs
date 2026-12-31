@@ -6,6 +6,7 @@ use engine_core::{Errors, Sim};
 use engine_openxr::{XrHooks, XrOptions};
 use engine_render::window::WindowHooks;
 use engine_settings::HostSettings;
+use engine_xr::gaze::{self, Gaze, GazeScript, GazeWatch};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -33,6 +34,8 @@ pub struct XrRun<'a> {
     pub crash: Option<&'a mut Option<crate::packaged::Crash>>,
     /// Show the engine's start card first (decision 0940).
     pub title_card: bool,
+    /// A gaze script instead of the player's eyes (decision 0990).
+    pub gaze: Option<&'a str>,
 }
 
 /// `--create` and its flags.
@@ -47,9 +50,15 @@ pub struct Create<'a> {
 /// making things from prompts.
 struct Headset {
     live: Live,
+    /// The game's eye gaze function, when it registered one (decision 0990).
+    gaze: Option<GazeWatch>,
     #[cfg(feature = "studio")]
     create: Option<crate::xr_create::Creator>,
 }
+
+/// The label a settings screen shows as `{setting:xr.eye_gaze.status}`: on, off, or why the
+/// headset gives none. Labels are presentation, as the settings are.
+const GAZE_LABEL: &str = "xr.eye_gaze.status";
 
 impl XrHooks for Headset {
     fn inputs(&mut self, sim: &mut Sim, events: &[engine_input::InputEvent]) -> Result<(), Errors> {
@@ -67,6 +76,30 @@ impl XrHooks for Headset {
         if let Some(c) = self.create.as_mut() {
             c.tick(_sim);
         }
+    }
+    fn gaze_wanted(&self) -> bool {
+        self.live.eye_gaze_on()
+    }
+    fn gaze(&mut self, sim: &mut Sim, gaze: &Gaze) -> Result<(), Errors> {
+        let Some(watch) = self.gaze.as_mut() else {
+            return Ok(());
+        };
+        let word = gaze.status.word();
+        if let Some(mut l) = sim.world.get_resource_mut::<engine_core::tokens::SettingLabels>()
+            && l.labels.get(GAZE_LABEL).is_none_or(|w| w != word)
+        {
+            l.labels.insert(GAZE_LABEL.into(), word.into());
+        }
+        let tick = sim.tick();
+        let (choices, refused) = watch.frame(&mut sim.world, gaze, tick);
+        if let Some(d) = refused {
+            self.live.gaze_refused(&d);
+        }
+        // Choices go the way of the buttons, crash folder included; the gaze itself stops here.
+        if choices.is_empty() {
+            return Ok(());
+        }
+        self.live.queue(sim, &choices)
     }
     fn head(&mut self, position: [f32; 3], rotation: [f32; 4]) {
         self.live.set_head(position, rotation);
@@ -89,6 +122,19 @@ pub fn probe() -> Result<Value, Errors> {
 }
 
 pub fn run(r: XrRun) -> Result<Value, Errors> {
+    let watch = r.engine.eye_gaze().map(GazeWatch::new);
+    let gaze_script = match r.gaze {
+        Some(file) if watch.is_some() => Some(GazeScript::read(Path::new(file), file)?),
+        Some(_) => {
+            return Err(engine_core::Diagnostic::error(
+                gaze::codes::NO_HOOK,
+                "this game has no eye gaze function, so --gaze would do nothing",
+            )
+            .fix("register one with `Engine::builder().eye_gaze(...)` in the game's own binary")
+            .into());
+        }
+        None => None,
+    };
     let dir = Path::new(r.path)
         .parent()
         .map(Path::to_path_buf)
@@ -121,6 +167,7 @@ pub fn run(r: XrRun) -> Result<Value, Errors> {
     )?;
     let mut hooks = Headset {
         live,
+        gaze: watch,
         #[cfg(feature = "studio")]
         create: None,
     };
@@ -143,6 +190,8 @@ pub fn run(r: XrRun) -> Result<Value, Errors> {
         ),
         frame_list: r.frame_list,
         title_card: r.title_card,
+        eye_gaze: hooks.gaze.is_some(),
+        gaze_script,
     };
     let ran = crate::render::while_drawn(|| engine_openxr::run(sim, opts, &mut hooks));
     let (sim, report) = match ran {

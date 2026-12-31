@@ -1,6 +1,6 @@
 ---
 name: sproutyard-make-vr
-description: VR headsets through OpenXR, hands, grab and throw, VR movement. Use when a game needs VR.
+description: OpenXR hands, eyes, movement. Use when a game needs VR.
 ---
 
 # Make a game playable in VR
@@ -34,7 +34,7 @@ headset run records and replays like any other run, and tests need no headset.
 For one interaction that also works with a mouse or a pad (point, grab, carry, throw,
 two-hand holds, what a hand points at, scripted hand steps), use `Hand` with a "Tracked"
 source instead of `XrHand`: page `hands.md`. What a hand is doing (press, stroke, scoop,
-clap, a game's own gestures) from any device: page `gestures.md`.
+clap, a game's own gestures) from any device: page `gestures.md`. Eyes: page `gaze.md`.
 
 `project_schema` gives the fields of `XrRig`, `XrTracked`, `XrHand`, `Grabbable`,
 `XrLocomotion`, `XrCharacter`.
@@ -56,8 +56,8 @@ clap, a game's own gestures) from any device: page `gestures.md`.
 2. `sproutyard xr <scene> --record vr.inputs.json`: plays until the player quits from the
    runtime's menu. Replay it headless to reproduce a bug exactly.
 3. No one to wear it: the SteamVR stand-in headset (0910, `tools/steamvr-standin/README.md`;
-   a PC install needs the owner's OK). `sproutyard standin <inputs.json>` (poses and `xr:`
-   inputs as above, plus `standin.worn`), then SteamVR, then the game.
+   a PC install needs the owner's OK). `sproutyard standin <inputs.json>` (poses, `xr:`
+   inputs, `standin.worn`), SteamVR, then the game.
 4. Scene changes and loads show the `LoadingCard` in the world (0918).
 5. Only a wearer can judge comfort, timing and hand tracking: ask, with a short list.
 6. `sproutyard xr <scene> --create [--prompts list.json]` (decision 0730): a panel of preset
