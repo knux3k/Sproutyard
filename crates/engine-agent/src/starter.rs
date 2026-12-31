@@ -362,18 +362,19 @@ fn make_op(agent: &mut Agent, input: MakeInput) -> Result<MakeOutput, Errors> {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| "game".into());
-        write(
-            &game,
-            "marionette.json",
-            pretty(&json!({
-                "format": "marionette.project",
-                "name": name,
-                "version": 1,
-                // The version that made the game (decision 0697), read by `engine_changes`.
-                "engine": engine_core::migrate::ENGINE_VERSION,
-            }))?,
-            &mut files,
-        )?;
+        let mut project = json!({
+            "format": "marionette.project",
+            "name": name,
+            "version": 1,
+            // The version that made the game (decision 0697), read by `engine_changes`.
+            "engine": engine_core::migrate::ENGINE_VERSION,
+        });
+        // The menus pause on Escape (Back on a phone) and have a Quit button, so the packaged
+        // game must not close on that key (decision 0992).
+        if menus::enabled(brief.template.def()) {
+            project["package"] = json!({"keep_escape": true});
+        }
+        write(&game, "marionette.json", pretty(&project)?, &mut files)?;
     }
     if !dir.join("providers.json").exists() {
         write(

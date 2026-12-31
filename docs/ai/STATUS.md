@@ -78,3 +78,4 @@ Proof commands are in [PROOFS.md](PROOFS.md).
 | Studio (0131) | slice | Unit tests (diff, undo, agent output, chips); offscreen shots of each screen on lavapipe | A person using it with Claude Code on a real project; a real agent turn end to end |
 | Game starter (0150) | slice | Made games pass their tests; interview before a prompt build (0151, tested, asked on a pseudo-terminal); not played | A person playing one |
 | Packaging (0140) | slice | Built in CI; binaries ran headless on generic ARM64 | A run on a Deck, a Frame or a clean desktop |
+| Google Play bundle (0991) | slice | `bundletool` takes the bundle; CI installs it on an Android 16 emulator with 16 KB pages | An upload to Play Console, a real phone |

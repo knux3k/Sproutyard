@@ -41,7 +41,7 @@ use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScroll
 /// The event loop [`run_windowed_on`] takes (an Android app builds it from its activity).
 pub use winit::event_loop::EventLoop;
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
-use winit::keyboard::{Key, ModifiersState, NamedKey, PhysicalKey};
+use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
 /// How finished frames reach the screen (decision 0170).
@@ -210,6 +210,15 @@ pub fn key_name(key: PhysicalKey) -> Option<String> {
     match key {
         PhysicalKey::Code(code) => Some(format!("key:{code:?}")),
         PhysicalKey::Unidentified(_) => None,
+    }
+}
+
+/// Android's Back button as the Escape key (decision 0992): it opens a pause menu bound to
+/// `key:Escape`, or closes the game, as Escape does on a desktop. Any other key is left alone.
+fn back_is_escape(logical: &mut Key, physical: &mut PhysicalKey) {
+    if *logical == Key::Named(NamedKey::BrowserBack) {
+        *logical = Key::Named(NamedKey::Escape);
+        *physical = PhysicalKey::Code(KeyCode::Escape);
     }
 }
 
@@ -1387,7 +1396,10 @@ impl ApplicationHandler for App<'_> {
                 }
             }
             WindowEvent::Occluded(hidden) => self.occluded = hidden,
-            WindowEvent::KeyboardInput { event, .. } => {
+            WindowEvent::KeyboardInput { mut event, .. } => {
+                if cfg!(target_os = "android") {
+                    back_is_escape(&mut event.logical_key, &mut event.physical_key);
+                }
                 let pressed = event.state == ElementState::Pressed;
                 // Any key skips the start card and goes no further, Escape too (decision 0940).
                 if self.card.is_some() {
@@ -1699,6 +1711,21 @@ mod tests {
     use engine_core::spatial::Vec2;
     use engine_core::ui::Anchor;
     use winit::keyboard::KeyCode;
+
+    /// Decision 0992: only Android's Back turns into Escape.
+    #[test]
+    fn back_reads_as_escape() {
+        let mut key = (
+            Key::Named(NamedKey::BrowserBack),
+            PhysicalKey::Code(KeyCode::BrowserBack),
+        );
+        back_is_escape(&mut key.0, &mut key.1);
+        assert_eq!(key.0, Key::Named(NamedKey::Escape));
+        assert_eq!(key_name(key.1).as_deref(), Some("key:Escape"));
+        let mut other = (Key::Named(NamedKey::Enter), PhysicalKey::Code(KeyCode::Enter));
+        back_is_escape(&mut other.0, &mut other.1);
+        assert_eq!(key_name(other.1).as_deref(), Some("key:Enter"));
+    }
 
     #[test]
     fn the_scene_decides_the_cursor_lock_but_never_without_focus() {

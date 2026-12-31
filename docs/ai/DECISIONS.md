@@ -111,6 +111,8 @@ Numbers (decision 0330):
 | 0987 | `games/fluid-lab` proves a whole particle fluid in one job, drawn from job images, in a page | accepted |
 | 0983 | A ground edit lists the ground its vertices shape, one cell past them on each side, so water, paths and plants beside a hole read it again; state hashes of runs that edit ground beside water or paths change | accepted |
 | 0984 | Game meshes and images take their versions from one count per process, so a renderer never mistakes the next scene's mesh for the last one's | accepted |
+| 0991 | `google-play` package target: an app bundle made by bundletool, refused below target SDK 36 or without 16 KB page support, with a checklist of what the owner must still give; licences go into Android apps | accepted |
+| 0992 | Back is Escape on Android, `keep_escape` counts there, made games with menus keep Escape, and a closed game ends its process so it can start again | accepted |
 | 0869 | A coarse fluid field reads streamed ground finely: `GroundAccess::coarse_heights` blends the coarse heights for readers as coarse as the step | accepted |
 | 0920 | Places built on water planned as PHY-21 to PHY-25, NAV-11, NAV-12, ANI-19 and WLD-29 (`roadmap/water-towns.md`, numbers 0921 to 0929), later: long waves through one signed flow a face, a surge lean given by the game, hulls apart from colliders, ropes with strain, routes over platforms joined by bridges; what today's step does, measured | accepted |
 | 0970 | A game keeps ticking while its window is minimized or covered; `WindowBackground { pause }` makes it stop | accepted |

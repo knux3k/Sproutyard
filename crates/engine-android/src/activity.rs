@@ -14,9 +14,13 @@
 use crate::{ERROR_FILE, MANIFEST, PACKAGE_DIR, RUNS_DIR};
 use std::ffi::CString;
 use std::io::Read;
+use std::time::Duration;
 use winit::event_loop::EventLoop;
 use winit::platform::android::EventLoopBuilderExtAndroid;
 use winit::platform::android::activity::AndroidApp;
+
+/// How long a closed game's process lives on, so that its activity is finished before it ends.
+const CLOSE_TIME: Duration = Duration::from_millis(500);
 
 /// Called once by `android-activity` on its own thread when the activity starts; returning
 /// ends the activity. Rust calling convention: the caller is Rust code in `android-activity`,
@@ -41,6 +45,19 @@ fn android_main(app: AndroidApp) {
             let _ = std::fs::write(d.join(ERROR_FILE), format!("{e}\n"));
         }
     }
+    end_process_soon();
+}
+
+/// Ends the app's process shortly after the game has closed (decision 0992). Android keeps the
+/// process of a closed app for its next start, but winit makes one event loop per process, so
+/// that start would fail. The wait lets `android-activity` finish the activity first, which it
+/// does when `android_main` returns: a process that ends with its activity open looks like a
+/// crash to Android, which then may start the game again.
+fn end_process_soon() {
+    std::thread::spawn(|| {
+        std::thread::sleep(CLOSE_TIME);
+        std::process::exit(0);
+    });
 }
 
 /// Unpacks the package from the APK, then plays it on an event loop built from `app`.

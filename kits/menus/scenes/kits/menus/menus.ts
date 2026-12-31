@@ -10,8 +10,15 @@
 //   title_scene  scene path of the title screen, for "Title screen" in the pause menu ("")
 //   languages    codes in the order of the language list (en, fr, de, es)
 //   title        optional: the game's name on the title screen (upper-cased)
+//   privacy      optional: address of the privacy policy, shown on the credits screen (app stores ask;
+//                the font has capitals only, so use an address that works in any case)
 import { applyTheme } from "./theme";
 
+// Height of a list row in text sizes, as the engine lays a List out.
+const ROW = 1.5;
+// Letters that fit in a row of the credits screen, and rows it has room for as it is.
+const WIDTH = 20;
+const SPARE_ROWS = 2;
 const SCREENS = ["title", "pause", "slots", "settings", "video", "sound", "controls", "language", "access", "confirm", "credits", "loading"];
 // Panel item id -> player setting key. A list maps its row to `values`, a toggle to `on`/`off`.
 const SETTINGS: Record<string, { key: string; values?: string[]; on?: string; off?: string }> = {
@@ -45,6 +52,24 @@ function hideAll(m: any): void {
 function setPaused(on: boolean): void {
   const t = engine.resource("TimeControl") ?? { paused: false, scale: 1, paused_ticks: 0 };
   engine.setResource("TimeControl", { ...t, paused: on });
+}
+
+// Adds the privacy policy's address to the credits screen, which grows by the rows added.
+function showPrivacy(address: string): void {
+  const p = panel("credits");
+  const c = p?.get("UiContent");
+  const list = c?.items.find((i: any) => i.id === "lines")?.widget.List;
+  if (!p || !c || !list) return;
+  const rows = ["PRIVACY POLICY:"];
+  for (let i = 0; i < address.length; i += WIDTH) rows.push(address.slice(i, i + WIDTH));
+  list.rows = [...list.rows, ...rows];
+  list.visible += rows.length;
+  p.set("UiContent", c);
+  const panelSize = p.get("UiPanel")!.size;
+  const node = p.get("UiNode");
+  const grow = Math.max(rows.length - SPARE_ROWS, 0) * ROW * p.get("UiPanel")!.text_size;
+  if (node) p.patch("UiNode", { size: { x: node.size.x, y: node.size.y * (1 + grow / panelSize.y) } });
+  p.patch("UiPanel", { size: { x: panelSize.x, y: panelSize.y + grow } });
 }
 
 // Opens a screen on top of the one below it; the one below stays drawn only for dialogs.
@@ -158,6 +183,7 @@ export function start(self: Entity): void {
       t.set("UiContent", c);
     }
   }
+  if (p.privacy) showPrivacy(String(p.privacy));
   if (m.start === "pause" || m.start === "play") m.mode = "play";
   if (m.start === "pause") setPaused(true);
   if (m.start) open(m, m.start);
