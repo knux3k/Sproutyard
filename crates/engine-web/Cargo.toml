@@ -29,6 +29,9 @@ engine-nav = { path = "../engine-nav" }
 engine-path = { path = "../engine-path" }
 engine-timeline = { path = "../engine-timeline" }
 engine-tilemap = { path = "../engine-tilemap" }
+# The ground and the water (what a page can draw and step; decision 0980).
+engine-terrain = { path = "../engine-terrain" }
+engine-fluid = { path = "../engine-fluid" }
 engine-cells = { path = "../engine-cells" }
 engine-net = { path = "../engine-net" }
 serde_json.workspace = true

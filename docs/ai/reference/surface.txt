@@ -236,6 +236,7 @@ cli xr --create-pick?: value
 cli xr --create?: switch
 cli xr --frame-list?: switch
 cli xr --frames?: value
+cli xr --gaze?: value
 cli xr --input?: value
 cli xr --msaa?: value
 cli xr --mute?: switch
@@ -653,6 +654,8 @@ component JobDraw.x: string
 component JobDraw.y: string
 component JobDraw.z: string
 component JobDraw: fields
+component JobImages.images: array of object {array, channels, first, height, name, nearest, width}
+component JobImages: fields
 component JobSchedule.steps: array of object {args, chunk, function, path}
 component JobSchedule: fields
 component Joint.anchor: object {x, y, z}
@@ -692,6 +695,8 @@ component Material.base_color: object {a, b, g, r}
 component Material.metallic: number
 component Material.roughness: number
 component Material: fields
+component MaterialMap.map: string
+component MaterialMap: fields
 component MaterialTextures.base_color: string
 component MaterialTextures.emissive: string
 component MaterialTextures.metallic_roughness: string
@@ -1529,6 +1534,10 @@ error look.flat_colour
 error look.low_contrast
 error look.text_too_small
 error look.tiny_object
+error material_map.bad_value
+error material_map.format
+error material_map.no_entry
+error material_map.read
 error migrate.deprecated
 error migrate.old_version
 error model.no_meshes
@@ -1752,6 +1761,9 @@ error weather.warmth
 error weather.watch
 error weather.water
 error xr.create
+error xr.gaze_refused
+error xr.gaze_script
+error xr.no_gaze_hook
 error xr.no_headset
 error xr.no_runtime
 error xr.runtime_refused
@@ -1830,6 +1842,7 @@ op anim_bake_crowd out.model: string
 op anim_bake_crowd out.more: integer
 op anim_bake_crowd out.no_cards: string | null
 op anim_bake_crowd: mutating
+op anim_bake_parts in.atlas?: integer | null
 op anim_bake_parts in.bake: string
 op anim_bake_parts in.band?: number | null
 op anim_bake_parts in.clearance?: number | null
@@ -1840,9 +1853,11 @@ op anim_bake_parts in.out?: string | null
 op anim_bake_parts in.parts: string
 op anim_bake_parts in.surface: string
 op anim_bake_parts in.tolerance?: number | null
+op anim_bake_parts out.atlas: integer
 op anim_bake_parts out.bytes: integer
 op anim_bake_parts out.file: string
 op anim_bake_parts out.places: array of BakedPlace
+op anim_bake_parts out.slots: array of string
 op anim_bake_parts: mutating
 op anim_blend in.clip: string
 op anim_blend in.fade?: number | null
@@ -2018,6 +2033,13 @@ op asset_list out.kinds: object
 op asset_list out.next_offset: integer | null
 op asset_list out.total: integer
 op asset_list: read-only
+op asset_material_map in.map: string
+op asset_material_map in.model: string
+op asset_material_map out.covered: array of CoveredName
+op asset_material_map out.fallback: array of string
+op asset_material_map out.parts: array of integer
+op asset_material_map out.unused: array of string
+op asset_material_map: read-only
 op asset_search in.all_steps?: boolean
 op asset_search in.kind?: PoolKind | null
 op asset_search in.library?: string | null
@@ -5096,6 +5118,12 @@ rust engine_sdk::FluidSurface: struct
 rust engine_sdk::FluidSwim: struct
 rust engine_sdk::FluidVolume: struct
 rust engine_sdk::GameBody: struct
+rust engine_sdk::Gaze: struct
+rust engine_sdk::GazeFn: type
+rust engine_sdk::GazeOut: struct
+rust engine_sdk::GazeScript: struct
+rust engine_sdk::GazeStatus: enum
+rust engine_sdk::GazeWatch: struct
 rust engine_sdk::Grabbable: struct
 rust engine_sdk::GroundAccess: struct
 rust engine_sdk::GroundChanges: struct

@@ -401,6 +401,55 @@ fn an_edge_fade_draws_with_the_fading_shader_and_stores_it_only_when_used() {
     assert!(engine_core::shader::ShaderOptions::parse(&src).is_ok_and(|o| o.scene_depth));
 }
 
+/// Decision 0985: a glowing type gives the shader its light and marks its corners in the upper
+/// half of the alpha; water beside it keeps to the lower half; a field without one draws as
+/// before, down to its parameters.
+#[test]
+fn a_glowing_type_marks_its_corners_and_tells_the_shader_its_light() {
+    let dir = std::env::temp_dir().join(format!("fluid-glow-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let types = r#"{"format":1,"types":[{"name":"water","density":1000,"color":[0,0,1,1]},
+        {"name":"lava","density":2600,"color":[1,0.1,0,1],"glow":3}]}"#;
+    std::fs::write(dir.join("hot.fluids.json"), types).unwrap();
+    let scene = r#"{"format":"marionette.scene","version":1,"resources":{},"entities":[
+        {"id":1,"components":{"FluidField":{"types":"hot.fluids.json","cells":{"x":64,"z":64},"cell_mm":500,"layers":2,
+        "ground":{"Flat":{"height":0.0}},"edges":"Closed","every":1,"chunks":[]},
+        "FluidSurface":{"roughness":0.1,"waves":0.3,"fade_m":1.0,"min_depth_mm":2,"chunks_per_tick":32}}}]}"#;
+    let mut s = Sim::with_modules(scene, Some("test.scene.json"), 1, modules(), dir.clone()).unwrap();
+    // The last is a film of about a millimetre: it does not hide the lava it lies on.
+    for (kind, x, cm3) in [
+        ("water", 6.0, 20_000_000),
+        ("lava", 26.0, 20_000_000),
+        ("water", 26.0, 30_000),
+    ] {
+        let at = Region::Circle { x, z: 6.0, r: 3.0 };
+        add(&mut s.world, Some(1), kind, at, cm3).unwrap();
+    }
+    s.step();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let near = draws(&s, Some([16.0, 9.0, 8.0]));
+    assert!(!near.is_empty());
+    assert!(near.iter().all(|d| {
+        d.shader
+            .as_ref()
+            .is_some_and(|m| m.params.len() == 6 && m.params[5] == 3.0)
+    }));
+    let meshes = s.world.resource::<GameMeshes>();
+    let top = |c: usize| {
+        let m = meshes.get(&format!("fluid/1/c{c}/0")).expect("a drawn chunk");
+        m.colors.iter().fold(0.0f32, |a, c| a.max(c[3]))
+    };
+    assert!(top(0) <= 0.5, "water stays below the glowing half: {}", top(0));
+    assert_eq!(top(1), 1.0, "lava carries its whole share");
+    let mut plain = pool(1.0);
+    plain.step();
+    let d = draws(&plain, Some([8.0, 2.0, 8.0]));
+    assert!(
+        d.iter()
+            .all(|d| d.shader.as_ref().is_some_and(|m| m.params.len() == 2))
+    );
+}
+
 /// Decision 0894: a resting field is still drawn, and an edit while it rests is drawn.
 #[test]
 fn a_resting_field_is_still_drawn_and_an_edit_redraws_it() {

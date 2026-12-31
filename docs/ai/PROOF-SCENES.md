@@ -17,6 +17,9 @@ that play the game with scripted input. Decision 0050. Proof test:
 | Signal Yard | first-person shooter | `games/signal-yard/` | done: an agent played it through the MCP server (closed loop, aim speed capped) and its recording clears three drone waves in about 24.6 s, taking 3 hits; idle loses to wave 1 |
 | Gearbug Garden | 3D maze (game starter) | `games/gearbug-garden/` | done: made by `sproutyard make` from a brief (decision 0150); the autopilot wins; idle does not |
 | Comet Hopper | 2D platformer (game starter) | `games/comet-hopper/` | done: made by `sproutyard make` from a brief (decision 0150); the autopilot wins; idle does not |
+| Many Hands | time loop, terrain and water, browser | `games/many-hands/` | done: two trees a day with the earlier days' selves wakes all five on day 3; one day alone wakes two (decision 0980) |
+| Paper Boats | water, lava, floating bodies, browser | `games/paper-boats/` | done: six levels, each won by the test player; one who only opens the lake loses the third and fourth (decision 0982) |
+| Fluid Lab | particle fluids in a job, job images, browser | `games/fluid-lab/` | done: liquids, bricks, powders and slush that float, melt, burn and react; tests quench lava, set off nitro, crush stone (decision 0987) |
 
 ## Recipe for a new proof game
 

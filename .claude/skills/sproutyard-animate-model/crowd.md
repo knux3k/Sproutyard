@@ -36,7 +36,8 @@ once and draw copies with `CrowdDraw`. The GPU poses each copy; nothing is ticke
    beside the `CrowdDraw` draws near and mid copies as parts, each body's choice set with
    `body_set`'s `parts` or `engine.bodyParts(index, bytes)` (0 the surface), in one draw.
    Groups, cuts (255 nothing; cap the place, 255 its `past`) and `@under`/`@over` worn
-   parts: 0847; `body_set` with `library` refuses a hole.
+   parts: 0847; `body_set` with `library` refuses a hole. Materials go into one atlas
+   (`atlas` side, uvs in 0 to 1), see-through or glowing ones a draw each (0849).
 7. Let rows lie, sit or kneel (0953): bake the clip, a lying one with the body's middle on the
    origin (from the feet, far cards blur), then `engine.crowdPose(crowd, row, {clip,
    yaw_degrees})` (`null` ends it) or `crowd_look`'s `clip`. Stop the row first.

@@ -1,0 +1,24 @@
+{
+  "files": [
+    {
+      "path": "bar.png"
+    },
+    {
+      "path": "button.png"
+    },
+    {
+      "path": "dot.png"
+    },
+    {
+      "path": "panel.png"
+    }
+  ],
+  "format": "marionette.pool_asset/1",
+  "license": "CC0-1.0",
+  "name": "Paper Boats screen plates",
+  "source": {
+    "author": "Marionette Contributors",
+    "origin": "made",
+    "tool": "tools/ui.py"
+  }
+}

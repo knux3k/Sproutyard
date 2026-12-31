@@ -1,6 +1,6 @@
 ---
 name: sproutyard-package-game
-description: Package a game for players (Windows, Linux, Steam Deck, Steam Frame, web, Android phones, Google Play). Use when asked to build, ship or zip a game.
+description: Package a game (Windows, Linux, Steam Deck, Steam Frame, web, Android, Google Play). Use when asked to build, ship or zip one.
 ---
 
 # Package a game

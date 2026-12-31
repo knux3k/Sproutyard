@@ -1,0 +1,28 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 420,
+  "assertions": [
+    {
+      "event": {
+        "kind": "lab_boiled",
+        "at_least": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "lab_blast",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "09fd543b8373347091e15218b22a0f36054b190001b2aaddb2ec857cec92fa35"
+    }
+  ]
+}

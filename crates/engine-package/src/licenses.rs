@@ -10,6 +10,11 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::process::Command;
 
+/// Notices no crate's folder has at its top (decision 0981): C code inside a crate (QuickJS,
+/// the web build's C library), crates published without their license text, and the Rust
+/// standard library, which `cargo metadata` does not list. Every package gets all of them.
+const BUNDLED: &str = include_str!("../notices/BUNDLED.txt");
+
 /// Returns how many third-party crates were listed.
 pub(crate) fn write(opts: &Options, game: &Game, target: &Target, dir: &Path) -> Result<usize, Errors> {
     let manifest = game.rust_package.as_ref().map(|_| opts.game.join("Cargo.toml"));
@@ -196,6 +201,8 @@ pub fn write_for(
             text.trim_end()
         );
     }
+    list.push('\n');
+    list.push_str(BUNDLED);
     let path = dir.join("THIRD-PARTY.txt");
     std::fs::write(&path, list).map_err(|e| io(&path, e))?;
     Ok(count)
@@ -272,6 +279,14 @@ mod tests {
         assert!(text.contains("SIL OPEN FONT LICENSE") && text.contains("Inter"));
         let list = std::fs::read_to_string(dir.path().join("THIRD-PARTY.txt")).unwrap();
         assert!(list.contains("fonts-LICENSE.txt"));
+        // C code inside a crate, and the standard library (decision 0981).
+        for holder in [
+            "Fabrice Bellard",
+            "Rich Felker",
+            "The Rust Project Developers (see",
+        ] {
+            assert!(list.contains(holder), "{holder}");
+        }
         // Code taken into a workspace crate keeps its project's notice (decision 0790).
         assert!(
             list.contains("stepmesh: code in the engine's engine-step crate"),

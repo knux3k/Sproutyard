@@ -60,6 +60,8 @@ pub fn modules() -> Modules {
             Box::new(engine_timeline::TimelineModule),
             Box::new(engine_tilemap::TileMapModule),
             Box::new(engine_tilemap::GridMapModule),
+            Box::new(engine_terrain::TerrainModule),
+            Box::new(engine_fluid::FluidModule),
             Box::new(engine_cells::CellsModule),
             Box::new(engine_net::NetModule),
         ]

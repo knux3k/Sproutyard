@@ -131,7 +131,7 @@ fn texel(src: &[u8], w: u32, x: u32, y: u32) -> [u8; 4] {
     [src[i], src[i + 1], src[i + 2], src[i + 3]]
 }
 
-fn srgb_to_linear_table() -> [f32; 256] {
+pub(crate) fn srgb_to_linear_table() -> [f32; 256] {
     let mut t = [0.0; 256];
     for (i, v) in t.iter_mut().enumerate() {
         let c = i as f32 / 255.0;
@@ -144,7 +144,7 @@ fn srgb_to_linear_table() -> [f32; 256] {
     t
 }
 
-fn linear_to_srgb8(l: f32) -> u8 {
+pub(crate) fn linear_to_srgb8(l: f32) -> u8 {
     let l = l.clamp(0.0, 1.0);
     let c = if l <= 0.003_130_8 {
         l * 12.92

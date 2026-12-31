@@ -14,6 +14,8 @@ How a game draws a model with its own shader code (decision 0181). Read only for
    `BulkDraw::shader`, and `BulkDraw::values` gives each copy its own `vec4` (decision 0402):
    a colour, a glow, a state or a phase, read as `value` below; copies past the end read
    zero.
+   A model whose parts need different shaders, one entity for all, names a material map
+   instead: shaders by material name, one draw per entry (docs/ai/CAD.md, decision 0795).
 4. Errors (unknown name, compile error, bad option) are `render.shader` diagnostics; the
    message gives the line where the game source starts in the composed shader.
 
@@ -33,7 +35,7 @@ fn vertex(v: ptr<function, Vertex>) { ... }                    // optional
 | Type | Fields |
 | --- | --- |
 | `Surface` (read and write) | `base_color: vec4` (linear rgb, alpha), `metallic: f32`, `roughness: f32`, `normal: vec3` (world, normalized, facing the viewer), `emissive: vec3` (added after lighting), `unlit: f32` (> 0.5: result is `base_color.rgb + emissive`; starts at 1 on a glTF unlit material) |
-| `SurfaceIn` | `world_pos: vec3`, `normal: vec3` (geometric), `uv: vec2`, `color: vec4` (vertex color, white if none), `eye: vec3`, `time: f32` (game seconds), `value: vec4` (the bulk copy's value as `vertex` left it; zero for other draws) |
+| `SurfaceIn` | `world_pos: vec3`, `normal: vec3` (geometric), `uv: vec2`, `color: vec4` (vertex color, white if none; a STEP model's baked wear, `CAD.md`), `eye: vec3`, `time: f32` (game seconds), `value: vec4` (the bulk copy's value as `vertex` left it; zero for other draws) |
 | `Vertex` (read and write, world space) | `position: vec3`, `normal: vec3` (need not be normalized), `uv`, `color`, `base_color`, `params` (instance values), `time: f32`, `value: vec4` (the bulk copy's `BulkDraw::values` entry; zero for other draws) |
 
 Bindings available to both functions: `game.params[k]` (`vec4`, `k` 0 to 3: material numbers

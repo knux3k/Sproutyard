@@ -1956,6 +1956,7 @@ version = "0.9.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
+ "bytemuck",
  "engine-host",
  "libm",
  "serde",
@@ -2567,6 +2568,7 @@ dependencies = [
  "engine-audio",
  "engine-cells",
  "engine-core",
+ "engine-fluid",
  "engine-hands",
  "engine-host",
  "engine-input",
@@ -2580,6 +2582,7 @@ dependencies = [
  "engine-save",
  "engine-script",
  "engine-settings",
+ "engine-terrain",
  "engine-tilemap",
  "engine-timeline",
  "engine-ui3d",
@@ -2601,9 +2604,12 @@ dependencies = [
  "bevy_reflect",
  "engine-core",
  "engine-hands",
+ "engine-host",
  "engine-input",
  "engine-physics",
  "libm",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

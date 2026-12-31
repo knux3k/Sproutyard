@@ -82,7 +82,8 @@ it out.
 - `game.package.json`: entry, title, window, target, features, newest glibc needed, every
   file's size and SHA-256.
 - `licenses/`: the engine's MIT and Apache-2.0 files, and `THIRD-PARTY.txt` listing every
-  linked crate with its license and license files (identical texts once).
+  linked crate with its license and license files (identical texts once), then
+  `crates/engine-package/notices/BUNDLED.txt`: what no crate folder shows (decision 0981).
 - Saves (autosave, F5, F9) go to `%APPDATA%\<game>\saves` on Windows and
   `$XDG_DATA_HOME/<game>/saves` (default `~/.local/share`) on Linux, never the game folder.
 - `README.txt` for the player, with Steam Deck and Steam Frame steps on those targets.

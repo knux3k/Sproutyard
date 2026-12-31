@@ -263,3 +263,86 @@ fn a_step_model_draws() {
     }
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// A material map (decision 0795) is read with the model it maps: the shed draws through it,
+/// an edited map draws its new look after `assets_reload`, a broken one keeps the old, and
+/// none of it moves the state hash (the collider is the model's, map or none).
+#[test]
+fn an_edited_material_map_redraws_and_moves_no_hash() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../engine-step/tests/fixtures");
+    let d = project("material-map");
+    std::fs::copy(fixtures.join("shed.step"), d.join("assets/shed.step")).unwrap();
+    std::fs::write(d.join("assets/shed.step.import.json"), r#"{ "scale": 25.0 }"#).unwrap();
+    let map = d.join("assets/shed.materials.json");
+    std::fs::write(&map, r#"{"entries": {"wood_oak": {"base_color": [0, 1, 0, 1]}}}"#).unwrap();
+    let scene = std::fs::read_to_string(d.join(SCENE)).unwrap();
+    let plain = scene.replace("assets/gem.glb", "assets/shed.step");
+    std::fs::write(d.join(SCENE), &plain).unwrap();
+    let mut a = Agent::new(&d, false);
+    let start = |a: &mut Agent| {
+        let s = call(
+            a,
+            "session_start",
+            json!({ "scene": SCENE, "seed": 1, "ticks": 10 }),
+        );
+        (
+            s["session"].as_str().unwrap().to_string(),
+            s["state_hash"].as_str().unwrap().to_string(),
+        )
+    };
+    let (id, _) = start(&mut a);
+    let plain_shot = shot(&mut a, &id, 1);
+    // The same scene with the map: the component is in the scene, its contents are not.
+    let mapped = plain.replace(
+        r#""asset": "assets/shed.step"
+        },"#,
+        r#""asset": "assets/shed.step"
+        },
+        "MaterialMap": { "map": "assets/shed.materials.json" },"#,
+    );
+    assert_ne!(mapped, plain, "the scene names the map");
+    std::fs::write(d.join(SCENE), &mapped).unwrap();
+    let (id, hash) = start(&mut a);
+    let green = shot(&mut a, &id, 2);
+    // Another map's contents give the same state: a fresh session over the edited file.
+    std::fs::write(&map, r#"{"entries": {"wood_oak": {"roughness": 0.1}}}"#).unwrap();
+    assert_eq!(start(&mut a).1, hash, "a map's contents are not state");
+    std::fs::write(&map, r#"{"entries": {"wood_oak": {"base_color": [0, 1, 0, 1]}}}"#).unwrap();
+    if plain_shot.is_some() {
+        assert_ne!(green, plain_shot, "the oak draws green through the map");
+    }
+    let r = call(
+        &mut a,
+        "asset_material_map",
+        json!({ "model": "assets/shed.step", "map": "assets/shed.materials.json" }),
+    );
+    assert_eq!(
+        r["covered"],
+        json!([{ "name": "wood_oak", "entry": "wood_oak" }]),
+        "{r}"
+    );
+    assert_eq!(r["fallback"].as_array().map(Vec::len), Some(4), "{r}");
+    assert_eq!(r["parts"], json!([12, 5]), "{r}");
+
+    std::fs::write(&map, r#"{"entries": {"wood_oak": {"base_color": [0, 0, 1, 1]}}}"#).unwrap();
+    let r = call(&mut a, "assets_reload", json!({ "session": id }));
+    assert_eq!(names(&r, "reloaded"), ["assets/shed.materials.json"], "{r}");
+    assert_eq!(r["state_hash"], hash.as_str(), "a map changes no state");
+    let blue = shot(&mut a, &id, 3);
+    if green.is_some() {
+        assert_ne!(blue, green, "the edited map draws");
+    }
+    std::fs::write(&map, r#"{"names": {"wood_oak": "missing"}}"#).unwrap();
+    let r = call(&mut a, "assets_reload", json!({ "session": id }));
+    assert_eq!(r["failed_count"], 1, "{r}");
+    assert!(r.to_string().contains("material_map.no_entry"), "{r}");
+    assert_eq!(shot(&mut a, &id, 4), blue, "a broken map keeps the old look");
+    let e = a
+        .call(
+            "asset_material_map",
+            json!({ "model": "assets/shed.step", "map": "assets/shed.materials.json" }),
+        )
+        .unwrap_err();
+    assert_eq!(e.0[0].code, "material_map.no_entry", "{e}");
+    let _ = std::fs::remove_dir_all(&d);
+}

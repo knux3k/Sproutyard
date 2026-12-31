@@ -260,6 +260,9 @@ pub fn builtin() -> Vec<Key> {
             words(&["auto", "64", "128", "256", "512", "1024", "2048"]),
             s("auto"),
         ),
+        // Whether the player lets the game know where they look (decision 0990); off until they
+        // say so. Read every headset frame, so switching it off ends it at once.
+        Key::new("xr.eye_gaze", Kind::Bool, Value::Bool(false)),
         // The enabled mods in load order, last on top (decision 0619); read when the game
         // starts.
         Key::new("mods", Kind::Names, Value::Array(Vec::new())),

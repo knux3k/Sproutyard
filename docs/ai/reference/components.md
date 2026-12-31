@@ -1174,6 +1174,16 @@ Rust type: `engine_core::jobdata::JobDraw`.
 | `y` | string | yes |  |
 | `z` | string | yes |  |
 
+### `JobImages`
+
+Shows arrays of the entity's [`JobData`] as pictures that follow every change a job makes: a simulated grid, a painted canvas, a height map (decision 0986). Built at render time: the simulation pays nothing for it. A picture that does not fit its array is left out, and what draws it reports the missing name.
+
+Rust type: `engine_core::jobdata::JobImages`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `images` | array of object {array, channels, first, height, name, nearest, width} | yes |  |
+
 ### `JobSchedule`
 
 Job steps run every tick over this entity's [`JobData`] (decision 0070). Steps run in order, after scripts and before physics.
@@ -1284,6 +1294,16 @@ Rust type: `engine_core::spatial::Material`.
 | `base_color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
 | `metallic` | number | yes |  |
 | `roughness` | number | yes |  |
+
+### `MaterialMap`
+
+Draws the entity's `Model` through a material map (AST-20, decision 0795): a `.materials.json` file, relative to the scene file, that says by material name which material or game shader each part draws with. Parts that share an entry draw as one call. Presentation only: no system reads it, so a map's contents change no state hash. With a `ShaderMaterial` too, the `ShaderMaterial` draws every part.
+
+Rust type: `engine_core::shader::MaterialMap`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `map` | string | yes | The map file, relative to the scene file (`maps/town.materials.json`). |
 
 ### `MaterialTextures`
 

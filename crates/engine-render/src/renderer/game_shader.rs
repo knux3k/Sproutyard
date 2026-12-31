@@ -487,8 +487,12 @@ pub(crate) struct GameShading {
     kept: usize,
     pub(super) textures: BTreeMap<String, Result<super::game_image::SlotImage, String>>,
     /// Per material of the current frame (`FrameData::shader_materials`, then one per bulk
-    /// draw): the material's (hash, id), or `None` when it cannot draw yet.
+    /// draw, then the shaders models carry from a material map): the material's (hash, id), or
+    /// `None` when it cannot draw yet.
     frame: Vec<Option<(u64, u64)>>,
+    /// This frame's slot of each (model upload serial, material) that a material map gave a
+    /// game shader (decision 0795).
+    part_slots: std::collections::HashMap<(u64, usize), u32>,
 }
 
 /// One material group (decision 0902): what it was made from, its group 3, and the uniform
@@ -694,7 +698,17 @@ impl GameShading {
             kept: 0,
             textures: BTreeMap::new(),
             frame: Vec::new(),
+            part_slots: std::collections::HashMap::new(),
         }
+    }
+
+    /// The slot a part of material `material` of the model uploaded as `serial` draws with,
+    /// when a material map gave that material a game shader (decision 0795).
+    pub fn part_slot(&self, serial: u64, material: usize) -> Option<u32> {
+        if self.part_slots.is_empty() {
+            return None;
+        }
+        self.part_slots.get(&(serial, material)).copied()
     }
 
     /// The layouts of layout key `key`, made on first use.
@@ -743,6 +757,7 @@ impl GameShading {
         self.textures.clear();
         self.kept = 0;
         self.frame.clear();
+        self.part_slots.clear();
     }
 
     /// Keeps `built` as shader `name`, dropping the material groups made for its earlier
@@ -1179,10 +1194,14 @@ impl Renderer {
     /// Compiles new or changed game shaders and builds material groups for the frame.
     /// Returns (shader or material, message) for each problem.
     pub(super) fn sync_game_shaders(&mut self, frame: &FrameData) -> Vec<(String, String)> {
-        let any = !frame.shader_materials.is_empty() || frame.bulk.iter().any(|b| b.shader.is_some());
+        let (carried, part_slots) = self.carried_shaders(frame);
+        let any = !frame.shader_materials.is_empty()
+            || frame.bulk.iter().any(|b| b.shader.is_some())
+            || !carried.is_empty();
         if !any {
             if let Some(g) = self.game.as_mut() {
                 g.frame.clear();
+                g.part_slots.clear();
             }
             return Vec::new();
         }
@@ -1221,7 +1240,8 @@ impl Renderer {
             .shader_materials
             .iter()
             .map(Some)
-            .chain(frame.bulk.iter().map(|b| b.shader.as_ref()));
+            .chain(frame.bulk.iter().map(|b| b.shader.as_ref()))
+            .chain(carried.iter().map(Some));
         for m in materials {
             let Some(m) = m else {
                 slots.push(None);
@@ -1270,9 +1290,52 @@ impl Renderer {
         problems.dedup();
         if let Some(g) = self.game.as_mut() {
             g.frame = slots;
+            g.part_slots = part_slots;
             g.evict();
         }
         problems
+    }
+
+    /// The game shaders this frame's mapped models carry (decision 0795), each once, and the
+    /// slot of every (model serial, material) that has one; their slots follow the bulk
+    /// draws'. Only models drawn through a map are looked at.
+    fn carried_shaders(
+        &self,
+        frame: &FrameData,
+    ) -> (Vec<ShaderMaterial>, std::collections::HashMap<(u64, usize), u32>) {
+        let mut carried: Vec<ShaderMaterial> = Vec::new();
+        let mut slots = std::collections::HashMap::new();
+        let first = frame.shader_materials.len() + frame.bulk.len();
+        let mut seen: Vec<u64> = Vec::new();
+        for draw in &frame.meshes {
+            if !draw.asset.contains(engine_core::shader::MAP_MARK) {
+                continue;
+            }
+            let Some(Ok(model)) = self.models.get(&*draw.asset) else {
+                continue;
+            };
+            if seen.contains(&model.serial) {
+                continue;
+            }
+            seen.push(model.serial);
+            for (i, (_, md)) in model.materials.iter().enumerate() {
+                let Some(look) = &md.shader else { continue };
+                let m = ShaderMaterial {
+                    shader: look.shader.clone(),
+                    params: look.params.clone(),
+                    textures: look.textures.clone(),
+                };
+                let k = match carried.iter().position(|c| *c == m) {
+                    Some(k) => k,
+                    None => {
+                        carried.push(m);
+                        carried.len() - 1
+                    }
+                };
+                slots.insert((model.serial, i), (first + k) as u32);
+            }
+        }
+        (carried, slots)
     }
 
     /// Builds every game shader stored in `GameShaders` that is new or changed since the store
