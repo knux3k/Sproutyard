@@ -1,0 +1,27 @@
+{
+  "files": [
+    {
+      "path": "boom.wav"
+    },
+    {
+      "path": "fire.wav"
+    },
+    {
+      "path": "pour.wav"
+    },
+    {
+      "path": "sizzle.wav"
+    },
+    {
+      "path": "tick.wav"
+    }
+  ],
+  "format": "marionette.pool_asset/1",
+  "license": "CC0-1.0",
+  "name": "Fluid Lab sounds",
+  "source": {
+    "author": "Marionette Contributors",
+    "origin": "made",
+    "tool": "tools/art.py"
+  }
+}

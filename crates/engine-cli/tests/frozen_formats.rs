@@ -432,3 +432,14 @@ fn a_frozen_data_patch_still_reads() {
     assert_eq!(p.ops.len(), 1);
     assert_eq!(p.ops[0].kind, engine_mods::patch::Kind::Set);
 }
+
+/// Scripted eyes for a headset game's tests (decision 0990).
+#[test]
+fn a_frozen_gaze_script_still_reads() {
+    use engine_xr::gaze::{GazeScript, GazeStatus};
+    let s = GazeScript::parse(&text(&file_of("sproutyard.gaze")), "frozen").unwrap();
+    let status: Vec<_> = [0, 10, 90, 96, 100, 110].map(|t| s.at(t).status).into();
+    use GazeStatus::{Lost, NotGiven, NotOffered, Off, Tracked};
+    assert_eq!(status, [NotGiven, Tracked, Lost, Off, NotGiven, NotOffered]);
+    assert_eq!(s.at(10).direction, [0.0, 0.0, -1.0]);
+}

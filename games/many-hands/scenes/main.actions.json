@@ -1,0 +1,16 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "use": { "bindings": [{ "input": "mouse:Left", "scale": 1.0 }] },
+    "tool_dig": { "bindings": [{ "input": "key:Digit1", "scale": 1.0 }] },
+    "tool_bank": { "bindings": [{ "input": "key:Digit2", "scale": 1.0 }] },
+    "tool_seed": { "bindings": [{ "input": "key:Digit3", "scale": 1.0 }] },
+    "stop": { "bindings": [{ "input": "key:KeyX", "scale": 1.0 }] },
+    "fast": { "bindings": [{ "input": "key:KeyF", "scale": 1.0 }] },
+    "next": { "bindings": [{ "input": "key:Enter", "scale": 1.0 }] },
+    "redo": { "bindings": [{ "input": "key:KeyR", "scale": 1.0 }] },
+    "autoplay": { "bindings": [{ "input": "key:F1", "scale": 1.0 }] },
+    "autoplay_alone": { "bindings": [{ "input": "key:F2", "scale": 1.0 }] }
+  }
+}

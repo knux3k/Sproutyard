@@ -24,6 +24,25 @@ never includes it: name it.
 - When the app leaves the screen the window and GPU are dropped and the clock stops; the game
   goes on when it comes back.
 
+- Back is `key:Escape` for a game with `package.keep_escape` (made games with menus have it), so
+  it opens the pause menu. Without it, Android 16 goes to the home screen and keeps the game;
+  older Androids close it.
+
+## Google Play
+
+`--target google-play` makes `dist/<game>-google-play/<game>.aab`, the file Play Console takes,
+and `PLAY-CHECKLIST.md`: what is missing, answers for Play's forms, the steps only the owner can
+take. Give the owner that file. `warnings` and `play_problems` list what is missing: fix those
+you can (`android_id`, `version`, `icon`, `privacy_url`), ask for the rest.
+
+- Needs SDK platform 36 or newer, a JDK, and `SPROUTYARD_BUNDLETOOL` naming
+  `bundletool-all-<version>.jar` (github.com/google/bundletool).
+- `package.privacy_url`: the https address of the privacy policy. The game must show it too: with
+  the `menus` kit set `privacy` in the controller's `ScriptInit`, and the credits screen has it.
+- A bundle does not install by itself: `java -jar $SPROUTYARD_BUNDLETOOL build-apks
+  --bundle=<aab> --output=x.apks --connected-device`, then `install-apks --apks=x.apks`.
+- No purchases or ads in the engine yet. Accounts, keys, forms and publishing are the owner's.
+
 ## Settings (`marionette.json` under `package`)
 
 `android_id` (default `org.sproutyard.<name>`; dot-separated parts starting with a letter),

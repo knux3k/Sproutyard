@@ -27,6 +27,8 @@ struct Inner {
     modules: Modules,
     registry: Registry,
     ops: Arc<Vec<Op>>,
+    #[cfg(feature = "xr")]
+    eye_gaze: Option<engine_xr::gaze::MakeGazeFn>,
 }
 
 /// One slot of the module list. The script module needs the finished registry (scripts reach
@@ -47,6 +49,8 @@ enum Part {
 pub struct EngineBuilder {
     parts: Vec<Part>,
     ops: Vec<Op>,
+    #[cfg(feature = "xr")]
+    eye_gaze: Option<engine_xr::gaze::MakeGazeFn>,
 }
 
 impl EngineBuilder {
@@ -107,6 +111,8 @@ impl EngineBuilder {
                 Part::Module(Box::new(engine_ask::AskModule)),
             ],
             ops: crate::builtin_ops(),
+            #[cfg(feature = "xr")]
+            eye_gaze: None,
         }
     }
 
@@ -141,6 +147,15 @@ impl EngineBuilder {
     /// Adds several operations.
     pub fn ops(mut self, ops: impl IntoIterator<Item = Op>) -> Self {
         self.ops.extend(ops);
+        self
+    }
+
+    /// Registers the game's eye gaze function (decision 0990), called once per headset frame
+    /// with where the player looks. Only a game that has one asks the headset for eye gaze,
+    /// and only while the player has the setting `xr.eye_gaze` on. A second call replaces it.
+    #[cfg(feature = "xr")]
+    pub fn eye_gaze(mut self, make: engine_xr::gaze::MakeGazeFn) -> Self {
+        self.eye_gaze = Some(make);
         self
     }
 
@@ -229,6 +244,8 @@ impl EngineBuilder {
             modules,
             registry,
             ops: Arc::new(self.ops),
+            #[cfg(feature = "xr")]
+            eye_gaze: self.eye_gaze,
         }))
     }
 }
@@ -256,6 +273,12 @@ impl Engine {
     /// Every component and resource type a scene may contain.
     pub fn registry(&self) -> &Registry {
         &self.0.registry
+    }
+
+    /// The game's eye gaze function, if it registered one ([`EngineBuilder::eye_gaze`]).
+    #[cfg(feature = "xr")]
+    pub fn eye_gaze(&self) -> Option<engine_xr::gaze::MakeGazeFn> {
+        self.0.eye_gaze
     }
 
     pub(crate) fn ops(&self) -> Arc<Vec<Op>> {

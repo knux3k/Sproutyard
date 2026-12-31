@@ -1,0 +1,23 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 320,
+  "input": "tests/sodium.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "lab_blast",
+        "at_least": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "910a03994c2b11afa35224e9c31a81e7a289110c3364e74d2e64d05af2d98849"
+    }
+  ]
+}

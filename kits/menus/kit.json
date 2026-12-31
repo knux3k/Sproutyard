@@ -2,9 +2,9 @@
   "format": "marionette.kit",
   "name": "menus",
   "version": 1,
-  "purpose": "Title, pause, save slots, settings, confirm, credits and loading screens for pad, keyboard or mouse.",
+  "purpose": "Title, pause, save slots, settings, credits and loading screens for pad, keys or mouse.",
   "parameters": {
-    "menus": { "start": "title", "play": "", "title_scene": "", "title": "", "languages": ["en", "fr", "de", "es"] }
+    "menus": { "start": "title", "play": "", "title_scene": "", "title": "", "privacy": "", "languages": ["en", "fr", "de", "es"] }
   },
   "set_parameters": "ScriptInit of the `menus` entity, e.g. {\"data\":\"{\\\"menus\\\":{\\\"play\\\":\\\"scenes/main.scene.json\\\"}}\"}; colours: theme.ts",
   "files": {
@@ -21,5 +21,5 @@
     "kits": []
   },
   "example": "prefab_instantiate menus.prefab.json and the screens; set play; copy the resources of scenes/kit-menus.scene.json",
-  "cost": "12 panels, 1 script, random pad input: p99 1.8 ms a tick (debug build), 4-core cloud CPU"
+  "cost": "12 panels, 1 script: p99 1.8 ms a tick (debug build), 4-core cloud CPU"
 }

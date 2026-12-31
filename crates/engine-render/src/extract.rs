@@ -1397,6 +1397,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
     if let Some(images) = world.get_resource::<engine_core::image::GameImages>() {
         frame.game_images = images.snapshot();
     }
+    engine_core::jobdata::add_job_images(world, &mut frame.game_images);
     {
         let tick = world
             .get_resource::<engine_core::builtin::SimClock>()

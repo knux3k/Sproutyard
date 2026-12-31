@@ -241,6 +241,11 @@ impl HostSettings {
         self.settings.text("audio.direction")
     }
 
+    /// Whether the player lets the game use eye gaze (`xr.eye_gaze`, decision 0990).
+    pub fn eye_gaze(&self) -> bool {
+        self.settings.get("xr.eye_gaze") == Some(Value::Bool(true))
+    }
+
     /// The sound device buffer in frames (`audio.buffer`; `None` for `auto`, decision 0502).
     pub fn sound_buffer(&self) -> Option<u32> {
         self.settings.text("audio.buffer").parse().ok()

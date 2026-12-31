@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Fluid Lab</title>
+<meta name="claude:search" content="Fluid Lab is a sandbox of fluids and powders. Pour water, lava, oil, acid, honey, wax, mercury, sand, salt, gunpowder or sodium into a tank, then heat, freeze, stir and wall in, crush solids to powder, mix slush and watch it all react. Also: powder game, falling sand, fluid simulation, physics toy, lava lamp.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script type="importmap">{ "imports": { "env": "./env.js" } }</script>
+<style>
+:root{--bench:#10161c;--tray:#1b242d;--plate:#27333e;--held:#384856;--pale:#ecf2f6;--dim:#a8b8c4;--amber:#ffb054}
+html,body{margin:0;height:100%;background:var(--bench);color:var(--pale);font:16px/1.5 "Inter",system-ui,sans-serif;overflow:hidden}
+canvas{display:block;width:100vw;height:calc(100dvh - 40px);outline:none;touch-action:none;user-select:none;-webkit-user-select:none}
+/* Loading: four fluids are poured in, heaviest first, as the files arrive. */
+#cover{position:fixed;inset:0 0 40px;isolation:isolate;overflow:hidden;background:var(--bench);transition:opacity 240ms ease-in 160ms}
+#cover header{position:absolute;inset:0 0 auto;padding:max(24px,7dvh) 24px 0;display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+#cover h1{font-size:clamp(48px,14vw,104px);line-height:.95;letter-spacing:-.04em;margin:0;font-weight:700}
+#part{font-size:clamp(20px,5vw,32px);line-height:1.2;color:var(--dim);font-variant-numeric:tabular-nums}
+#say{position:absolute;margin:0;left:24px;right:24px;top:calc(max(24px,7dvh) + clamp(48px,14vw,104px)*1.9 + 16px);color:var(--dim);max-width:34em}
+#column{position:absolute;inset:auto 0 0;height:62%;transition:transform 380ms ease-in}
+.fluid{position:absolute;inset:auto 0 0;height:100%;transform:translateY(calc(100% + 24px));transition:transform 420ms ease-out}
+.fluid::before{content:"";position:absolute;left:0;bottom:calc(100% - 1px);height:20px;width:calc(100% + 400px);background:var(--wave) 0 0/400px 20px repeat-x;animation:drift 5s linear infinite}
+.fluid:nth-child(even)::before{animation-direction:reverse;animation-duration:7s}
+.fluid span{position:absolute;left:24px;right:24px;top:clamp(4px,1.6dvh,16px);display:flex;align-items:baseline;justify-content:space-between;gap:16px;font-size:15px;color:#141a20}
+.fluid b{font-size:18px;font-weight:600}
+#water span{color:#f3f8fd}
+@keyframes drift{to{transform:translateX(-400px)}}
+#hg{background:#aeb8c1;--wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 28' preserveAspectRatio='none'%3E%3Cpath fill='%23aeb8c1' d='M0 14C67 -4 133 -4 200 14S333 32 400 14V28H0Z'/%3E%3C/svg%3E")}
+#honey{background:#f0a020;--wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 28' preserveAspectRatio='none'%3E%3Cpath fill='%23f0a020' d='M0 14C67 -4 133 -4 200 14S333 32 400 14V28H0Z'/%3E%3C/svg%3E")}
+#water{background:#2a7de1;--wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 28' preserveAspectRatio='none'%3E%3Cpath fill='%232a7de1' d='M0 14C67 -4 133 -4 200 14S333 32 400 14V28H0Z'/%3E%3C/svg%3E")}
+#oil{background:#a86a1c;--wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 28' preserveAspectRatio='none'%3E%3Cpath fill='%23a86a1c' d='M0 14C67 -4 133 -4 200 14S333 32 400 14V28H0Z'/%3E%3C/svg%3E")}
+#cover.off{opacity:0;pointer-events:none}#cover.off #column{transform:translateY(calc(100% + 24px))}
+#again{display:none;position:absolute;left:24px;bottom:24px;padding:0 24px;background:var(--amber);color:#241503;font-weight:600;border-radius:8px}
+#again:hover{background:#ffc27a}#again:active{background:#f09a35}
+#cover.bad #column,#cover.bad #part{display:none}#cover.bad #say{color:var(--pale);font-size:18px}#cover.bad #again{display:block}
+#foot{height:40px;box-sizing:border-box;padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;color:var(--dim);position:relative;z-index:1;background:var(--bench)}
+button{font:inherit;color:inherit;background:none;border:0;min-height:44px;padding:0;cursor:pointer;transition:background-color 150ms ease,color 150ms ease}
+button:focus-visible,#paper:focus-visible{outline:2px solid var(--amber);outline-offset:2px;border-radius:4px}
+#about{min-height:40px;text-decoration:underline;text-underline-offset:3px}#about:hover{color:var(--pale)}
+dialog{box-sizing:border-box;width:min(680px,100vw - 24px);max-height:calc(100dvh - 24px);padding:24px;border:1px solid var(--held);border-radius:12px;background:var(--tray);color:var(--pale);overflow:auto}
+dialog::backdrop{background:#10161ce0}
+dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+dialog h2{font-size:28px;line-height:1.15;letter-spacing:-.02em;margin:0}dialog p{margin:0 0 16px;color:var(--dim);max-width:68ch}dialog strong{color:var(--pale)}
+#close,#papers button{padding:0 16px;border-radius:8px;background:var(--plate)}#close:hover,#papers button:hover{background:var(--held)}#close:active,#papers button:active{background:#465868}
+#papers{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+#paper{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;margin:0;color:var(--dim)}#paper:not(:empty){border-top:1px solid var(--held);padding-top:16px;margin-bottom:16px}
+#rate{font-size:13px;margin:0}
+/* The engine's start card (decision 0940), drawn by tools/card.py. */
+#card{position:fixed;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:#0c100e;opacity:0;visibility:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#card svg{height:calc(290/720*100vh);max-width:84vw}
+#card.on{opacity:1;visibility:visible;transition:opacity 400ms ease-in-out}
+#card.off{opacity:0;visibility:hidden;transition:opacity var(--out,400ms) ease-in-out,visibility 0s var(--out,400ms)}
+@media(prefers-reduced-motion:reduce){#cover,#column,.fluid{transition:none}.fluid::before{animation:none}}
+</style></head>
+<body>
+<canvas id="screen" tabindex="0" aria-label="The tank"></canvas>
+<div id="cover">
+<header><h1>Fluid<br>Lab</h1><span id="part" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100">0%</span></header>
+<p id="say" role="status">Filling the tank</p>
+<div id="column" aria-hidden="true">
+<div class="fluid" id="oil"><span><b>Oil</b>Floats on water, burns when hot</span></div>
+<div class="fluid" id="water"><span><b>Water</b>Freezes at 0°, boils at 100°</span></div>
+<div class="fluid" id="honey"><span><b>Honey</b>Runs when warm, sets when cold</span></div>
+<div class="fluid" id="hg"><span><b>Mercury</b>Sinks below everything</span></div>
+</div>
+<button id="again">Try again</button>
+</div>
+<div id="card"><svg viewBox="-190 -140 380 290" role="img" aria-label="Made with Sproutyard"><rect x="-4.8" y="-98.6" width="9.6" height="73.6" fill="#5fbf6a"/><rect x="-35.2" y="-25" width="70.4" height="6.4" fill="#5fbf6a"/><rect x="-41.6" y="-114.6" width="41.6" height="19.2" fill="#8ee08f" transform="rotate(28 -20.8 -105)"/><rect x="0" y="-127.4" width="41.6" height="19.2" fill="#8ee08f" transform="rotate(-28 20.8 -117.8)"/><path fill="#8a948e" d="M-66.4 47H-64V35.4C-64 33.8 -64 31.4 -64 29.4C-63.2 31.8 -62.4 34.2 -62 35.4L-57.4 47H-55.1L-50.6 35.4C-50.1 34.2 -49.3 31.7 -48.5 29.4C-48.6 31.5 -48.6 33.9 -48.6 35.4V47H-46.1V26.6H-49.8L-54.7 39.5C-55.1 40.5 -55.7 42.5 -56.2 44.1C-56.7 42.5 -57.3 40.5 -57.7 39.5L-62.7 26.6H-66.4ZM-37.2 47.4C-34.6 47.4 -33.1 46 -32.6 44.9H-32.5V47H-30V36.9C-30 32.2 -33.7 31.5 -35.8 31.5C-38.1 31.5 -40.7 32.4 -41.9 35.1L-39.6 35.9C-39.1 34.9 -37.9 33.7 -35.7 33.7C-33.6 33.7 -32.5 34.8 -32.5 36.7V36.8C-32.5 37.9 -33.7 37.8 -36.4 38.2C-39.2 38.5 -42.4 39.2 -42.4 42.7C-42.4 45.7 -40.1 47.4 -37.2 47.4ZM-36.7 45.2C-38.6 45.2 -39.9 44.4 -39.9 42.8C-39.9 41 -38.3 40.5 -36.5 40.2C-35.6 40.1 -32.9 39.8 -32.5 39.4V41.5C-32.5 43.3 -34 45.2 -36.7 45.2ZM-20 47.3C-17.1 47.3 -16 45.5 -15.5 44.6H-15.3V47H-12.9V26.6H-15.3V34.2H-15.5C-16 33.4 -17 31.5 -20 31.5C-23.8 31.5 -26.4 34.6 -26.4 39.4C-26.4 44.3 -23.8 47.3 -20 47.3ZM-19.6 45.1C-22.5 45.1 -23.9 42.6 -23.9 39.4C-23.9 36.2 -22.5 33.7 -19.6 33.7C-16.8 33.7 -15.3 36 -15.3 39.4C-15.3 42.8 -16.8 45.1 -19.6 45.1ZM-2.1 47.3C1 47.3 3.3 45.8 4 43.4L1.6 42.8C1 44.3 -0.3 45.1 -2.1 45.1C-4.8 45.1 -6.7 43.4 -6.8 40.2H4.2V39.2C4.2 33.5 0.8 31.5 -2.4 31.5C-6.6 31.5 -9.3 34.8 -9.3 39.5C-9.3 44.2 -6.6 47.3 -2.1 47.3ZM-6.8 38.1C-6.7 35.8 -5.1 33.7 -2.4 33.7C0.1 33.7 1.5 35.5 1.7 38.1ZM19.1 47H21.5L23.5 40.1C24 38.4 24.5 36.5 24.9 34.5C25.4 36.5 25.9 38.3 26.4 40.1L28.3 47H30.8L35.4 31.7H32.8L31 38.4C30.5 40.1 30 42 29.5 44.3C29 42 28.5 40 28.1 38.4L26.3 31.7H23.6L21.8 38.4C21.3 40.1 20.9 42 20.4 44.4C19.9 41.9 19.3 40 18.9 38.4L17 31.7H14.4ZM38.5 47H41V31.7H38.5ZM39.8 29.2C40.7 29.2 41.5 28.5 41.5 27.6C41.5 26.7 40.7 26 39.8 26C38.9 26 38.1 26.7 38.1 27.6C38.1 28.5 38.9 29.2 39.8 29.2ZM51.3 31.7H48.2V28.1H45.7V31.7H43.4V33.8H45.7V43.2C45.7 45.7 47.3 47.2 49.9 47.2C50.6 47.2 51.3 47.1 51.8 46.9L51.3 44.8C50.9 44.9 50.3 45 50 45C48.7 45 48.2 44.4 48.2 43V33.8H51.3ZM57 37.8C57 35.2 58.6 33.7 60.8 33.7C62.9 33.7 64.3 35.1 64.3 37.5V47H66.7V37.3C66.7 33.4 64.6 31.5 61.5 31.5C59.5 31.5 57.9 32.3 57 34.4V26.6H54.5V47H57Z"/><path fill="#f2f5f0" d="M-166.3 125.9C-154.2 125.9 -147.3 119.3 -147.3 110.7C-147.3 101 -156.5 97.8 -162.1 96.2L-167.3 94.8C-171.2 93.7 -177.3 91.8 -177.3 86.3C-177.3 81.4 -172.8 77.8 -166 77.8C-159.8 77.8 -155.1 80.7 -154.5 85.8H-148C-148.3 77.9 -155.5 71.9 -165.8 71.9C-176 71.9 -183.8 77.8 -183.8 86.6C-183.8 93.6 -178.9 97.9 -170.5 100.3L-164.1 102.1C-158.6 103.7 -153.8 105.6 -153.8 110.6C-153.8 116.2 -159.2 119.9 -166.3 119.9C-172.4 119.9 -177.9 117.2 -178.5 111.3H-185.3C-184.7 120.1 -177.6 125.9 -166.3 125.9ZM-137.6 139.7H-131.3V118.9H-130.8C-129.5 121.1 -126.9 125.8 -119.4 125.8C-109.6 125.8 -102.8 118 -102.8 105.5C-102.8 93 -109.6 85.2 -119.4 85.2C-127.1 85.2 -129.5 89.9 -130.8 92H-131.5V85.7H-137.6ZM-120.3 120.2C-127.5 120.2 -131.4 114.1 -131.4 105.4C-131.4 96.7 -127.6 90.9 -120.3 90.9C-112.9 90.9 -109.2 97.2 -109.2 105.4C-109.2 113.6 -113 120.2 -120.3 120.2ZM-93.6 125H-87.2V100.4C-87.2 95.1 -83.1 91.2 -77.4 91.2C-75.7 91.2 -74 91.5 -73.6 91.6V85.2C-74.4 85.2 -75.9 85.1 -76.8 85.1C-81.5 85.1 -85.6 87.8 -87 91.7H-87.4V85.7H-93.6ZM-50.4 125.8C-39.7 125.8 -32.5 117.7 -32.5 105.6C-32.5 93.3 -39.7 85.2 -50.4 85.2C-61.1 85.2 -68.3 93.3 -68.3 105.6C-68.3 117.7 -61.1 125.8 -50.4 125.8ZM-50.4 120.2C-58.3 120.2 -61.9 113.3 -61.9 105.6C-61.9 97.8 -58.3 90.9 -50.4 90.9C-42.5 90.9 -38.9 97.8 -38.9 105.6C-38.9 113.3 -42.5 120.2 -50.4 120.2ZM-9.9 125.5C-4.8 125.5 -0.5 123.4 2.1 117.7V125H8.2V85.7H1.8V109.2C1.8 116 -2.4 119.8 -8.1 119.8C-13.5 119.8 -16.9 116.2 -16.9 110.1V85.7H-23.3V110.7C-23.3 120.6 -17.9 125.5 -9.9 125.5ZM34.8 85.7H26.7V76.3H20.4V85.7H14.4V91.1H20.4V115.3C20.4 121.7 24.4 125.5 31.1 125.5C32.8 125.5 34.6 125.2 35.9 124.8L34.6 119.4C33.5 119.7 32.1 119.9 31.3 119.9C28 119.9 26.7 118.3 26.7 114.8V91.1H34.8ZM42.2 139.2C42.9 139.6 44.6 140 46.9 140C52.4 140 56.2 137.1 58.6 130.9L75.9 85.7H69L60.5 109C59.3 112.4 58.4 115.8 57.5 119.1C56.6 115.8 55.7 112.4 54.5 109L46.1 85.7H39.2L54.2 125.2L53.1 128.5C51.2 134.1 48.4 134.9 44.5 133.9L43.8 133.8ZM94.3 125.9C101 125.9 104.7 122.4 106 119.7H106.4V125H112.6V99.1C112.6 86.8 103.2 85.2 97.9 85.2C91.8 85.2 85.1 87.4 82.1 94.5L88.1 96.5C89.4 93.8 92.4 90.8 98.1 90.8C103.5 90.8 106.3 93.6 106.3 98.5V98.7C106.3 101.6 103.2 101.4 96.2 102.3C88.9 103.2 80.9 104.8 80.9 113.8C80.9 121.6 86.9 125.9 94.3 125.9ZM95.4 120.3C90.7 120.3 87.3 118.2 87.3 114.1C87.3 109.7 91.3 108.2 95.9 107.6C98.4 107.3 105.3 106.6 106.3 105.3V110.8C106.3 115.6 102.4 120.3 95.4 120.3ZM123.8 125H130.1V100.4C130.1 95.1 134.2 91.2 139.9 91.2C141.6 91.2 143.3 91.5 143.7 91.6V85.2C142.9 85.2 141.4 85.1 140.5 85.1C135.8 85.1 131.7 87.8 130.3 91.7H129.9V85.7H123.8ZM165.6 125.8C173.1 125.8 175.7 121.1 177 118.9H177.7V125H183.8V72.6H177.5V92H177C175.7 89.9 173.3 85.2 165.6 85.2C155.8 85.2 149 93 149 105.5C149 118 155.8 125.8 165.6 125.8ZM166.5 120.2C159.2 120.2 155.4 113.6 155.4 105.4C155.4 97.2 159.1 90.9 166.5 90.9C173.8 90.9 177.6 96.7 177.6 105.4C177.6 114.1 173.7 120.2 166.5 120.2Z"/></svg></div>
+<div id="foot"><span>Made with AI (Claude)</span><button id="about">Credits and licenses</button></div>
+<dialog id="credits" aria-labelledby="credits-title">
+<header><h2 id="credits-title">Fluid Lab</h2><button id="close">Close</button></header>
+<p><strong>This game was made with AI.</strong> Claude, an AI model by Anthropic, wrote its code and text and made its pictures and sounds in December 2026, from a person's direction.</p>
+<p>It runs on the Sproutyard engine, copyright 2026 The Marionette Contributors, free to use under the MIT or the Apache 2.0 license. The game's own pictures and sounds are CC0. The text is set in Inter, under the SIL Open Font License.</p>
+<p>The engine contains other people's open source software. Their notices, and where to find the source code, are here:</p>
+<div id="papers">
+<button data-file="CREDITS.txt">Credits</button><button data-file="THIRD-PARTY.txt">Third-party software</button><button data-file="FONTS.txt">Font license</button><button data-file="ENGINE-MIT.txt">Engine, MIT</button><button data-file="ENGINE-APACHE.txt">Engine, Apache 2.0</button>
+</div>
+<pre id="paper" tabindex="0" aria-live="polite"></pre>
+<p id="rate"></p>
+</dialog>
+<script type="module">
+// Sproutyard's web build playing the pack of games/fluid-lab. The page only loads the files,
+// passes on fingers, mouse and keys, and draws a frame when the browser asks for one.
+const $ = (id) => document.getElementById(id), canvas = $("screen");
+const say = (text, bad) => { $("say").textContent = text; if (bad) $("cover").className = "bad"; };
+const SIZES = { wasm: /*WASM*/0, pack: /*PACK*/0 };
+let got = 0;
+// Each fluid is a quarter of the download and of the column, and lifts those lighter than it.
+const pour = (share) => {
+  let under = 0;
+  ["hg", "honey", "water", "oil"].forEach((id, i) => {
+    const mine = Math.max(0, Math.min(1, share * 4 - i)) * 25;
+    under += mine;
+    $(id).style.transform = mine > 0 ? `translateY(${100 - under}%)` : `translateY(calc(${100 - under}% + 24px))`;
+  });
+  const percent = Math.floor(share * 100);
+  $("part").textContent = `${percent}%`;
+  $("part").setAttribute("aria-valuenow", percent);
+};
+$("again").addEventListener("click", () => location.reload());
+$("about").addEventListener("click", () => $("credits").showModal());
+$("close").addEventListener("click", () => $("credits").close());
+for (const b of document.querySelectorAll("[data-file]")) b.addEventListener("click", async () => {
+  $("paper").textContent = "Loading";
+  try {
+    const r = await fetch(b.dataset.file);
+    if (!r.ok) throw new Error(String(r.status));
+    $("paper").textContent = await r.text();
+  } catch (e) { $("paper").textContent = `${b.dataset.file} did not load (${e.message}). Please try again.`; }
+});
+async function fetched(name) {
+  const r = await fetch(name);
+  if (!r.ok) throw new Error(`Part of the game did not load (${name}, ${r.status}). Check the connection and try again.`);
+  const parts = [], from = r.body.getReader();
+  for (;;) {
+    const { done, value } = await from.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    pour(Math.min(1, got / (SIZES.wasm + SIZES.pack)));
+  }
+  return new Blob(parts).arrayBuffer();
+}
+// The engine's start card: 0.4 s in, 1.4 s there, 0.4 s out; any press takes it away in 0.2 s.
+// The game starts under it, so it covers that wait, and does not run until it is gone.
+const card = {
+  from: 0, skipped: false, up: true, ready: false,
+  async show() {
+    $("card").className = "on";
+    // Starting the game keeps the page busy, so the fade has to be under way first.
+    await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); setTimeout(done, 100); });
+    this.from = performance.now();
+  },
+  skip(e) { this.skipped = true; e.preventDefault(); if (this.ready) this.lift(); },
+  /** Asked each frame once the game is ready. */
+  lift() {
+    if ($("card").className === "off" || (!this.skipped && performance.now() - this.from < 1800)) return;
+    const out = this.skipped ? 200 : 400;
+    $("card").style.setProperty("--out", `${out}ms`);
+    $("card").className = "off";
+    setTimeout(() => { this.up = false; }, out);
+  },
+};
+$("card").addEventListener("pointerdown", (e) => card.skip(e));
+$("card").addEventListener("touchstart", (e) => card.skip(e), { passive: false }); // no mouse click follows
+addEventListener("keydown", (e) => {
+  if (card.from && card.up && !$("credits").open && !e.ctrlKey && !e.metaKey && !e.altKey && e.code !== "Tab") card.skip(e);
+});
+let sharp = 2; // at most this many picture elements to a pixel; fewer when drawing cannot keep up
+const size = () => {
+  const k = Math.min(devicePixelRatio, sharp);
+  canvas.width = Math.max(1, Math.round(canvas.clientWidth * k));
+  canvas.height = Math.max(1, Math.round(canvas.clientHeight * k));
+};
+try {
+  if (!navigator.gpu) throw new Error("This browser has no WebGPU, which the game draws with. A current Chrome, Edge or Safari has it.");
+  const t0 = performance.now();
+  const engine = await import("./engine_web.js");
+  const [wasm, pack] = await Promise.all([fetched("engine_web_bg.wasm"), fetched("pack.json")]);
+  const t1 = performance.now();
+  say("Almost there");
+  await card.show();
+  await engine.default({ module_or_path: wasm });
+  // The pack travels as text, so the page needs no download permission for it.
+  const text = atob(JSON.parse(new TextDecoder().decode(pack))[0]), bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  engine.mount_pack(bytes);
+  size();
+  const game = await engine.Game.start(canvas, "scenes/main.scene.json", 1n);
+  game.step(1n); // the first tick makes the pictures the tank is drawn from
+  const t2 = performance.now();
+  const held = new Set();
+  let sound = false;
+  const wake = () => { if (sound) return; sound = true; try { game.enable_sound(); } catch (e) { console.warn(String(e)); } };
+  const set = (name, down) => {
+    if (down) wake();
+    if (down === held.has(name)) return;
+    down ? held.add(name) : held.delete(name);
+    game.device(name, down ? 1 : 0);
+  };
+  const at = (e) => { const r = canvas.getBoundingClientRect(); return [((e.clientX - r.left) * canvas.width) / r.width, ((e.clientY - r.top) * canvas.height) / r.height]; };
+  addEventListener("keydown", (e) => { if (card.up || $("credits").open || e.target.closest?.("button") || e.ctrlKey || e.metaKey || e.altKey || e.code === "Tab") return; set(`key:${e.code}`, true); e.preventDefault(); });
+  addEventListener("keyup", (e) => set(`key:${e.code}`, false));
+  canvas.addEventListener("mousemove", (e) => game.pointer(...at(e), true));
+  canvas.addEventListener("mouseleave", (e) => game.pointer(...at(e), false));
+  canvas.addEventListener("mousedown", (e) => { canvas.focus(); game.pointer(...at(e), true); if (e.button === 0) { set("mouse:Left", true); game.left(true); } });
+  addEventListener("mouseup", (e) => { if (e.button === 0) { set("mouse:Left", false); game.left(false); } });
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  ["touchstart", "touchmove", "touchend", "touchcancel"].forEach((kind, phase) => canvas.addEventListener(kind, (e) => {
+    if (phase !== 1) wake();
+    for (const t of e.changedTouches) game.touch(t.identifier >>> 0, phase, ...at(t));
+  }, { passive: true }));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) game.resume(); since = 0; });
+  addEventListener("blur", () => { for (const name of [...held]) set(name, false); game.left(false); });
+  new ResizeObserver(() => { size(); game.resize(canvas.width, canvas.height); }).observe(canvas);
+  let first = 0, n = 0, busy = 0, since = 0, last = 0, clock = 0, cost = 4, lean = false, slow = 0, worst = "";
+  const loop = (now) => {
+    if (first >= 4 && card.up) {
+      card.lift();
+      last = now; since = 0;
+      requestAnimationFrame(loop);
+      return;
+    }
+    try {
+      const a = performance.now();
+      // The engine makes up for lost time with more ticks a frame. When two ticks no longer
+      // fit a frame that only makes it worse, so then a crowded tank runs slower instead.
+      clock += Math.min(Math.max(0, now - last), cost > 8 ? 17 : 50);
+      last = now;
+      const ticks = game.frame(clock);
+      const took = performance.now() - a;
+      cost += (took / Math.max(1, ticks || 1) - cost) * 0.05;
+      busy += took; n++;
+      // Behind: ask the game for longer steps, which cost about half (it reads this key).
+      if (first > 60 && lean !== (lean ? cost > 5 : cost > 11)) { lean = !lean; game.device("key:F9", lean ? 1 : 0); }
+    } catch (e) { say(`The game stopped: ${e}`, true); $("cover").classList.remove("off"); $("card").className = ""; return; }
+    // The buttons are laid out for this screen after the first frame, so the cover waits for that.
+    if (++first === 4) { since = now; n = 0; busy = 0; $("cover").classList.add("off"); canvas.focus(); card.ready = true; }
+    if (first > 4 && !since) { since = now; n = 0; busy = 0; }
+    if (first > 4 && now - since > 1000) {
+      const fps = (n * 1000) / (now - since), line = `${Math.round(fps)} fps, ${(busy / n).toFixed(1)} ms work${lean ? ", long steps" : ""}`;
+      if (first > 180 && (!slow || fps < slow)) { slow = fps; worst = line; }
+      // Slow with little work here means the drawing is what holds it up: draw fewer elements.
+      if (fps < 45 && busy / n < 12 && sharp > 1.25 && !document.hidden) { sharp -= 0.25; size(); game.resize(canvas.width, canvas.height); }
+      const mb = engine.memory_mb?.() ?? null;
+      $("rate").textContent = `Now ${line}. ${worst ? `Slowest second: ${worst}. ` : ""}Loaded in ${((t1 - t0) / 1000).toFixed(1)} + ${((t2 - t1) / 1000).toFixed(1)} s, ${canvas.width}x${canvas.height}${mb ? `, ${mb} MB` : ""}`;
+      n = 0; busy = 0; since = now;
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  window.sproutyard = { game };
+} catch (e) { $("card").className = ""; say(e?.message ?? String(e), true); }
+</script></body></html>

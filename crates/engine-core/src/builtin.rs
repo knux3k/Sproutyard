@@ -119,6 +119,7 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<MoveIntent>();
     registry.register_component::<crate::jobdata::JobData>();
     registry.register_component::<crate::jobdata::JobDraw>();
+    registry.register_component::<crate::jobdata::JobImages>();
     registry.register_resource::<FixedStep>();
     registry.set_check("FixedStep", check_fixed_step);
     // Data read by renderers (see `spatial`).

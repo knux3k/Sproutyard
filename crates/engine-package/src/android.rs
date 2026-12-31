@@ -17,7 +17,7 @@
 //! work folder of its own under `target/android/` that it removes. Nothing is kept in memory
 //! between calls; the zip is rebuilt in memory one file at a time.
 
-use crate::{Errors, Game, Options, Target, codes, io, pack, zip};
+use crate::{Errors, Game, Options, Target, codes, io, pack, play, zip};
 use engine_core::Diagnostic;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -380,6 +380,11 @@ pub struct App<'a> {
     /// The platform `aapt2` links against: it refuses attribute values newer than that.
     pub target_sdk: u32,
     pub icon: bool,
+    /// The installer unpacks the libraries. An APK packs them, for a smaller file; a bundle's
+    /// APKs hold them as they are, and the device loads them from there (decision 0991).
+    pub unpacks_libraries: bool,
+    /// The game handles Escape, and so Back, itself (`package.keep_escape`, decision 0992).
+    pub keeps_back: bool,
     /// Signed with the debug key: `adb shell run-as` may read the app's folder (device checks).
     pub debuggable: bool,
 }
@@ -405,6 +410,9 @@ fn config_changes(target_sdk: u32) -> String {
     all
 }
 
+/// The first platform whose `aapt2` knows `android:enableOnBackInvokedCallback`.
+const BACK_CALLBACK_SDK: u32 = 33;
+
 /// `AndroidManifest.xml`: one `NativeActivity` (no app code) that loads the game's library,
 /// in its own task, kept across every configuration change (the engine resizes instead).
 pub fn manifest_xml(app: &App) -> String {
@@ -418,17 +426,25 @@ pub fn manifest_xml(app: &App) -> String {
     } else {
         ""
     };
+    // An app that targets Android 16 gets no Back key there: the system answers Back by going to
+    // the home screen, with the game kept. A game with a pause menu wants the key (decision 0992).
+    let back = if app.keeps_back && app.target_sdk >= BACK_CALLBACK_SDK {
+        "\n        android:enableOnBackInvokedCallback=\"false\""
+    } else {
+        ""
+    };
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="{id}"
     android:versionCode="{code}"
     android:versionName="{name}">
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
     <application
         android:label="{title}"
         android:hasCode="false"
-        android:extractNativeLibs="true"
-        android:appCategory="game"{icon}{debuggable}>
+        android:extractNativeLibs="{extract}"
+        android:appCategory="game"{icon}{back}{debuggable}>
         <activity
             android:name="android.app.NativeActivity"
             android:exported="true"
@@ -449,15 +465,17 @@ pub fn manifest_xml(app: &App) -> String {
         code = app.version_code,
         name = xml_escape(app.version_name),
         title = xml_escape(app.title),
+        extract = app.unpacks_libraries,
         orientation = app.orientation,
         changes = config_changes(app.target_sdk),
         lib = LIB,
     )
 }
 
-/// The APK's file name in the package folder.
-pub fn apk_name(game: &Game) -> String {
-    format!("{}.apk", game.name)
+/// The app's file name in the package folder: an APK, or the bundle Google Play takes.
+pub fn app_name(game: &Game, target: &Target) -> String {
+    let kind = if target.is_play() { "aab" } else { "apk" };
+    format!("{}.{kind}", game.name)
 }
 
 /// What [`fill`] made, for the package manifest.
@@ -467,10 +485,13 @@ pub struct Filled {
     pub abis: Vec<&'static str>,
     pub target_sdk: u32,
     pub debug_signed: bool,
+    /// What the owner still has to do before Google Play takes it (`google-play` only).
+    pub problems: Vec<play::Problem>,
 }
 
-/// Writes the signed APK into `dir` from the libraries under `built` ([`build`]) and the
-/// game's files. `inner` makes the package manifest the app reads from the list of its
+/// Writes the signed APK or bundle into `dir` from the libraries under `built` ([`build`]) and
+/// the game's files. The licences and credits the caller has put in `dir` go into the app too:
+/// a player who gets it from a store sees no other file (decision 0991). `inner` makes the package manifest the app reads from the list of its
 /// assets (the caller knows the rest of it).
 pub fn fill(
     opts: &Options,
@@ -485,7 +506,8 @@ pub fn fill(
         .join("android")
         .join(format!("work-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
-    let result = fill_in(opts, game, target, built, dir, &tools, &work, inner);
+    let result = crate::files::list(dir)
+        .and_then(|notices| fill_in(opts, game, target, built, dir, &tools, &work, &notices, inner));
     let _ = std::fs::remove_dir_all(&work);
     result
 }
@@ -499,6 +521,7 @@ fn fill_in(
     dir: &Path,
     tools: &Tools,
     work: &Path,
+    notices: &[crate::PackageFile],
     inner: impl FnOnce(&[crate::PackageFile]) -> String,
 ) -> Result<Filled, Errors> {
     let id = app_id(game);
@@ -555,6 +578,8 @@ fn fill_in(
         orientation: orientation(window),
         target_sdk: tools.target_sdk,
         icon: compiled.is_some(),
+        unpacks_libraries: !target.is_play(),
+        keeps_back: s.keep_escape,
         debuggable: signing.debug,
     });
     let xml_path = work.join("AndroidManifest.xml");
@@ -570,6 +595,9 @@ fn fill_in(
         .args(["--target-sdk-version", &tools.target_sdk.to_string()])
         .arg("-o")
         .arg(&linked);
+    if target.is_play() {
+        cmd.arg("--proto-format"); // the form bundletool reads
+    }
     if let Some(flat) = &compiled {
         cmd.arg(flat);
     }
@@ -582,7 +610,11 @@ fn fill_in(
         .into_iter()
         .map(|(name, bytes)| zip::Item {
             store: name == "resources.arsc",
-            name,
+            name: if target.is_play() {
+                play::module_path(&name)
+            } else {
+                name
+            },
             from: zip::Source::Bytes(bytes),
         })
         .collect();
@@ -598,6 +630,13 @@ fn fill_in(
         from: zip::Source::File(assets.join(crate::MANIFEST)),
         store: false,
     });
+    for f in notices {
+        items.push(zip::Item {
+            name: format!("assets/{}", f.path),
+            from: zip::Source::File(dir.join(&f.path)),
+            store: false,
+        });
+    }
     let mut abis = Vec::new();
     for (abi, _) in &tools.abis {
         for lib in [format!("lib{LIB}.so"), CXX_RUNTIME.to_string()] {
@@ -605,6 +644,7 @@ fn fill_in(
             if !from.is_file() {
                 return Err(io(&from, std::io::ErrorKind::NotFound.into()));
             }
+            play::check_library(&from, abi)?;
             items.push(zip::Item {
                 name: format!("lib/{abi}/{lib}"),
                 from: zip::Source::File(from),
@@ -613,14 +653,52 @@ fn fill_in(
         }
         abis.push(*abi);
     }
+    let out = dir.join(app_name(game, target));
+    let mut problems = Vec::new();
+    if target.is_play() {
+        // bundletool names the module after its zip.
+        let module = work.join("base.zip");
+        zip::write_items(&items, &module).map_err(|e| io(&module, e))?;
+        play::bundle(&module, work, &signing, &out)?;
+        let facts = play::Facts {
+            app_id: &id,
+            version_code,
+            debug_signed: signing.debug,
+            bundle_bytes: std::fs::metadata(&out).map_err(|e| io(&out, e))?.len(),
+            policy_in_game: play::shows_policy(&opts.game, game),
+        };
+        problems = play::review(game, &facts);
+        let title = s.title.as_deref().unwrap_or(&game.name);
+        let text = play::checklist(title, &app_name(game, target), tools, &problems);
+        let to = dir.join(play::CHECKLIST);
+        std::fs::write(&to, text).map_err(|e| io(&to, e))?;
+    } else {
+        sign_apk(&items, tools, work, &signing, &out)?;
+    }
+    Ok(Filled {
+        pack: stats,
+        app_id: id,
+        abis,
+        target_sdk: tools.target_sdk,
+        debug_signed: signing.debug,
+        problems,
+    })
+}
+
+/// Writes the APK's zip, aligns its stored entries and signs it into `out`.
+fn sign_apk(
+    items: &[zip::Item],
+    tools: &Tools,
+    work: &Path,
+    signing: &Signing,
+    out: &Path,
+) -> Result<(), Errors> {
     let unaligned = work.join("unaligned.apk");
-    zip::write_items(&items, &unaligned).map_err(|e| io(&unaligned, e))?;
-    drop(items);
+    zip::write_items(items, &unaligned).map_err(|e| io(&unaligned, e))?;
     let aligned = work.join("aligned.apk");
     let mut cmd = Command::new(tools.build_tools.join(exe("zipalign")));
     cmd.args(["-p", "-f", "4"]).arg(&unaligned).arg(&aligned);
     run(cmd, "zipalign")?;
-    let apk = dir.join(apk_name(game));
     let mut cmd = Command::new(tools.build_tools.join(script("apksigner", ".bat")));
     cmd.arg("sign")
         .arg("--ks")
@@ -631,24 +709,18 @@ fn fill_in(
         Some(var) => cmd.args(["--ks-pass", &format!("env:{var}")]),
         None => cmd.args(["--ks-pass", "pass:android", "--key-pass", "pass:android"]),
     };
-    cmd.arg("--out").arg(&apk).arg(&aligned);
+    cmd.arg("--out").arg(out).arg(&aligned);
     run(cmd, "apksigner")?;
-    let _ = std::fs::remove_file(dir.join(format!("{}.idsig", apk_name(game))));
-    Ok(Filled {
-        pack: stats,
-        app_id: id,
-        abis,
-        target_sdk: tools.target_sdk,
-        debug_signed: signing.debug,
-    })
+    let _ = std::fs::remove_file(out.with_extension("apk.idsig"));
+    Ok(())
 }
 
 /// The key an APK is signed with.
-struct Signing {
-    keystore: PathBuf,
-    alias: String,
+pub(crate) struct Signing {
+    pub(crate) keystore: PathBuf,
+    pub(crate) alias: String,
     /// The variable holding the owner's key password; `None` for the debug key.
-    pass_env: Option<&'static str>,
+    pub(crate) pass_env: Option<&'static str>,
     debug: bool,
 }
 
@@ -715,7 +787,7 @@ fn signing(workspace: &Path) -> Result<Signing, Errors> {
     })
 }
 
-fn run(mut cmd: Command, what: &str) -> Result<(), Errors> {
+pub(crate) fn run(mut cmd: Command, what: &str) -> Result<(), Errors> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -788,12 +860,16 @@ mod tests {
             orientation: "sensorLandscape",
             target_sdk: 36,
             icon: true,
+            unpacks_libraries: true,
+            keeps_back: true,
             debuggable: false,
         });
         assert!(xml.contains("android:value=\"engine_android\""));
         assert!(xml.contains("Cats &amp; &quot;Dogs&quot;"));
         assert!(xml.contains("@mipmap/icon"));
         assert!(!xml.contains("debuggable"));
+        assert!(!xml.contains("uses-permission"), "PLAY-CHECKLIST.md says so");
+        assert!(xml.contains("enableOnBackInvokedCallback=\"false\""));
         assert!(xml.contains("android:hasCode=\"false\""));
         assert!(xml.contains("|fontScale|fontWeightAdjustment|grammaticalGender|assetsPaths\""));
     }

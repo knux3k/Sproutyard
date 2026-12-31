@@ -1,0 +1,111 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.02,
+            "g": 0.014,
+            "r": 0.01
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 50.0,
+              "height": 10.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "primitive:plane"
+        },
+        "ShaderMaterial": {
+          "params": [
+            80.0,
+            98.0,
+            0.0,
+            10.0,
+            0.0,
+            0.0,
+            4.0,
+            4.9
+          ],
+          "shader": "shaders/tank.wgsl",
+          "textures": [
+            "game:matter",
+            "game:warmth",
+            "game:gas",
+            "game:walls"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.70710677,
+            "x": 0.70710677,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 60.0,
+            "y": 1.0,
+            "z": 60.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "tank"
+    },
+    {
+      "components": {
+        "JobData": {
+          "arrays": []
+        },
+        "Script": {
+          "path": "scripts/lab.ts"
+        }
+      },
+      "id": 3,
+      "name": "lab"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "InputConfig": {
+      "action_map": "main.actions.json"
+    }
+  },
+  "version": 1
+}

@@ -1,0 +1,29 @@
+{
+  "scene": "scenes/level4.scene.json",
+  "seed": 1,
+  "ticks": 240,
+  "input": "tests/pour.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "fluid_meet",
+        "at_least": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "fluid_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "83ac0450b806a580343ad7ab7ac722e20d1dec956347de28a25b99beb9b4d7c8"
+    }
+  ]
+}

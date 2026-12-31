@@ -347,6 +347,11 @@ enum Command {
         /// Show the engine's start card first, as packaged games do (decision 0940).
         #[arg(long)]
         title_card: bool,
+        /// Scripted eyes (a `sproutyard.gaze` file) for a game with an eye gaze function,
+        /// instead of the headset's (decision 0990). The player's setting `xr.eye_gaze` still
+        /// decides whether the game gets them.
+        #[arg(long)]
+        gaze: Option<String>,
     },
     /// Play a script into the SteamVR stand-in headset (decision 0910), so a VR game runs on a
     /// PC with SteamVR and no one wearing a headset. The script is an input-events file
@@ -1127,6 +1132,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             prompts,
             create_pick,
             title_card,
+            gaze,
             ..
         } => match scene {
             None => Err(engine_core::Diagnostic::error(
@@ -1156,6 +1162,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 settings: settings.as_deref(),
                 crash: None,
                 title_card,
+                gaze: gaze.as_deref(),
             }),
         },
         #[cfg(feature = "xr")]
