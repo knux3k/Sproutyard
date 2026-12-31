@@ -108,3 +108,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-27 | Loading steps and a slow GPU (0919): uploads piled up behind the steps and the first drawn frame waited for them all (12.8 s on Windows' software adapter); a step now ends with a fence and nothing new starts until the GPU has passed it. |  |
 | 2026-12-27 | Google Play: target `google-play` (0991) and Android's Back button, `keep_escape` and restart after closing (0992). bundletool accepts the bundle; no upload to Play Console was tried. | |
 | 2026-12-26 | Scatter: `take_many` on `ScatterAccess`, one result per row, same state hashes as single takes (0857). |  |
+| 2026-12-31 | Release 0.9.1 prep: version, dated changelog section, decision 0996. The tag and the publish are the owner's. |  |
