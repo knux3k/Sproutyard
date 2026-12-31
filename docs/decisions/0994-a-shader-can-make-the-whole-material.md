@@ -32,6 +32,9 @@ Rejected:
   alpha below zero to hide a pixel, which works today, so pictures could change unasked.
 - Skipping the images when `unlit` ends at 1. That is known only after `surface` ran, pixel by
   pixel, and it may have used what it started from.
+- Also building the engine's own solid materials without the alpha test, as pipelines of their own.
+  It was built and timed: no gain on the software adapter, and the main colour pass took the same
+  time on the card in both views below.
 
 ## Result
 
@@ -45,7 +48,17 @@ shader that sets every value (`cost_of_an_own_material`, by hand):
 
 Runs differ by up to a fifth on this machine. With the line but the alpha test kept, the gain is
 gone in both rows (316 and 258 ms or worse), so leaving out the images alone is not enough here.
-A graphics card settles depth and reads images in its own way; it is not timed yet.
+
+On a desktop graphics card, one 2480 x 2480 view, medians of three rounds, against the build
+without this change:
+
+| View | Main colour pass | Wait for the GPU | Whole frame |
+|---|---|---|---|
+| wide, several hundred draws | 10% less | 9% less | 4% less |
+| close, few draws | 24% less | 17% less | 14% less |
+
+Adding the line to a shader that calls `discard` as well changed nothing measurable. Where the
+processor sets the pace, the frame takes as long as before.
 
 The pictures are the same to the byte with and without the line for a shader that sets every
 value, lit and unlit, on a model with images, and for leaves cut by `discard`, with their shadow.
