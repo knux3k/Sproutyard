@@ -1,0 +1,75 @@
+{
+  "files": [
+    {
+      "path": "crown.glb"
+    },
+    {
+      "path": "drain.glb"
+    },
+    {
+      "path": "flower0.glb"
+    },
+    {
+      "path": "flower1.glb"
+    },
+    {
+      "path": "flower2.glb"
+    },
+    {
+      "path": "flower3.glb"
+    },
+    {
+      "path": "flower4.glb"
+    },
+    {
+      "path": "gardener.glb"
+    },
+    {
+      "path": "grass.glb"
+    },
+    {
+      "path": "hat.glb"
+    },
+    {
+      "path": "post.glb"
+    },
+    {
+      "path": "ring.glb"
+    },
+    {
+      "path": "shovel.glb"
+    },
+    {
+      "path": "slice.glb"
+    },
+    {
+      "path": "spring.glb"
+    },
+    {
+      "path": "sprout.glb"
+    },
+    {
+      "path": "tree.glb"
+    },
+    {
+      "path": "wall0.glb"
+    },
+    {
+      "path": "wall1.glb"
+    },
+    {
+      "path": "wall2.glb"
+    },
+    {
+      "path": "withered.glb"
+    }
+  ],
+  "format": "marionette.pool_asset/1",
+  "license": "CC0-1.0",
+  "name": "Many Hands models",
+  "source": {
+    "author": "Marionette Contributors",
+    "origin": "made",
+    "tool": "tools/models.py"
+  }
+}

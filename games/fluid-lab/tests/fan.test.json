@@ -1,0 +1,25 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 200,
+  "input": "tests/fan.inputs.json",
+  "assertions": [
+    {
+      "field": {
+        "entity": 3,
+        "path": "ScriptState.data.under",
+        "op": "eq",
+        "value": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "121ec6c44645ef38e7b3c64f77b89734db6b1ca1bccf425d76bedee50e79bab5"
+    }
+  ]
+}

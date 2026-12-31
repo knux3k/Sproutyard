@@ -1,0 +1,1622 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "scenes/main.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "resource": "FixedStep",
+    "value": {
+     "dt": 0.016666666666666666
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "resource": "TimeControl",
+    "value": {
+     "paused": false,
+     "scale": 1.0,
+     "paused_ticks": 0
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "resource": "InputConfig",
+    "value": {
+     "action_map": "main.actions.json"
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "resource": "SkyLight",
+    "value": {
+     "sky": {
+      "r": 0.78,
+      "g": 0.86,
+      "b": 1.0,
+      "a": 1.0
+     },
+     "ground": {
+      "r": 0.5,
+      "g": 0.34,
+      "b": 0.22,
+      "a": 1.0
+     },
+     "intensity": 0.55
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "resource": "ToneMapping",
+    "value": {
+     "exposure": 0.62
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "resource": "AntiAliasing",
+    "value": {
+     "post": true,
+     "cutouts": false,
+     "specular": 0
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "resource": "Shadows",
+    "value": {
+     "distance": 44.0,
+     "resolution": 2048,
+     "softness": 1.5
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "camera",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 10,
+       "y": 40,
+       "z": 40
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 10,
+       "y": 1,
+       "z": 10
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Camera": {
+      "clear_color": {
+       "r": 0.33,
+       "g": 0.55,
+       "b": 0.53,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "fov_y_degrees": 28.0,
+        "near": 1.0,
+        "far": 200.0
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1,
+       "g": 0.9,
+       "b": 0.75,
+       "a": 1.0
+      },
+      "direction": {
+       "x": -0.5,
+       "y": -0.8,
+       "z": 0.3
+      },
+      "illuminance": 1.3
+     }
+    }
+   }
+  },
+  {
+   "op": "terrain_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "ground",
+    "columns": 80,
+    "rows": 80,
+    "cell_mm": 250,
+    "step_mm": 1,
+    "heights": "../assets/ground/heights.png",
+    "splat": "../assets/ground/splat.png",
+    "layers": [
+     {
+      "color": [
+       0.5,
+       0.27,
+       0.13
+      ],
+      "texture": "builtin:soft",
+      "tiling_m": 2.5,
+      "roughness": 0.95
+     },
+     {
+      "color": [
+       0.16,
+       0.33,
+       0.06
+      ],
+      "texture": "builtin:soft",
+      "tiling_m": 1.6,
+      "roughness": 0.95
+     },
+     {
+      "color": [
+       0.72,
+       0.52,
+       0.31
+      ],
+      "texture": "builtin:soft",
+      "tiling_m": 2.0,
+      "roughness": 0.95
+     }
+    ]
+   }
+  },
+  {
+   "op": "fluid_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "id": 40,
+    "name": "water",
+    "cells": [
+     80,
+     80
+    ],
+    "cell_mm": 250,
+    "ground_detail": 1,
+    "every": 1,
+    "open": true
+   }
+  },
+  {
+   "op": "component_set",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "id": 40,
+    "component": "FluidSurface",
+    "value": {
+     "roughness": 0.08,
+     "waves": 0.3,
+     "fade_m": 0.35,
+     "min_depth_mm": 4,
+     "chunks_per_tick": 32
+    }
+   }
+  },
+  {
+   "op": "component_set",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "id": 40,
+    "component": "FluidSurfaceEdge",
+    "value": {
+     "fade_m": 0.06,
+     "depth_tint": true
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "source",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 4.2,
+       "y": 2.3,
+       "z": 2.6
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "FluidSource": {
+      "field": 40,
+      "kind": "water",
+      "radius": 0.45,
+      "rate": 0.13
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "slice",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 10,
+       "y": 0,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/slice.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "table",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 10,
+       "y": -0.7,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 160,
+       "y": 1,
+       "z": 160
+      }
+     },
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.33,
+       "g": 0.55,
+       "b": 0.53,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 1
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "spring",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 3.55,
+       "y": 1.9790688168572155,
+       "z": 1.75
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.31930878585700095,
+       "z": 0,
+       "w": 0.9476507264148157
+      },
+      "scale": {
+       "x": 1.25,
+       "y": 1.25,
+       "z": 1.25
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/spring.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-back0",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 1,
+       "y": 2.28085845488876,
+       "z": 0.1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall0.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-left0",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.1,
+       "y": 2.1978183914935228,
+       "z": 1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865476,
+       "z": 0,
+       "w": -0.7071067811865475
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall1.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-right0",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 19.9,
+       "y": 2.2472704293324446,
+       "z": 1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865475,
+       "z": 0,
+       "w": 0.7071067811865476
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall2.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-back1",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 3,
+       "y": 2.27704920152264,
+       "z": 0.1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall2.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-left1",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.1,
+       "y": 2.0663274782909404,
+       "z": 3
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865476,
+       "z": 0,
+       "w": -0.7071067811865475
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall1.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-right1",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 19.9,
+       "y": 2.055072382766707,
+       "z": 3
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865475,
+       "z": 0,
+       "w": 0.7071067811865476
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall2.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-back2",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 5,
+       "y": 2.27704920152264,
+       "z": 0.1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 1.0,
+       "z": 0,
+       "w": 6.123233995736766e-17
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall0.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-left2",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.1,
+       "y": 1.928168964472602,
+       "z": 5
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865476,
+       "z": 0,
+       "w": -0.7071067811865475
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall2.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-right2",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 19.9,
+       "y": 1.9790976490058356,
+       "z": 5
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865475,
+       "z": 0,
+       "w": 0.7071067811865476
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall1.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-back3",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 7,
+       "y": 2.2453042653263613,
+       "z": 0.1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall0.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-left3",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.1,
+       "y": 1.9003073857045194,
+       "z": 7
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865476,
+       "z": 0,
+       "w": -0.7071067811865475
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall2.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-right3",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 19.9,
+       "y": 1.8241682389671514,
+       "z": 7
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865475,
+       "z": 0,
+       "w": 0.7071067811865476
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall2.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-back4",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 9,
+       "y": 2.2143494246609303,
+       "z": 0.1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall2.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-left4",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.1,
+       "y": 1.721604337421468,
+       "z": 9
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865475,
+       "z": 0,
+       "w": 0.7071067811865476
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall0.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-right4",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 19.9,
+       "y": 1.7675721386617107,
+       "z": 9
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865475,
+       "z": 0,
+       "w": 0.7071067811865476
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall1.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-back5",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 11,
+       "y": 2.2143494246609303,
+       "z": 0.1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 1.0,
+       "z": 0,
+       "w": 6.123233995736766e-17
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall1.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-left5",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.1,
+       "y": 1.6107172311292837,
+       "z": 11
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865476,
+       "z": 0,
+       "w": -0.7071067811865475
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall2.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-right5",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 19.9,
+       "y": 1.564381285853006,
+       "z": 11
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865476,
+       "z": 0,
+       "w": -0.7071067811865475
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall2.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-back6",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 13,
+       "y": 2.243800012312091,
+       "z": 0.1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 1.0,
+       "z": 0,
+       "w": 6.123233995736766e-17
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall1.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-left6",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.1,
+       "y": 1.3942082343445885,
+       "z": 13
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865476,
+       "z": 0,
+       "w": -0.7071067811865475
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall0.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-right6",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 19.9,
+       "y": 1.455882191585376,
+       "z": 13
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865475,
+       "z": 0,
+       "w": 0.7071067811865476
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall0.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-back7",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 15,
+       "y": 2.2787810231158545,
+       "z": 0.1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 1.0,
+       "z": 0,
+       "w": 6.123233995736766e-17
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall0.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-left7",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.1,
+       "y": 1.370179123393098,
+       "z": 15
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865476,
+       "z": 0,
+       "w": -0.7071067811865475
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall0.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-right7",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 19.9,
+       "y": 1.3565419080821366,
+       "z": 15
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865476,
+       "z": 0,
+       "w": -0.7071067811865475
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall2.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-back8",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 17,
+       "y": 2.281204236939068,
+       "z": 0.1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 1.0,
+       "z": 0,
+       "w": 6.123233995736766e-17
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall2.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-left8",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.1,
+       "y": 1.265054939796525,
+       "z": 17
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865476,
+       "z": 0,
+       "w": -0.7071067811865475
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall1.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-right8",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 19.9,
+       "y": 1.239451486208455,
+       "z": 17
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865476,
+       "z": 0,
+       "w": -0.7071067811865475
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall2.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-back9",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 19,
+       "y": 2.281204236939068,
+       "z": 0.1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 1.0,
+       "z": 0,
+       "w": 6.123233995736766e-17
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall2.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-left9",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.1,
+       "y": 1.1182604688956799,
+       "z": 19
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865475,
+       "z": 0,
+       "w": 0.7071067811865476
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall2.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "wall-right9",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 19.9,
+       "y": 1.1007169009393356,
+       "z": 19
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.7071067811865475,
+       "z": 0,
+       "w": 0.7071067811865476
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/wall1.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "post0.10.1",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.1,
+       "y": 2.3742287471581034,
+       "z": 0.1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/post.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "post19.90.1",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 19.9,
+       "y": 2.291398652615967,
+       "z": 0.1
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/post.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "post0.119.9",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.1,
+       "y": 1.116944732325987,
+       "z": 19.9
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/post.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "post19.919.9",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 19.9,
+       "y": 1.0838279457130853,
+       "z": 19.9
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/post.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "ring0",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 4.0,
+       "y": 1.7648653832798158,
+       "z": 9.6
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.0,
+       "z": 0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/ring.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "ring1",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 15.6,
+       "y": 2.0741458194919944,
+       "z": 4.6
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.6051864057360395,
+       "z": 0,
+       "w": 0.7960837985490559
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/ring.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "ring2",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 16.2,
+       "y": 1.669791464194607,
+       "z": 11.2
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.963558185417193,
+       "z": 0,
+       "w": 0.26749882862458735
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/ring.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "ring3",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 4.4,
+       "y": 1.3639252829236912,
+       "z": 16.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.9289597150038692,
+       "z": 0,
+       "w": -0.3701808313512871
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/ring.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "ring4",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 16.2,
+       "y": 1.3080315560943712,
+       "z": 17.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0.5155013718214642,
+       "z": 0,
+       "w": -0.8568887533689473
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "../assets/models/ring.glb"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "stream",
+    "components": {
+     "AudioSource": {
+      "sound": "../assets/sfx/stream.ogg",
+      "volume": 0.3,
+      "looping": true,
+      "trigger": "OnStart"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "tune",
+    "components": {
+     "AudioSource": {
+      "sound": "../assets/sfx/tune.ogg",
+      "volume": 0.35,
+      "looping": true,
+      "trigger": "OnStart"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "game",
+    "components": {
+     "Script": {
+      "path": "scripts/game.ts"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "garden",
+    "components": {
+     "Script": {
+      "path": "scripts/garden.ts"
+     }
+    }
+   }
+  }
+ ]
+}

@@ -1174,6 +1174,16 @@ Rust type: `engine_core::jobdata::JobDraw`.
 | `y` | string | yes |  |
 | `z` | string | yes |  |
 
+### `JobImages`
+
+Shows arrays of the entity's [`JobData`] as pictures that follow every change a job makes: a simulated grid, a painted canvas, a height map (decision 0986). Built at render time: the simulation pays nothing for it. A picture that does not fit its array is left out, and what draws it reports the missing name.
+
+Rust type: `engine_core::jobdata::JobImages`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `images` | array of object {array, channels, first, height, name, nearest, width} | yes |  |
+
 ### `JobSchedule`
 
 Job steps run every tick over this entity's [`JobData`] (decision 0070). Steps run in order, after scripts and before physics.
