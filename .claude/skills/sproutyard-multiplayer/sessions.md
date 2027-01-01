@@ -1,8 +1,8 @@
 # Sessions from the game's own menus (decision 0817)
 
 Host, join by code, leave, come back and play on when the host leaves, in a window or a headset.
-Everything is in `engine-sdk` with the cargo feature `netplay`; `examples/session-game` in the
-engine's repository is a whole game to copy.
+Everything is in `engine-sdk` with the cargo feature `netplay`; the `session-game` example in
+the engine's repository is a whole game to copy.
 
 ## One function
 
@@ -31,7 +31,7 @@ everybody's. Buttons, pads and controllers reach it as actions.
   never trust them.
 - When the host goes, the lowest slot hosts on by itself (`SessionNews::HostChanged`).
 - `SessionNews::OutOfStep` is a bug: `desync.md`. The host may call `session.resync(slot)`.
-- `SessionOptions`: `name`, `max_players`, `actions` that travel (empty: the whole action map) and
+- `engine_sdk::SessionOptions`: `name`, `max_players`, `actions` that travel (empty: the whole action map) and
   `streams` for hand poses. Every machine uses the same `actions` and `streams`.
 
 ## In the shared world
@@ -51,7 +51,7 @@ everybody's. Buttons, pads and controllers reach it as actions.
 - No screen: `Session::advance(&mut sim, now_us, &mut menu)` in a loop, one process for each player
   (`tests/sessions.rs` of the example); window and headset: its `tests/live.rs`.
 
-## Without `Session`
+## Without the session type
 
 With `engine_net::Host` and `engine_net::Client` on a transport of your own, each fixed step:
 
