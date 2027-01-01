@@ -1089,7 +1089,13 @@ fn apply_colliders(
     }
 }
 
-/// The bulk draw hook: per cell and item, the copies the distance to the eye allows.
+/// Copies after which a model's bulk draw is closed and another begun. One draw per model
+/// rather than per cell saves the allocations and, for a swaying item, a GPU draw call per
+/// cell; the limit leaves the renderer several lists to measure on as many threads.
+const DRAW_COPIES: usize = 2048;
+
+/// The bulk draw hook: per model, the copies of each cell that the distance to the eye allows,
+/// in cell order.
 fn draw(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
     let Some(sw) = world.get_resource::<ScatterWorld>() else {
         return;
@@ -1120,6 +1126,8 @@ fn draw(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                 })
             })
             .collect();
+        // Each model's draw that still has room, as an index into `out`.
+        let mut open: Vec<Option<usize>> = vec![None; st.models.len()];
         // The tallest copy decides how far above its base a cell reaches.
         let tallest = st
             .models
@@ -1155,19 +1163,34 @@ fn draw(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                 let (Some(item), Some(shader)) = (s.items.get(i), shaders.get(i)) else {
                     continue;
                 };
-                out.push(BulkDraw {
-                    asset: spec.asset.clone(), // the frame owns its draws
-                    material: material_of(item),
-                    transforms: run.transforms[..n].to_vec(),
-                    shader: shader.clone(),
-                    palettes: Vec::new(),
-                    values: if shader.is_some() {
-                        run.values[..n.min(run.values.len())].to_vec()
-                    } else {
-                        Vec::new()
-                    },
-                    no_shadows: false,
-                });
+                let Some(slot) = open.get_mut(usize::from(run.model)) else {
+                    continue;
+                };
+                let at = match *slot {
+                    Some(k) if out.get(k).is_some_and(|d| d.transforms.len() + n <= DRAW_COPIES) => k,
+                    _ => {
+                        out.push(BulkDraw {
+                            asset: spec.asset.clone(), // the frame owns its draws
+                            material: material_of(item),
+                            transforms: Vec::new(),
+                            shader: shader.clone(),
+                            palettes: Vec::new(),
+                            values: Vec::new(),
+                            no_shadows: false,
+                        });
+                        *slot = Some(out.len() - 1);
+                        out.len() - 1
+                    }
+                };
+                let Some(d) = out.get_mut(at) else {
+                    continue;
+                };
+                d.transforms.extend_from_slice(&run.transforms[..n]);
+                if shader.is_some() {
+                    d.values.extend_from_slice(&run.values[..n.min(run.values.len())]);
+                    // Copy i reads value i: a short run must not shift the next one's.
+                    d.values.resize(d.transforms.len(), [0.0; 4]);
+                }
             }
         }
     }

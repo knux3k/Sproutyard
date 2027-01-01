@@ -1071,7 +1071,8 @@ pub(super) fn crowd_source() -> String {
     let pbr = include_str!("../shaders/pbr.wgsl");
     let hooks = "fn vertex_hook(v: ptr<function, Vertex>) {}\n\
                  fn surface_hook(s: ptr<function, Surface>, i: SurfaceIn) { crowd_patch(s, i); }\n\
-                 const GAME_FOG: f32 = 1.0;\n";
+                 const GAME_FOG: f32 = 1.0;\n\
+                 const GAME_OWN_MATERIAL: bool = false;\n";
     let pbr = match (pbr.find("// @hooks-begin"), pbr.find("// @hooks-end")) {
         (Some(a), Some(b)) if a < b => format!("{}{hooks}{}", &pbr[..a], &pbr[b..]),
         _ => pbr.to_string(),

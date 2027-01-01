@@ -368,3 +368,31 @@ fn cells_behind_the_one_camera_are_skipped_whole() {
     }
     assert_eq!(copies(&out, "mesh:scatter/grass"), all);
 }
+
+/// 49 cells of grass come as a few draws, so a swaying item is not a GPU draw call per cell.
+#[test]
+fn a_model_is_drawn_from_all_its_cells_at_once() {
+    let mut s = sim(&scene(&[], Some(6.0)));
+    s.run(1);
+    let i = info(&s.world, 2).unwrap();
+    let d = draws(&s, None);
+    let grass: Vec<&BulkDraw> = d.iter().filter(|d| d.asset == "mesh:scatter/grass").collect();
+    assert_eq!(copies(&d, "mesh:scatter/grass") as u64, i.copies);
+    // No draw above the limit, and no more of them than the limit asks for, plus one.
+    assert!(grass.iter().all(|d| d.transforms.len() <= 2048));
+    assert!(
+        grass.len() <= i.copies.div_ceil(2048) as usize + 1,
+        "{}",
+        grass.len()
+    );
+    assert!(grass.iter().all(|d| d.values.len() == d.transforms.len()));
+    // Each copy still carries its own base point.
+    for d in grass {
+        assert!(
+            d.transforms
+                .iter()
+                .zip(&d.values)
+                .all(|(t, v)| t[9..12] == v[0..3])
+        );
+    }
+}

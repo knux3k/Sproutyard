@@ -340,6 +340,9 @@ fn vertex_hook(v: ptr<function, Vertex>) {}
 fn surface_hook(s: ptr<function, Surface>, i: SurfaceIn) {}
 // Fog distance multiplier: 0 for game shaders marked `// @no_fog` (decision 0182).
 const GAME_FOG: f32 = 1.0;
+// Game shaders marked `// @own_material` (decision 0994) read no image of the material and
+// ignore its alpha cutoff. A constant, so the compiler takes the branches on it out.
+const GAME_OWN_MATERIAL: bool = false;
 // @hooks-end
 
 const PI: f32 = 3.14159265;
@@ -1339,17 +1342,21 @@ fn fs_shadow_cut(in: VsOut, @builtin(front_facing) front: bool) {
     if ((bits & PARAM_VERTEX_COLORS) != 0u) {
         tint = tint * in.color;
     }
-    var uv = in.uv;
-    if ((u32(material.surface.y + 0.5) & SURFACE_UV) != 0u) {
-        uv = surface_uv(in.uv, in.world_pos, in.normal);
+    var base0 = tint;
+    if (!GAME_OWN_MATERIAL) {
+        var uv = in.uv;
+        if ((u32(material.surface.y + 0.5) & SURFACE_UV) != 0u) {
+            uv = surface_uv(in.uv, in.world_pos, in.normal);
+        }
+        base0 = tint * textureSample(base_tex, samp, uv);
     }
     var geo = normalize(in.normal);
     if (!front) {
         geo = -geo;
     }
-    var s = Surface(tint * textureSample(base_tex, samp, uv), in.params.x, in.params.y, geo, vec3<f32>(0.0), 0.0);
+    var s = Surface(base0, in.params.x, in.params.y, geo, vec3<f32>(0.0), 0.0);
     surface_hook(&s, SurfaceIn(in.world_pos, geo, in.uv, in.color, view.eye.xyz, view.eye.w, in.value));
-    if (s.base_color.a < material.emissive.w) {
+    if (!GAME_OWN_MATERIAL && s.base_color.a < material.emissive.w) {
         discard;
     }
 }
@@ -1372,26 +1379,31 @@ fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
     }
     // Branches on the material uniform: the same way for every pixel of a draw.
     let surface_bits = u32(material.surface.y + 0.5);
-    var uv = in.uv;
-    if ((surface_bits & SURFACE_UV) != 0u) {
-        uv = surface_uv(in.uv, in.world_pos, in.normal);
-    }
-    var ao = 1.0;
-    if ((surface_bits & SURFACE_OCCLUSION) != 0u) {
-        ao = mix(textureSample(occlusion_tex, samp, uv).r, 1.0, material.surface.z);
-    }
-    let base0 = tint * textureSample(base_tex, samp, uv);
-    let mr = textureSample(mr_tex, samp, uv);
-    let emissive_s = textureSample(emissive_tex, samp, uv);
     var geo = normalize(in.normal);
     if (!front) {
         geo = -geo;
     }
+    var ao = 1.0;
+    var base0 = tint;
+    var mr = vec4<f32>(1.0);
+    var emissive0 = in.emissive.rgb;
     var n0 = geo;
-    let nm = textureSample(normal_tex, samp, uv).xyz;
-    let slopes = normal_slopes(in.world_pos, uv);
-    if ((bits & PARAM_NORMAL_MAP) != 0u) {
-        n0 = perturb_normal(n0, slopes, nm, in.params.z);
+    if (!GAME_OWN_MATERIAL) {
+        var uv = in.uv;
+        if ((surface_bits & SURFACE_UV) != 0u) {
+            uv = surface_uv(in.uv, in.world_pos, in.normal);
+        }
+        if ((surface_bits & SURFACE_OCCLUSION) != 0u) {
+            ao = mix(textureSample(occlusion_tex, samp, uv).r, 1.0, material.surface.z);
+        }
+        base0 = tint * textureSample(base_tex, samp, uv);
+        mr = textureSample(mr_tex, samp, uv);
+        emissive0 = in.emissive.rgb + material.emissive.rgb * textureSample(emissive_tex, samp, uv).rgb;
+        let nm = textureSample(normal_tex, samp, uv).xyz;
+        let slopes = normal_slopes(in.world_pos, uv);
+        if ((bits & PARAM_NORMAL_MAP) != 0u) {
+            n0 = perturb_normal(n0, slopes, nm, in.params.z);
+        }
     }
     // Screen-space changes for edge quality (REN-2), taken here while every pixel of the
     // quad still runs (a game's surface function may discard): the alpha's change for
@@ -1404,7 +1416,7 @@ fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
         clamp(in.params.x * mr.b, 0.0, 1.0),
         clamp(in.params.y * mr.g, 0.045, 1.0),
         n0,
-        in.emissive.rgb + material.emissive.rgb * emissive_s.rgb,
+        emissive0,
         select(0.0, 1.0, (surface_bits & SURFACE_UNLIT) != 0u),
     );
     surface_hook(&s, SurfaceIn(in.world_pos, geo, in.uv, in.color, view.eye.xyz, view.eye.w, in.value));
@@ -1417,7 +1429,7 @@ fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
     var base = s.base_color;
     if (coverage) {
         base.a = clamp((base.a - material.emissive.w) / max(alpha_width, 1e-4) + 0.5, 0.0, 1.0);
-    } else if (base.a < material.emissive.w) {
+    } else if (!GAME_OWN_MATERIAL && base.a < material.emissive.w) {
         discard;
     }
     let metallic = clamp(s.metallic, 0.0, 1.0);
