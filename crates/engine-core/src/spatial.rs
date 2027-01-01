@@ -844,7 +844,7 @@ impl CrowdCopy {
         }
         let [fx, fz] = up_frame(self.up);
         let (x, y, z) = (dot(n, fx), dot(n, cross(fz, fx)).max(0.5 * l), dot(n, fz));
-        let (sin, cos) = self.yaw_degrees.to_radians().sin_cos();
+        let (sin, cos) = libm::sincosf(self.yaw_degrees.to_radians());
         [-(x * cos - z * sin) / y, -(x * sin + z * cos) / y]
     }
 
@@ -853,7 +853,7 @@ impl CrowdCopy {
     pub fn transform(&self) -> [f32; 16] {
         let [fx, fz] = up_frame(self.up);
         let up = crate::vmath::cross(fz, fx);
-        let (sin, cos) = self.yaw_degrees.to_radians().sin_cos();
+        let (sin, cos) = libm::sincosf(self.yaw_degrees.to_radians());
         let s = self.scale;
         let x = |i: usize| s * (fx[i] * cos - fz[i] * sin);
         let z = |i: usize| s * (fx[i] * sin + fz[i] * cos);
