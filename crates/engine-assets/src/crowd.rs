@@ -508,7 +508,10 @@ pub fn card_atlas(bake: &CrowdBake, parts: &[crate::Part]) -> Result<CardAtlas, 
     // up axis at height `y` spans `y cos -+ rho sin` up the cell and `y sin -+ rho cos` toward
     // the camera. Far tighter than the card's whole cylinder: a sword's reach is not at the
     // feet.
-    let angles: Vec<(f32, f32)> = CARD_ELEVATIONS.iter().map(|d| d.to_radians().sin_cos()).collect();
+    let angles: Vec<(f32, f32)> = CARD_ELEVATIONS
+        .iter()
+        .map(|d| libm::sincosf(d.to_radians()))
+        .collect();
     let mut seen = vec![[f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY]; angles.len()];
     // Each part's first slot (a skin's first joint, or its rigid node's slot).
     let mut firsts = Vec::with_capacity(parts.len());
