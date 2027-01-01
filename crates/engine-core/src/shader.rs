@@ -167,6 +167,11 @@ pub struct ShaderOptions {
     /// casts its shadow through the standard pipeline. The renderer holds the shader to it: a
     /// position the function writes is put back.
     pub still: bool,
+    /// `// @own_material` (decision 0994): `surface` makes the material itself. It starts from
+    /// the instance's numbers (color, metallic, roughness, light given off); none of the
+    /// material's images are read and its alpha cutoff cuts nothing, so an opaque shader that
+    /// does not `discard` settles its depth before it runs.
+    pub own_material: bool,
     /// `// @texture texN data` (decision 0596): slot N is read as numbers with `textureLoad`
     /// (any image, 32-bit floats included); `game_samp` may not sample it.
     pub data: [bool; MAX_SHADER_TEXTURES],
@@ -202,6 +207,7 @@ impl ShaderOptions {
                 (Some("sorted"), None) => o.sorted = true,
                 (Some("scene_depth"), None) => o.scene_depth = true,
                 (Some("still"), None) => o.still = true,
+                (Some("own_material"), None) => o.own_material = true,
                 // Snippets (decision 0751): the renderer pastes them; nothing to set here.
                 (Some("include"), _) => continue,
                 (Some("texture"), Some(slot)) => {
@@ -235,7 +241,7 @@ impl ShaderOptions {
                 }
                 _ => {
                     return Err(format!(
-                        "line {}: unknown option `// @{rest}` (use blend opaque|alpha|additive, double_sided, cull front|back, no_shadows, no_fog, backdrop, cut_shadows, sorted, scene_depth, still, texture texN data|layers, include <snippet>)",
+                        "line {}: unknown option `// @{rest}` (use blend opaque|alpha|additive, double_sided, cull front|back, no_shadows, no_fog, backdrop, cut_shadows, sorted, scene_depth, still, own_material, texture texN data|layers, include <snippet>)",
                         n + 1
                     ));
                 }
@@ -267,6 +273,12 @@ impl ShaderOptions {
         if o.still && !o.has_vertex {
             return Err(
                 "`// @still` says that `fn vertex` moves nothing, and this shader has none: leave the line out"
+                    .into(),
+            );
+        }
+        if o.own_material && !o.has_surface {
+            return Err(
+                "`// @own_material` says that `fn surface` makes the material, and this shader has none: leave the line out"
                     .into(),
             );
         }
@@ -356,6 +368,9 @@ mod tests {
         assert!(v.moves_vertices() && !f.moves_vertices());
         assert!(ShaderOptions::parse("// @still\nfn surface() {}").is_err());
         assert!(ShaderOptions::parse("// @still life\nfn vertex() {}").is_err());
+        let own = ShaderOptions::parse("// @own_material\nfn surface() {}").unwrap();
+        assert!(own.own_material);
+        assert!(ShaderOptions::parse("// @own_material\nfn vertex() {}").is_err());
         // REN-15 (decision 0596).
         let t = ShaderOptions::parse(
             "// @cut_shadows\n// @texture tex1 data\n// @texture tex3 data layers\nfn surface() {}",

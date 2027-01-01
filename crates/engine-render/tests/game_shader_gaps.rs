@@ -726,3 +726,136 @@ fn cost_of_cut_shadows_and_levels() {
         levelled - plain
     );
 }
+
+/// Paints every value itself, by the way the surface faces.
+const PAINTED: &str = r#"
+fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
+    (*s).base_color = vec4<f32>(i.normal * 0.5 + 0.5, 1.0);
+    (*s).metallic = 0.0;
+    (*s).roughness = 0.7;
+    (*s).normal = i.normal;
+    (*s).emissive = vec3<f32>(0.0);
+    (*s).unlit = game.params[0].x;
+}
+"#;
+
+/// Changes nothing: the picture is what `Surface` starts as.
+const STARTED: &str = "fn surface(s: ptr<function, Surface>, i: SurfaceIn) {}\n";
+
+/// `asset` drawn with `source`, seen from the front.
+fn front(gpu: &Gpu, asset: &str, source: &str, params: &str, resources: &str) -> Vec<u8> {
+    let ball = model(10, asset, [0.0; 3], [2.0; 3], &shader_on("own", params, ""));
+    let mut sim = scene([0.0, 0.5, 5.0], [0.0; 3], resources, &[ball]);
+    with_shader(&mut sim, "own", source);
+    render(gpu, &sim)
+}
+
+/// `// @own_material` (decision 0994): a shader that sets every value draws the same picture
+/// with and without it, lit or not, on a model whose material has images.
+#[test]
+fn a_shader_that_paints_everything_draws_the_same_with_its_own_material() {
+    let Some(gpu) = gpu() else { return };
+    for unlit in ["0", "1"] {
+        let ball = "assets/material-ball.glb";
+        let plain = front(&gpu, ball, PAINTED, unlit, "");
+        let own = front(&gpu, ball, &format!("// @own_material{PAINTED}"), unlit, "");
+        assert!(plain == own, "the option changed the picture (unlit {unlit})");
+        assert_ne!(rgb(&own, W / 2, H / 2), rgb(&own, 2, 2), "the model is drawn");
+    }
+}
+
+/// `// @own_material`: `Surface` starts from the instance's numbers, so the material's images
+/// do not show, and its alpha cutoff cuts nothing, with coverage or without.
+#[test]
+fn an_own_material_shows_no_images_and_is_not_cut_out() {
+    let Some(gpu) = gpu() else { return };
+    let own = format!("// @own_material\n{STARTED}");
+    let ball = "assets/material-ball.glb";
+    assert!(
+        front(&gpu, ball, STARTED, "", "") != front(&gpu, ball, &own, "", ""),
+        "the ball's images show without the option"
+    );
+    // The fence is a flat panel with slits: how much of the view it covers.
+    let covered = |source: &str, resources: &str| {
+        let px = front(&gpu, "assets/fence.glb", source, "", resources);
+        let sky = rgb(&px, 2, 2);
+        (0..W * H).filter(|i| rgb(&px, i % W, i / W) != sky).count()
+    };
+    let cutouts = r#", "AntiAliasing": {"post": false, "specular": 0.0, "cutouts": true}"#;
+    let (cut, whole) = (covered(STARTED, ""), covered(&own, ""));
+    assert!(whole > cut + cut / 10, "cut {cut} pixels, whole {whole}");
+    assert_eq!(whole, covered(&own, cutouts), "coverage does not cut it either");
+}
+
+/// `// @own_material`: the shader's own `discard` cuts as before, in the picture and, with
+/// `// @cut_shadows`, in the shadow.
+#[test]
+fn an_own_material_shader_still_discards() {
+    let Some(gpu) = gpu() else { return };
+    for cut in [false, true] {
+        let shot = |own: bool| {
+            let mut sim = tree(cut);
+            let lines = [("// @own_material\n", own), ("// @cut_shadows\n", cut)];
+            let options: String = lines.iter().filter(|l| l.1).map(|l| l.0).collect();
+            with_shader(&mut sim, "leaves", &format!("{options}{LEAVES}"));
+            render(&gpu, &sim)
+        };
+        let own = shot(true);
+        assert!(
+            own == shot(false),
+            "the option changed the leaves (cut shadows {cut})"
+        );
+        // Round leaves of 0.21 m stand every 2/3 m; between them the floor shows.
+        let green = |x: f32, z: f32| {
+            let half = 8.0 * 30f32.to_radians().tan(); // the crown is 8 m under the camera
+            let at = |v: f32, mid: f32| (mid + v / half * 90.0).round() as u32;
+            let p = rgb(&own, at(x, 160.0), at(z, 90.0));
+            p[1] > p[0] + 30
+        };
+        assert!(!green(-4.0, 0.0), "the hole is cut");
+        assert!(green(-4.0 + 1.0 / 3.0, 1.0 / 3.0), "the leaf is there");
+    }
+}
+
+/// Costs for decision 0994's record (run by hand: `--ignored --nocapture`): 24 screen-filling
+/// planes, farthest first and nearest first, painted by a shader that reads a material with
+/// images, with and without `// @own_material`, per frame on this machine.
+#[test]
+#[ignore = "a measurement, run by hand"]
+fn cost_of_an_own_material() {
+    let Some(gpu) = gpu() else { return };
+    for nearest_first in [false, true] {
+        let sheets: Vec<String> = (0..24u32)
+            .map(|k| {
+                let depth = if nearest_first { k } else { 23 - k };
+                // Models draw in the order of their ids.
+                let at = [0.0, 6.0 - depth as f32 * 0.2, 0.0];
+                model(
+                    10 + k,
+                    "primitive:plane",
+                    at,
+                    [40.0, 1.0, 40.0],
+                    &shader_on("own", "1", ""),
+                )
+            })
+            .collect();
+        let mut sim = scene(TOP, [0.0; 3], "", &sheets);
+        let mut time = |source: &str| {
+            with_shader(&mut sim, "own", source);
+            let mut off = Offscreen::new(&gpu, 1920, 1080, 4, repo().join("examples"));
+            let frame = extract(&sim.world);
+            for _ in 0..2 {
+                off.render(&gpu, &frame, None).unwrap();
+                off.read_pixels(&gpu).unwrap();
+            }
+            let start = std::time::Instant::now();
+            for _ in 0..5 {
+                off.render(&gpu, &frame, None).unwrap();
+                off.read_pixels(&gpu).unwrap();
+            }
+            start.elapsed().as_secs_f64() * 200.0
+        };
+        let (plain, own) = (time(PAINTED), time(&format!("// @own_material{PAINTED}")));
+        eprintln!("nearest first {nearest_first}: {plain:.1} ms, own material {own:.1} ms a frame");
+    }
+}
