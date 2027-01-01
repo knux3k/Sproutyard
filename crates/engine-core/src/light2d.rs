@@ -216,8 +216,10 @@ mod tests {
         Occluder2dHooks::add(&mut world, hook);
         Occluder2dHooks::add(&mut world, hook);
         assert_eq!(world.resource::<Occluder2dHooks>().0.len(), 1);
-        let mut o = Occluder2d::default();
-        o.points = vec![Default::default(); 2];
+        let mut o = Occluder2d {
+            points: vec![Default::default(); 2],
+            ..Default::default()
+        };
         assert!(check_occluder(&mut o).is_ok());
         o.points[1].x = f32::NAN;
         assert!(check_occluder(&mut o).is_err());
