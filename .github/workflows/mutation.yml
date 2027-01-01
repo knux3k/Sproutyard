@@ -24,8 +24,7 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { crate: engine-net, shard: 0/8 }
-          - { crate: engine-net, shard: 4/8 }
+          - { crate: engine-net, shard: 0/1 }
     env:
       # Optimised tests, with debug assertions and overflow checks kept: the slow suites then
       # finish soon enough to sample these crates at all.
@@ -39,7 +38,7 @@ jobs:
         run: |
           set +e
           cargo mutants -p ${{ matrix.crate }} --no-shuffle --timeout-multiplier 3 --jobs 2 \
-            --shard ${{ matrix.shard }} --sharding round-robin \
+            -f crates/engine-net/src/code_link.rs --features join-code --test-package engine-net,engine-relay \
             --output mutants-out
           echo "exit=$?"
       - name: Summarise the survivors
