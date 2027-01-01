@@ -51,6 +51,20 @@ pub struct GroundRect {
 }
 
 impl GroundRect {
+    /// This changed rectangle as a reader with cells of `cell_mm` must read it again: one cell
+    /// wider on every side (decision 0997). Cells as coarse as a tile's coarse samples get heights
+    /// blended between those samples, so a changed vertex moves them up to a coarse step away,
+    /// which is never more than such a reader's cell.
+    pub fn for_cells(&self, cell_mm: i64) -> GroundRect {
+        let c = cell_mm.max(0);
+        GroundRect {
+            x_mm: self.x_mm.saturating_sub(c),
+            z_mm: self.z_mm.saturating_sub(c),
+            width_mm: self.width_mm.saturating_add(c.saturating_mul(2)),
+            depth_mm: self.depth_mm.saturating_add(c.saturating_mul(2)),
+        }
+    }
+
     /// The smallest rectangle holding both (no overflow: sides saturate).
     pub fn union(&self, o: &GroundRect) -> GroundRect {
         let x0 = self.x_mm.min(o.x_mm);
