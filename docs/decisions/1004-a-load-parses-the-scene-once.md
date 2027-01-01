@@ -15,8 +15,8 @@ parsed that text again.
   `SimSnapshot` with the scene as text.
 - A registry with scene migration steps (0696) writes the text after all, since the steps
   read the document. Entities spawn in id order either way.
-- A save that fails to load no longer reports a line and column: they pointed into text
-  that was never a file.
+- A scene that fails its check is written to text and checked again, so the error names a
+  line and column as before. Only a broken load pays for it.
 
 ## Measured
 

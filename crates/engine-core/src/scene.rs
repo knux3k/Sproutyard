@@ -688,8 +688,9 @@ impl<'r> ValidScene<'r> {
 }
 
 /// [`load`] for a scene already parsed, as a save's load has one (decision 1004): the same
-/// world as loading its text. Only a registry with scene migration steps (decision 0696)
-/// needs the text, since the steps read the document.
+/// world as loading its text. The text is written only for a registry with scene migration
+/// steps (decision 0696), which read the document, and for a scene that fails its check, so
+/// the error names a line and column.
 pub(crate) fn load_parsed(mut scene: Scene, registry: &Registry, world: &mut World) -> Result<()> {
     if registry
         .migrations()
@@ -700,7 +701,11 @@ pub(crate) fn load_parsed(mut scene: Scene, registry: &Registry, world: &mut Wor
     }
     // The order the text would have: entities spawn in id order.
     scene.entities.sort_by_key(|e| e.id);
-    instantiate(validate(&scene, registry, None)?, world)
+    match validate(&scene, registry, None) {
+        Ok(valid) => instantiate(valid, world),
+        // Nothing has been spawned. The same check on the text gives the positions.
+        Err(_) => load(&scene.to_text(), None, registry, world),
+    }
 }
 
 /// Parses, validates and spawns scene text into `world`. `file` is used in errors.
@@ -971,5 +976,23 @@ mod load_parsed_tests {
         registry.init_world(&mut world);
         super::load_parsed(scene, &registry, &mut world).unwrap();
         assert_eq!(world.resource::<crate::builtin::FixedStep>().dt, 0.5);
+    }
+
+    /// A broken parsed scene reports what loading its text would, line and column included.
+    #[test]
+    fn a_broken_parsed_scene_says_where() {
+        let registry = crate::default_registry();
+        let scene = super::parse(
+            r#"{"format":"marionette.scene","version":1,"resources":{},
+                "entities":[{"id":1,"components":{"NoSuchThing":{}}}]}"#,
+        )
+        .unwrap();
+        let text = scene.to_text();
+        let mut world = bevy_ecs::world::World::new();
+        registry.init_world(&mut world);
+        let parsed = super::load_parsed(scene, &registry, &mut world).unwrap_err();
+        let from_text = super::load(&text, None, &registry, &mut world).unwrap_err();
+        assert_eq!(parsed.to_string(), from_text.to_string());
+        assert!(parsed.0[0].line.is_some() && parsed.0[0].column.is_some());
     }
 }
