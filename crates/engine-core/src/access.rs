@@ -399,4 +399,25 @@ mod tests {
         assert_eq!(max_flashes_per_second(&bright, 60.0, 0.1), 0);
         assert_eq!(max_flashes_per_second(&[], 60.0, 0.1), 0);
     }
+
+    #[test]
+    fn a_correction_leaves_greys_and_luminance_counts_every_channel() {
+        for f in [
+            ColorFilter::Protanopia,
+            ColorFilter::Deuteranopia,
+            ColorFilter::Tritanopia,
+        ] {
+            let out = transform(&f.matrix(false), [0.5; 3]);
+            assert!(out.iter().all(|c| (c - 0.5).abs() < 0.02), "{f:?}: {out:?}");
+        }
+        assert!((luminance([1.0; 3]) - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_swing_in_steps_is_measured_from_its_far_end() {
+        // Up 0.15, on up a little, then back 0.11: one flash, although the way back ends
+        // less than 0.1 from where the first step did. The same mirrored.
+        assert_eq!(max_flashes_per_second(&[0.1, 0.25, 0.30, 0.19], 60.0, 0.1), 1);
+        assert_eq!(max_flashes_per_second(&[0.6, 0.45, 0.40, 0.51], 60.0, 0.1), 1);
+    }
 }
