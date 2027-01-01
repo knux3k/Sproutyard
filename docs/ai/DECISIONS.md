@@ -149,5 +149,4 @@ Numbers (decision 0330):
 | 0994 | `// @own_material`: a game shader that makes the whole material starts from the instance's numbers, reads none of the material's images and is not cut by its alpha cutoff, so hidden pixels cost little | accepted |
 | 1002 | Draw hooks and other view-only work get the eye of the camera the frame is drawn from (`extract_for`); without a name, the window's camera, not the lowest id | accepted |
 | 1003 | Scatter saves changed cells in at most 64 parts per scatter (older one-cell parts still load); `Registry::add_parts_first` | accepted |
-| 1003 | Scatter saves changed cells in at most 64 parts per scatter (older one-cell parts still load); `Registry::add_parts_first` | accepted |
 | 1004 | A load hands its parsed scene to the world instead of writing it to text and parsing it again; the public text paths stay | accepted |
