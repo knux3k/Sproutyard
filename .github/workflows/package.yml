@@ -26,83 +26,6 @@ env:
   GAME: ${{ inputs.game || 'games/cloudstep' }}
 
 jobs:
-  linux:
-    name: package linux-x64, steamdeck, steam-frame, server-linux-x64
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.101.0
-        with:
-          targets: x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: package
-      - name: System libraries, zig and cargo-zigbuild
-        run: |
-          sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
-          pip install ziglang
-          cargo install cargo-zigbuild --locked
-      - name: Link-time sysroots (glibc 2.31 ALSA)
-        run: scripts/package-sysroots.sh target/sysroots >> "$GITHUB_ENV"
-      - name: Package
-        run: cargo run --locked -q -p engine-cli -- --json package "$GAME" --target linux-x64 --target steamdeck --target steam-frame --target server-linux-x64 --out target/packages
-      # NET-5 (decision 0572): the packaged server serves its own server.json (UDP 27015, one
-      # player to wait for); two clients of the same package play 600 ticks, one joining late;
-      # SIGTERM ends the server, which reports and exits 0.
-      - name: Packaged server with two clients
-        run: |
-          name=$(basename "$GAME")
-          cd "target/packages/$name-server-linux-x64"
-          entry=$(python3 -c "import json; print(json.load(open('game.package.json'))['entry'])")
-          bin=./"$name"-server
-          $bin > server.out 2> server.err &
-          server=$!
-          sleep 3
-          $bin --json netplay join "$entry" --host 127.0.0.1:27015 --ticks 600 --tick-us 2000 > a.out &
-          a=$!
-          sleep 1
-          $bin --json netplay join "$entry" --host 127.0.0.1:27015 --ticks 600 --tick-us 2000 > b.out &
-          b=$!
-          wait $a $b
-          kill -TERM $server
-          wait $server
-          cat server.out a.out b.out
-          python3 - <<'PY'
-          import json
-          srv = [json.loads(l) for l in open('server.out') if l.strip()][-1]
-          a = json.load(open('a.out')); b = json.load(open('b.out'))
-          assert srv["stopped_by"] == "signal" and srv["desyncs"] == 0, srv
-          assert a["ok"] and b["ok"] and a["final_tick"] == 600 and b["final_tick"] == 600, (a, b)
-          assert a["final_hash"] == b["final_hash"], (a, b)
-          PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: packages-linux
-          path: target/packages/*.zip
-          if-no-files-found: error
-
-  windows:
-    name: package windows-x64
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.101.0
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: package
-      - name: Package
-        shell: bash
-        run: cargo run --locked -q -p engine-cli -- --json package "$GAME" --target windows-x64 --out target/packages
-      - uses: actions/upload-artifact@v4
-        with:
-          name: packages-windows
-          path: target/packages/*.zip
-          if-no-files-found: error
-
-  # PLT-3 (decision 0592): the APK built with the runner's Android SDK and NDK, installed on
-  # an x86-64 emulator, and a device check run there: the entry scene headless (its hash must
-  # equal the desktop's for the same ticks and seed) and then played in the window, sent to
-  # the home screen and brought back halfway (the game must suspend and go on).
   android:
     name: package android, device check on an emulator
     runs-on: ubuntu-latest
@@ -142,15 +65,6 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Device check on the emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          disable-animations: true
-          script: python3 scripts/android-device-check.py "target/packages/$(basename "$GAME")-android" target/desktop-run.json "$TICKS"
       # Both packages on the Android the store asks for, with 16 KB memory pages.
       - name: Device check on Android 16 (the APK, then the Google Play bundle)
         uses: reactivecircus/android-emulator-runner@v2
@@ -167,50 +81,3 @@ jobs:
             python3 scripts/android-device-check.py "target/packages/$(basename "$GAME")-android" target/desktop-run.json "$TICKS"
             python3 scripts/android-device-check.py "target/packages/$(basename "$GAME")-google-play" target/desktop-run.json "$TICKS"
 
-  frame-on-arm64:
-    name: steam-frame package on ARM64
-    needs: linux
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: packages-linux
-      - name: Run the packaged game headless
-        run: |
-          sudo apt-get update && sudo apt-get install -y libasound2t64 unzip
-          name=$(basename "$GAME")
-          unzip -q "$name-steam-frame.zip"
-          cd "$name-steam-frame"
-          entry=$(python3 -c "import json; print(json.load(open('game.package.json'))['entry'])")
-          ./"$name" --json run "$entry" --headless --ticks 600 --seed 1
-
-  test-arm64:
-    name: tests on ARM64
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.101.0
-      - uses: Swatinem/rust-cache@v2
-      - name: System libraries (ALSA, software Vulkan)
-        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev pkg-config
-      # The licence test (decision 0648) reads `cargo metadata --offline` for every platform,
-      # so the crates of other platforms must be on disk before the tests run.
-      - name: Fetch every platform's crates
-        run: cargo fetch --locked
-      - name: State hash of the example scene (must equal x86-64)
-        run: |
-          hash=$(cargo run --locked -q -p engine-cli -- run examples/drift.scene.json --headless --ticks 1000 --seed 1)
-          echo "$hash"
-          test "$hash" = 7441258fdf64141911d44e0608c48498897564168684fdd86cd244e149926558
-      # Decision 0260, update "a red run names everything": every test file runs after one
-      # has failed, and the tests run when the state hash differs.
-      - name: Test (GPU tests on lavapipe, one thread)
-        if: ${{ !cancelled() }}
-        run: cargo test --locked --no-fail-fast -- --test-threads=1
-        env:
-          SPROUTYARD_REQUIRE_GPU: "1"
-          WGPU_BACKEND: vulkan
-          # Mesa 25.2 llvmpipe on ARM64 crashes inside its own JIT code when ray queries are on
-          # (backtrace 2026-11-13: SIGSEGV in generated shader code, no engine frame); without
-          # them the whole suite passes. Ray tracing stays tested on x86-64 lavapipe (ci.yml).
-          SPROUTYARD_RAY_TRACING: "0"

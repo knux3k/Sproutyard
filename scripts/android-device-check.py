@@ -210,6 +210,9 @@ def check_device(log):
         if gone >= 2:
             print("the app's process is gone without a result or a crash log")
             break
+        used = adb("shell", "dumpsys", "meminfo", app_id, check=False).stdout.decode(errors="replace")
+        free = adb("shell", "cat", "/proc/meminfo", check=False).stdout.decode(errors="replace")
+        print("MEM", next((l.strip() for l in used.splitlines() if "TOTAL PSS" in l), "?"), "|", " ".join(" ".join(free.splitlines()[1:3]).split()))
         phase = app_file(app_id, "check-phase.json") or ""
         if window_since is None and '"window"' in phase:
             window_since = time.monotonic()
