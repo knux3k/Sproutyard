@@ -137,7 +137,7 @@ save = ["dep:engine-save"]
 # Co-op networking (lockstep, transports, lobbies), achievements and cloud files: the
 # `NetModule` and the net_simulate and achievements_check operations (decision 0210). The
 # Steam backend is a separate crate a game adds itself (decision 0212).
-netplay = ["dep:engine-net", "dep:engine-platform"]
+netplay = ["dep:engine-net", "engine-net/join-code", "dep:engine-platform"]
 # The game starter: a brief or a prompt to a playable, tested project (game_* operations).
 starter = ["script", "pool", "generate", "dep:engine-starter", "dep:engine-synth"]
 # Widget panels (labels, buttons, toggles, sliders, bars, lists) on the screen and in the 3D

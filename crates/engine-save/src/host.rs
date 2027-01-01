@@ -307,6 +307,13 @@ impl SaveHost {
         events
     }
 
+    /// Instead of [`SaveHost::after_step`] while another machine owns the world (a player in a
+    /// session, decision 0817): what it asks to save or load is the host's to do, now and
+    /// later.
+    pub fn pass(&mut self, sim: &Sim) {
+        self.events_seen = sim.events().end();
+    }
+
     /// After each tick: queues the saves it asked for (and due autosaves), then honours its
     /// last load request, collects finished writes and refreshes the slot list when anything
     /// changed. Returns the input events to queue (slot actions and the load answer).

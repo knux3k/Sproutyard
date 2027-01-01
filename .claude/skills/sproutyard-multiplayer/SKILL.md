@@ -26,7 +26,11 @@ input into a frame, clients run frames in order, state hashes are compared every
 4. Always-on host with no player: `serve.md`.
 5. Add a stability mode for the scene like any other.
 
-## Wire it in the game's Rust code
+## Host and join from the game's own menus
+
+Window, headset or neither: one Rust function and the session type: `sessions.md`.
+
+## Wire the parts yourself
 
 - Engine: add `engine_net::NetModule` (`Engine::builder().module(...)`).
 - Transport: `Endpoint::new(UdpDatagram::bind(addr))` for LAN, `engine_net::LoopbackNet` for tests and
@@ -34,10 +38,7 @@ input into a frame, clients run frames in order, state hashes are compared every
   `engine_net::Conditioned::new(socket, link, seed)` (call `set_now` each poll) to test over a bad network.
 - Lobbies: the `engine_net::Lobbies` trait (`engine_net::LocalLobbies` in process, `engine_steam::SteamLobbies`). The lobby owner is the
   host; members become clients.
-- Each fixed step. Host: `poll`, `set_local`, `next_frame`, `apply_frame` then `Sim::step`,
-  `record_hash` when `should_hash`, `provide_snapshot` when `needs_snapshot`, `flush`.
-  Client: `poll`, `set_local`, run `frames_due` frames the same way, `flush`; on
-  `SessionEvent::Welcomed` with a snapshot, `restore_snapshot` first.
+- Each fixed step of `engine_net::Host` and `engine_net::Client`: the end of `sessions.md`.
 - Lockstep input takes a round trip: move the local avatar outside the sim, or use rollback.
 
 ## Fast action: rollback
@@ -64,6 +65,7 @@ LAN: `engine_net::LanBeacon` (host), `engine_net::LanBrowser` (join page).
 
 - `desync.md`: desync reports (the first tick, component and field two peers differ in).
 - `platform.md`: achievements, stats, leaderboards, cloud saves and Steam setup.
-- `serve.md`: the dedicated server, its package target.
+- `sessions.md`: sessions in a window or headset, from the game's menus.
+- `serve.md`: the dedicated server, game speed, slow players.
 - `rollback.md`: rollback sessions and the duel example.
-- `migration.md`: the host leaves (the lowest slot takes over), a dropped player rejoins.
+- `migration.md`: the host leaves, a dropped player rejoins, all go back to a save.

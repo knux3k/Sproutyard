@@ -1,0 +1,16 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "host": { "bindings": [{ "input": "key:KeyH", "scale": 1 }] },
+    "join": { "bindings": [{ "input": "key:KeyJ", "scale": 1 }] },
+    "leave": { "bindings": [{ "input": "key:KeyL", "scale": 1 }] },
+    "rejoin": { "bindings": [{ "input": "key:KeyR", "scale": 1 }] },
+    "walk": {
+      "bindings": [
+        { "input": "key:KeyD", "scale": 1 },
+        { "input": "key:KeyA", "scale": -1 }
+      ]
+    }
+  }
+}

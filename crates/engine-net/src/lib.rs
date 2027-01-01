@@ -17,6 +17,10 @@
 //! - [`sim`]: frames onto a [`engine_core::Sim`] (per-player actions `p<slot>.<action>`,
 //!   the `NetPlayers` resource, snapshots as bytes).
 //! - [`desync`]: desync reports: what a peer keeps, bundles, and the comparison of two.
+//! - [`HostPace`]: when the host's next tick is due, at the speed the game asks;
+//!   [`SessionRecording`]: the frames a peer ran, to run again (decision 0819).
+//! - `session` (feature `join-code`): all of it behind one type a game's menus talk to
+//!   (decision 0817); `link` is the UDP socket or room it runs over.
 //! - [`Lobbies`]: gathering players; [`LocalLobbies`] in process.
 //! - [`meet`], [`code_link`] (feature `join-code`), [`nat`]: connecting by join code
 //!   through a relay, direct where the home routers allow it, encrypted end to end
@@ -34,6 +38,8 @@ pub mod desync;
 pub mod fields;
 pub mod hosted;
 pub mod lan;
+#[cfg(feature = "join-code")]
+pub mod link;
 pub mod lobby;
 pub mod lockstep;
 pub mod loopback;
@@ -41,9 +47,14 @@ pub mod meet;
 pub mod nat;
 #[cfg(feature = "join-code")]
 pub mod noise;
+pub mod pace;
+pub mod packer;
+pub mod recording;
 pub mod reliable;
 pub mod rollback;
 pub mod rollback_sim;
+#[cfg(feature = "join-code")]
+pub mod session;
 pub mod sim;
 pub mod simulate;
 pub mod stream;
@@ -56,14 +67,21 @@ pub use fields::{FieldCodec, FieldError, ReplicatedType, ReplicationList};
 pub use hosted::{HostedConfig, HostedEvent, HostedGuest, HostedHost, LeaveReason};
 pub use lan::{LanBeacon, LanBrowser, LanGame};
 pub use lobby::{Lobbies, LobbyEvent, LobbyId, LobbyInfo, LocalLobbies, Visibility};
-pub use lockstep::{Client, Frame, Host, LockstepConfig, RosterEvent, SessionEvent};
+pub use lockstep::{Client, Frame, Host, Lag, LockstepConfig, RosterEvent, SessionEvent};
 pub use loopback::{LinkConditions, LoopbackNet, LoopbackSocket};
+pub use pace::HostPace;
+pub use recording::SessionRecording;
 pub use reliable::{DEFAULT_MAX_MESSAGE, Endpoint};
 pub use rollback::{RollbackConfig, RollbackEvent, RollbackSession, RollbackStats, Step};
 pub use rollback_sim::{EffectFeed, Effects, RollbackSim};
+#[cfg(feature = "join-code")]
+pub use session::{
+    HostAt, JoinAt, MakeSessionFn, Session, SessionFn, SessionNews, SessionOptions, SessionPhase,
+    SessionPlayer,
+};
 pub use sim::{
     NetModule, NetPlayers, apply_frame, decode_snapshot, encode_snapshot, module_names, player_action,
-    restore_snapshot,
+    restore_snapshot, resume_from, resume_session,
 };
 pub use simulate::{
     NetMode, PeerReport, RollbackReport, SimulateOptions, SimulateReport, simulate, simulate_each,

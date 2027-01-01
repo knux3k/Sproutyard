@@ -71,10 +71,14 @@ impl XrHooks for Headset {
         }
         self.live.queue(sim, &poses)
     }
-    fn tick(&mut self, _sim: &mut Sim) {
+    fn run_tick(&mut self, sim: &mut Sim, due: bool) -> bool {
+        WindowHooks::run_tick(&mut self.live, sim, due)
+    }
+    fn tick(&mut self, sim: &mut Sim) {
+        WindowHooks::tick(&mut self.live, sim);
         #[cfg(feature = "studio")]
         if let Some(c) = self.create.as_mut() {
-            c.tick(_sim);
+            c.tick(sim);
         }
     }
     fn gaze_wanted(&self) -> bool {

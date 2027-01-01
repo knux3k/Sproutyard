@@ -35,6 +35,16 @@
 //! by snapshot. The token tells slots apart; it is not a password (nothing in lockstep is
 //! authenticated).
 //!
+//! Lag (decision 0819): every `INPUTS` says how many received ticks the client has not run
+//! yet and what its last ticks cost, so the host knows who cannot keep up
+//! ([`SessionEvent::Behind`], [`Host::lag`]) and lets go of a player who falls
+//! [`LockstepConfig::max_lag_ticks`] further behind than it has been.
+//!
+//! Going back together (decision 0819, [`Host::resume_from`]): the host restores an earlier
+//! state and every peer gets it as a resync. Ticks are then made a second time, so frames,
+//! welcomes and `RESUME` carry a line number (how often the session went back): a client
+//! never runs a frame of one line on the state of another.
+//!
 //! Wire messages (first byte is the kind):
 //! - channel 0, unreliable: `FRAMES` host to client, `INPUTS` client to host (a welcome
 //!   number at the end: the host reads a client's progress only from the welcome it last
@@ -42,6 +52,7 @@
 //! - channel 1, reliable: `HELLO` (a second byte of 1: a watcher; 2 and a token: a rejoin),
 //!   `WELCOME` (rejoin token, welcome number and, with a snapshot, the roster at the end),
 //!   `HASH`, `BYE`, `DESYNC` host to client (the tick whose hash differed, decision 0575),
+//!   `NAMES` host to client (what each player is called, decision 0817),
 //!   `RESUME` client to its new host (slot, next tick, token), `REFUSE` host to client (the
 //!   host's build tag, decision 0618). A `HELLO` ends with the sender's build tag (length and
 //!   bytes) when it has one; the host answers a different tag with `REFUSE` and no slot. A peer of an older build
@@ -73,6 +84,8 @@ const RESUME: u8 = 8;
 const REFUSE: u8 = 9;
 /// A piece of a snapshot too large for its welcome (decision 0815).
 const SNAPSHOT_PART: u8 = 10;
+/// Who sits in which slot, by the names the players gave (decision 0817).
+const NAMES: u8 = 11;
 
 const CH_FAST: u8 = 0;
 const CH_CONTROL: u8 = 1;
@@ -118,6 +131,8 @@ pub const MAX_SNAPSHOT_BYTES: usize = 64 << 20;
 const PROGRESS_STEP: u64 = 64 * 1024;
 /// The round-trip guess before a client has confirmed anything.
 const SRTT_START: Micros = 200_000;
+/// A client's tick cost travels in this many microseconds a step (`u16`: up to 0.65 s).
+const TICK_COST_UNIT: Micros = 10;
 /// Hashes kept from peers that the host has not reached yet, and the bytes of one.
 const MAX_THEIR_HASHES: usize = 256;
 const MAX_HASH_LEN: usize = 64;
@@ -167,6 +182,16 @@ pub struct LockstepConfig {
     /// 5 Mbit/s link; at 60 flushes a second at most 245,760 go (one part a flush).
     #[serde(skip_serializing_if = "is_default_rate")]
     pub snapshot_rate: u32,
+    /// A player this many ticks behind, not counting frames still on their way, is reported
+    /// ([`SessionEvent::Behind`], decision 0819); 0 reports none. The default, 45, is three
+    /// quarters of a second.
+    #[serde(skip_serializing_if = "is_default_behind")]
+    pub behind_ticks: u64,
+    /// A client that falls this many ticks further behind than it was at its best since its
+    /// welcome is dropped (decision 0819), so a joiner with much to run is not. 0: only the
+    /// session's own limit, 65,536 ticks. The default, 1,800, is 30 seconds.
+    #[serde(skip_serializing_if = "is_default_max_lag")]
+    pub max_lag_ticks: u64,
 }
 
 /// The default [`LockstepConfig::snapshot_rate`].
@@ -174,6 +199,19 @@ pub const SNAPSHOT_RATE: u32 = 250_000;
 
 fn is_default_rate(v: &u32) -> bool {
     *v == SNAPSHOT_RATE
+}
+
+/// The default [`LockstepConfig::behind_ticks`].
+pub const BEHIND_TICKS: u64 = 45;
+/// The default [`LockstepConfig::max_lag_ticks`].
+pub const MAX_LAG_TICKS: u64 = 1_800;
+
+fn is_default_behind(v: &u64) -> bool {
+    *v == BEHIND_TICKS
+}
+
+fn is_default_max_lag(v: &u64) -> bool {
+    *v == MAX_LAG_TICKS
 }
 
 impl Default for LockstepConfig {
@@ -191,6 +229,8 @@ impl Default for LockstepConfig {
             content: String::new(),
             streams: Vec::new(),
             snapshot_rate: SNAPSHOT_RATE,
+            behind_ticks: BEHIND_TICKS,
+            max_lag_ticks: MAX_LAG_TICKS,
         }
     }
 }
@@ -261,6 +301,23 @@ pub enum SessionEvent {
     /// from the host `peer`; `Welcomed` follows the last. Host: `done` bytes of `total` went
     /// to the transport for the joining `peer`. Reported every 64 KiB and at the end.
     JoinProgress { peer: PeerId, done: u64, total: u64 },
+    /// A player's machine does not keep up (decision 0819): `ticks` ticks it has not run.
+    /// Host: of the player in `slot` (one that just joined and still runs what it missed
+    /// counts too). Client: of this player itself, so its game can draw less or say so.
+    Behind { slot: u8, ticks: u64 },
+    /// The player in `slot`, reported [`SessionEvent::Behind`] before, is back in step.
+    Caught { slot: u8 },
+}
+
+/// How far a client is behind (decision 0819, [`Host::lag`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Lag {
+    /// Ticks the host has made and this client has not run, as of its last packet.
+    pub ticks: u64,
+    /// What its last ticks cost it, in microseconds ([`Client::note_tick`]; 0: not said).
+    pub tick_us: Micros,
+    /// It is reported [`SessionEvent::Behind`] now.
+    pub behind: bool,
 }
 
 /// Why a peer with other content is refused.
@@ -269,24 +326,49 @@ pub const OTHER_CONTENT: &str = "another set of mods";
 pub const SESSION_FULL: &str = "the session is full";
 /// Why a peer is refused when it speaks another version of this protocol (decision 0812).
 pub const OTHER_VERSION: &str = "another version of the session protocol";
+/// Why a player is dropped who fell too far behind (decision 0819).
+pub const TOO_FAR_BEHIND: &str = "this machine fell too far behind";
 /// The version of the frames, inputs and hellos below, sent at the end of every `HELLO`.
 /// 2: streams in frames and inputs, frames sent newest first (decision 0812). A hello without
-/// it comes from a build before that.
-pub const SESSION_VERSION: u8 = 2;
+/// it comes from a build before that. 3: lag in inputs, line numbers, a welcome number in
+/// hashes (decision 0819). 4: a player's name after the version, and the names of all
+/// (decision 0817).
+pub const SESSION_VERSION: u8 = 4;
+/// Most bytes of a player's name in a session ([`clean_name`]).
+pub const MAX_NAME: usize = 48;
+
+/// A player's name as a session carries it: control characters gone, no spaces around it, at
+/// most [`MAX_NAME`] bytes, cut between characters. Nobody checks that it is true or unique.
+pub fn clean_name(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.trim().chars().filter(|c| !c.is_control()) {
+        if out.len() + c.len_utf8() > MAX_NAME {
+            break;
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn read_name(r: &mut Reader) -> Option<String> {
+    r.bytes().map(|b| clean_name(&String::from_utf8_lossy(b)))
+}
 
 /// A `HELLO`: `second` 0 joins, 1 watches, 2 rejoins with `token`; then the build tag, the
-/// content (the active mod set's id, decision 0620, may be empty) and [`SESSION_VERSION`].
+/// content (the active mod set's id, decision 0620, may be empty), [`SESSION_VERSION`] and
+/// the player's name (may be empty).
 /// Every field is always written since version 2, so a host tells an older peer by the
 /// missing version byte.
-fn hello(second: u8, token: Option<u64>, build: &str, content: &str) -> Vec<u8> {
+fn hello(second: u8, token: Option<u64>, cfg: &LockstepConfig, name: &str) -> Vec<u8> {
     let mut w = Writer::with(HELLO);
     w.u8(second);
     if let Some(t) = token {
         w.u64(t);
     }
-    w.bytes(build.as_bytes())
-        .bytes(content.as_bytes())
-        .u8(SESSION_VERSION);
+    w.bytes(cfg.build.as_bytes())
+        .bytes(cfg.content.as_bytes())
+        .u8(SESSION_VERSION)
+        .bytes(name.as_bytes());
     w.buf
 }
 
@@ -430,19 +512,30 @@ fn stamp(batches: &mut VecDeque<Vec<(u16, f32)>>, slot: u8, out: &mut Vec<(u8, u
 }
 
 /// Bytes of a `FRAMES` message before its first frame.
-const FRAMES_HEADER: usize = 15;
+const FRAMES_HEADER: usize = 17;
 
-/// The start of a `FRAMES` message: the next input batch expected, then `count` frames from
-/// tick `first`.
-fn frames_header(next_seq: u32, first: u64, count: u16) -> Writer {
+/// The start of a `FRAMES` message: the next input batch expected, then `count` frames of
+/// `line` from tick `first`.
+fn frames_header(next_seq: u32, line: u16, first: u64, count: u16) -> Writer {
     let mut w = Writer::with(FRAMES);
-    w.u32(next_seq).u64(first).u16(count);
+    w.u32(next_seq).u16(line).u64(first).u16(count);
     w
+}
+
+/// Whether `line` comes after `than` (line numbers wrap).
+fn later_line(line: u16, than: u16) -> bool {
+    line != than && line.wrapping_sub(than) < u16::MAX / 2
 }
 
 /// As many frames from tick `first` (before `end`) as fit a datagram, and the tick after
 /// them.
-fn frames_packet(frames: &BTreeMap<u64, Vec<u8>>, first: u64, end: u64, next_seq: u32) -> (Vec<u8>, u64) {
+fn frames_packet(
+    frames: &BTreeMap<u64, Vec<u8>>,
+    line: u16,
+    first: u64,
+    end: u64,
+    next_seq: u32,
+) -> (Vec<u8>, u64) {
     let mut size = FRAMES_HEADER;
     let mut count = 0u16;
     for f in frames.range(first..end.max(first)).map(|(_, f)| f) {
@@ -452,7 +545,7 @@ fn frames_packet(frames: &BTreeMap<u64, Vec<u8>>, first: u64, end: u64, next_seq
         size += f.len();
         count += 1;
     }
-    let mut w = frames_header(next_seq, first, count);
+    let mut w = frames_header(next_seq, line, first, count);
     for f in frames.range(first..).map(|(_, f)| f).take(usize::from(count)) {
         w.raw(f);
     }
@@ -467,14 +560,14 @@ fn send_frames(
     t: &mut dyn Transport,
     peer: PeerId,
     r: &mut Remote,
-    frames: &BTreeMap<u64, Vec<u8>>,
+    (line, frames): (u16, &BTreeMap<u64, Vec<u8>>),
     mut from: u64,
     end: u64,
     packets: usize,
 ) -> (usize, u64) {
     let mut sent = 0;
     while sent < packets {
-        let (packet, next) = frames_packet(frames, from, end, r.next_seq);
+        let (packet, next) = frames_packet(frames, line, from, end, r.next_seq);
         if next > from || sent == 0 {
             let _ = t.send(peer, Delivery::Unreliable, CH_FAST, &packet);
             sent += 1;
@@ -487,7 +580,7 @@ fn send_frames(
             None => break,
             Some(f) if FRAMES_HEADER + f.len() > MAX_UNRELIABLE => {
                 if from >= r.large_from {
-                    let mut w = frames_header(r.next_seq, from, 1);
+                    let mut w = frames_header(r.next_seq, line, from, 1);
                     w.raw(f);
                     let _ = t.send(peer, Delivery::Reliable, CH_FAST, &w.buf);
                     r.large_from = from + 1;
@@ -629,6 +722,14 @@ struct Remote {
     resent: bool,
     /// A snapshot on its way in parts.
     upload: Option<Upload>,
+    /// The next tick it has to run and what its ticks cost, as its `INPUTS` say; `None` until
+    /// the first since its last welcome (decision 0819).
+    ran: Option<u64>,
+    tick_us: Micros,
+    /// The fewest ticks it was behind since that welcome.
+    best_lag: u64,
+    /// It is reported behind.
+    behind: bool,
 }
 
 /// A snapshot sent to one client in parts, paced by [`LockstepConfig::snapshot_rate`].
@@ -670,7 +771,23 @@ impl Remote {
             fill: None,
             resent: false,
             upload: None,
+            ran: None,
+            tick_us: 0,
+            best_lag: u64::MAX,
+            behind: false,
         }
+    }
+
+    /// Starts sending from `tick`, whatever was sent or confirmed before.
+    fn restart_at(&mut self, tick: u64) {
+        self.needed = tick;
+        self.next_send = tick;
+        self.sent_from = [tick; FRAME_REPEATS - 1];
+        self.gap_end = 0;
+        self.fill = None;
+        self.large_from = tick;
+        self.ran = None;
+        self.best_lag = u64::MAX;
     }
 }
 
@@ -695,6 +812,8 @@ pub struct Host {
     /// The last value stamped for each (slot, stream): a stream is stamped only when it
     /// changes.
     stamped: BTreeMap<(u8, u8), StreamValue>,
+    /// How often the session went back to an earlier state (decision 0819).
+    line: u16,
     remotes: BTreeMap<PeerId, Remote>,
     slots: BTreeMap<u8, PeerId>,
     frames: BTreeMap<u64, Vec<u8>>,
@@ -730,6 +849,14 @@ pub struct Host {
     pending_first: Option<Vec<RosterEvent>>,
     /// Peers dropped, for [`Host::end_streams`].
     gone: Vec<PeerId>,
+    /// Names by slot (decision 0817), those of peers who said hello and have no slot yet, and
+    /// whether the clients still have to hear of a change. Not part of the simulation.
+    names: BTreeMap<u8, String>,
+    said_names: BTreeMap<PeerId, String>,
+    names_changed: bool,
+    /// Hashes compared with a client's, and those that differed.
+    compared: u64,
+    differed: u64,
 }
 
 impl Host {
@@ -790,8 +917,14 @@ impl Host {
             now: 0,
             pending_first: None,
             gone: Vec::new(),
+            names: BTreeMap::new(),
+            said_names: BTreeMap::new(),
+            names_changed: false,
+            compared: 0,
+            differed: 0,
             local_streams: Vec::new(),
             stamped: BTreeMap::new(),
+            line: 0,
             made: BTreeMap::new(),
         }
     }
@@ -839,6 +972,8 @@ impl Host {
         };
         r.epoch = r.epoch.wrapping_add(1);
         r.upload = None;
+        r.ran = None;
+        r.best_lag = u64::MAX;
         let mut w = Writer::with(WELCOME);
         w.u8(r.slot).u64(start);
         match (snapshot, shared) {
@@ -869,6 +1004,7 @@ impl Host {
         } else {
             w.u8(0);
         }
+        w.u16(self.line);
         self.outbox.push((peer, w.buf));
     }
 
@@ -903,6 +1039,66 @@ impl Host {
     /// slowest one has got. `None` with no clients.
     pub fn slowest_needed(&self) -> Option<u64> {
         self.remotes.values().map(|r| r.needed).min()
+    }
+
+    /// How far the player in `slot` is behind, as its last packet says (decision 0819).
+    /// `None` for the host's own slot, an empty one, and a player whose join is not complete.
+    pub fn lag(&self, slot: u8) -> Option<Lag> {
+        let r = self.remotes.get(self.slots.get(&slot)?)?;
+        Some(Lag {
+            ticks: self.next_tick.saturating_sub(r.ran?),
+            tick_us: r.tick_us,
+            behind: r.behind,
+        })
+    }
+
+    /// The name of the host's own player ([`clean_name`]); nothing for a host without a slot.
+    pub fn set_name(&mut self, name: &str) {
+        if self.plays() {
+            self.names.insert(self.local_slot, clean_name(name));
+            self.names_changed = true;
+        }
+    }
+
+    /// What the players call themselves, by slot; a player who gave no name is not in it.
+    pub fn names(&self) -> &BTreeMap<u8, String> {
+        &self.names
+    }
+
+    /// A player who said hello takes `slot`.
+    fn name_slot(&mut self, slot: u8, peer: PeerId) {
+        self.names.remove(&slot);
+        if let Some(n) = self.said_names.remove(&peer).filter(|n| !n.is_empty()) {
+            self.names.insert(slot, n);
+        }
+        self.names_changed = true;
+    }
+
+    /// How many state hashes of clients were compared with this host's, and how many of them
+    /// differed.
+    pub fn hashes_compared(&self) -> (u64, u64) {
+        (self.compared, self.differed)
+    }
+
+    /// Ends the session for this host: every client hears it at the next [`Host::flush`], and
+    /// with [`LockstepConfig::host_migration`] the lowest slot left takes over at once instead
+    /// of after the time-out (decision 0817). Make no more frames.
+    pub fn leave(&mut self) {
+        for &peer in self.remotes.keys() {
+            self.outbox.push((peer, vec![BYE]));
+        }
+    }
+
+    /// Sends the player in `slot` the host's state again, off the tick as for a join
+    /// ([`Host::begin_snapshot`]), for example after a desync.
+    pub fn resync_later(&mut self, slot: u8) {
+        if let Some(peer) = self.slots.get(&slot).copied()
+            && self.remotes.contains_key(&peer)
+            && !self.awaiting_snapshot.contains(&peer)
+            && !self.making.iter().any(|(_, peers)| peers.contains(&peer))
+        {
+            self.awaiting_snapshot.push(peer);
+        }
     }
 
     /// Occupied slots and their peers.
@@ -974,6 +1170,8 @@ impl Host {
                 return; // nothing in the roster to undo
             }
             self.slots.remove(&r.slot);
+            self.names.remove(&r.slot);
+            self.names_changed = true;
             self.leaves.push(r.slot);
             if self.cfg.rejoin_grace_us > 0 {
                 self.reserved.insert(
@@ -1031,9 +1229,15 @@ impl Host {
                     }
                     return;
                 }
+                let name = read_name(&mut r).unwrap_or_default();
                 if let Some(rem) = self.remotes.get_mut(&from) {
                     if !rem.greeted {
                         rem.greeted = true; // it was in the starting list
+                        let slot = rem.slot;
+                        if slot != WATCHER_SLOT {
+                            self.said_names.insert(from, name);
+                            self.name_slot(slot, from);
+                        }
                         return;
                     }
                     // Its game was started again at the same address, before the host noticed
@@ -1050,6 +1254,7 @@ impl Host {
                     if from == self.local {
                         return;
                     }
+                    self.say_name(from, name);
                     if let Some(slot) = self.reserved_for(from, token) {
                         if !self.rejoins.iter().any(|(p, _)| *p == from) {
                             self.rejoins.push((from, slot));
@@ -1060,13 +1265,20 @@ impl Host {
                 }
             }
             (CH_CONTROL, Some(HASH)) => {
-                let Some(slot) = self.remotes.get(&from).map(|r| r.slot) else {
+                // One from before the last welcome, or while the session goes back, is of a
+                // state this peer no longer has.
+                let Some((slot, epoch)) = self
+                    .remotes
+                    .get(&from)
+                    .filter(|r| r.resumed)
+                    .map(|r| (r.slot, r.epoch))
+                else {
                     return;
                 };
-                let (Some(tick), Some(h)) = (r.u64(), r.bytes()) else {
+                let (Some(tick), Some(h), Some(theirs)) = (r.u64(), r.bytes(), r.u32()) else {
                     return;
                 };
-                if h.len() > MAX_HASH_LEN {
+                if h.len() > MAX_HASH_LEN || theirs != epoch {
                     return;
                 }
                 self.their_hashes.insert((tick, from), (slot, h.to_vec()));
@@ -1080,14 +1292,32 @@ impl Host {
                 self.joins.retain(|p| *p != from);
                 self.watch_joins.retain(|p| *p != from);
                 self.rejoins.retain(|(p, _)| *p != from);
+                self.said_names.remove(&from);
             }
             (CH_CONTROL, Some(RESUME)) => {
-                let (Some(slot), Some(tick), Some(token)) = (r.u8(), r.u64(), r.u64()) else {
+                let (Some(slot), Some(tick), Some(token), Some(line)) = (r.u8(), r.u64(), r.u64(), r.u16())
+                else {
                     return;
                 };
+                // A tick of another line is not one of ours: no frames lead on from it.
+                let tick = (line == self.line).then_some(tick);
+                if !self.remotes.contains_key(&from) {
+                    let name = read_name(&mut r).unwrap_or_default();
+                    self.say_name(from, name);
+                }
                 self.resume(from, slot, tick, token);
             }
             _ => {}
+        }
+    }
+
+    /// Keeps the name of a peer who has no slot yet. Hellos that never lead to a slot do not
+    /// pile up names.
+    fn say_name(&mut self, from: PeerId, name: String) {
+        if self.said_names.len() < usize::from(self.cfg.max_players) * 2
+            || self.said_names.contains_key(&from)
+        {
+            self.said_names.insert(from, name);
         }
     }
 
@@ -1145,7 +1375,16 @@ impl Host {
         // An older peer sends no welcome number: its progress is read as before.
         let epoch = r.u32();
         let gap_end = r.u64().unwrap_or(0);
+        let held = u64::from(r.u16().unwrap_or(0));
+        let tick_us = Micros::from(r.u16().unwrap_or(0)) * TICK_COST_UNIT;
         if rem.resumed && epoch.is_none_or(|e| e == rem.epoch) {
+            // Of packets that overtook each other the furthest counts.
+            let ran = needed.min(next_tick).saturating_sub(held);
+            if rem.ran.is_none_or(|old| ran >= old) {
+                rem.ran = Some(ran);
+                rem.tick_us = tick_us;
+            }
+            rem.best_lag = rem.best_lag.min(next_tick - ran);
             // No client can need a frame this host has not made.
             let now_needed = rem.needed.max(needed.min(next_tick));
             if now_needed > rem.needed {
@@ -1210,7 +1449,7 @@ impl Host {
     /// this host's first own frame and within the frames kept: it gets those frames. Past it
     /// (it ran old host frames this host never got) or too far behind: a snapshot. Unknown to this host (dropped already,
     /// or its join never reached this host): it takes its slot back if it may.
-    fn resume(&mut self, from: PeerId, slot: u8, tick: u64, token: u64) {
+    fn resume(&mut self, from: PeerId, slot: u8, tick: Option<u64>, token: u64) {
         let next = self.next_tick;
         let first = self.frames.keys().next().copied().unwrap_or(next);
         let last = self.own_from.map_or(next, |own| own.min(next));
@@ -1219,7 +1458,7 @@ impl Host {
                 if token != 0 {
                     rem.token = token;
                 }
-                if first <= tick && tick <= last {
+                if let Some(tick) = tick.filter(|t| (first..=last).contains(t)) {
                     rem.needed = tick;
                     rem.next_send = tick;
                     rem.resumed = true;
@@ -1254,7 +1493,9 @@ impl Host {
                 let Some((slot, theirs)) = self.their_hashes.remove(&(tick, peer)) else {
                     continue;
                 };
+                self.compared += 1;
                 if &theirs != own {
+                    self.differed += 1;
                     self.events.push_back(SessionEvent::Desync { slot, tick });
                     let mut w = Writer::with(DESYNC);
                     w.u64(tick);
@@ -1315,6 +1556,7 @@ impl Host {
             };
             let token = self.reserved.remove(&slot).map(|r| r.token);
             self.add_remote(peer, slot, tick + 1, token);
+            self.name_slot(slot, peer);
             if let Some(r) = self.remotes.get_mut(&peer) {
                 r.last_heard = Some(self.now);
                 r.greeted = true;
@@ -1331,10 +1573,12 @@ impl Host {
                 // Said once: the peer's game reports it instead of waiting for a welcome.
                 // A copy: `refuse` takes `&mut self`, so it cannot also borrow the settings.
                 let build = self.cfg.build.clone();
+                self.said_names.remove(&peer);
                 self.refuse(peer, build.as_bytes(), SESSION_FULL);
                 continue;
             };
             self.add_remote(peer, slot, tick + 1, None);
+            self.name_slot(slot, peer);
             if let Some(r) = self.remotes.get_mut(&peer) {
                 r.last_heard = Some(self.now);
                 r.greeted = true;
@@ -1350,6 +1594,7 @@ impl Host {
             r.greeted = true;
             self.remotes.insert(peer, r);
             self.awaiting_snapshot.push(peer);
+            self.names_changed = true; // the watcher has none yet
         }
         stamp(&mut self.local_batches, self.local_slot, &mut f.inputs);
         for r in self.remotes.values_mut().filter(|r| !r.watching) {
@@ -1375,8 +1620,68 @@ impl Host {
         f
     }
 
+    /// Who fell behind or caught up since the last frame (decision 0819). A player is behind
+    /// when the frame `behind_ticks` past the next one it has to run was made longer ago than
+    /// a round trip: frames on their way do not count, at any speed. Back in step at half.
+    fn note_lag(&mut self) {
+        let limit = self.cfg.behind_ticks;
+        if limit == 0 {
+            return;
+        }
+        for r in self.remotes.values_mut().filter(|r| !r.watching) {
+            let Some(ran) = r.ran else { continue };
+            let tick = ran + if r.behind { limit / 2 } else { limit };
+            let wait = r.srtt + r.srtt / 4 + RESEND_MARGIN;
+            // A frame no longer kept is one this client has confirmed.
+            let late = tick < self.next_tick
+                && self
+                    .made
+                    .get(&tick)
+                    .is_none_or(|&at| self.now.saturating_sub(at) > wait);
+            if late != r.behind {
+                r.behind = late;
+                self.events.push_back(if late {
+                    SessionEvent::Behind {
+                        slot: r.slot,
+                        ticks: self.next_tick - ran,
+                    }
+                } else {
+                    SessionEvent::Caught { slot: r.slot }
+                });
+            }
+        }
+    }
+
+    /// Drops a client that fell too far behind and says why, as far as one message gets it
+    /// there (its time-out tells it otherwise).
+    fn drop_slow(&mut self, peer: PeerId) {
+        self.drop_peer(peer);
+        let mut w = Writer::with(REFUSE);
+        w.bytes(self.cfg.build.as_bytes())
+            .bytes(TOO_FAR_BEHIND.as_bytes());
+        self.outbox.push((peer, w.buf));
+    }
+
     /// Drops clients too far behind and the frames every client has confirmed.
     fn trim(&mut self) {
+        self.note_lag();
+        let max_lag = match self.cfg.max_lag_ticks {
+            0 => MAX_HISTORY,
+            n => n,
+        };
+        let next = self.next_tick;
+        let slow: Vec<PeerId> = self
+            .remotes
+            .iter()
+            .filter(|(_, r)| {
+                r.ran
+                    .is_some_and(|ran| next.saturating_sub(ran) > max_lag.saturating_add(r.best_lag))
+            })
+            .map(|(p, _)| *p)
+            .collect();
+        for p in slow {
+            self.drop_slow(p);
+        }
         let oldest = self
             .remotes
             .values()
@@ -1448,7 +1753,7 @@ impl Host {
             let Some(r) = self.remotes.get_mut(&peer) else {
                 continue;
             };
-            r.needed = tick;
+            r.restart_at(tick);
             r.resumed = true;
             self.welcome_at(peer, tick, Some(snapshot), shared.as_ref());
         }
@@ -1462,10 +1767,49 @@ impl Host {
         };
         let next = self.next_tick;
         if let Some(r) = self.remotes.get_mut(&peer) {
-            r.needed = next;
+            r.restart_at(next);
             r.resumed = true;
             self.send_welcome(peer, Some(snapshot));
         }
+    }
+
+    /// Takes the whole session back to an earlier state (decision 0819): a save, a snapshot
+    /// kept from before, or where a replay was sought to. Restore it on the host's sim first
+    /// (`tick` is then the sim's tick, and `in_world` the slots its
+    /// [`NetPlayers`](crate::sim::NetPlayers) holds); [`crate::sim::resume_from`] does both.
+    ///
+    /// Every player and watcher now waits for a snapshot of that state: give it with
+    /// [`Host::provide_snapshot`], or off the tick with [`Host::begin_snapshot`], before the
+    /// next [`Host::next_frame`]. That frame is for `tick` again. It lets go of every action
+    /// of the players the state holds and brings in those who are here now, and each player
+    /// sends all it holds again, so nobody is left with a key pressed from then.
+    pub fn resume_from(&mut self, tick: u64, in_world: &[u8]) {
+        self.line = self.line.wrapping_add(1);
+        self.next_tick = tick;
+        self.frames.clear();
+        self.made.clear();
+        self.replay.clear();
+        self.own_from = None;
+        self.own_hashes.clear();
+        self.their_hashes.clear();
+        self.stamped.clear();
+        self.leaves.clear(); // the first frame's roster says who is here
+        self.making.clear();
+        self.local_last = unknown_actions(&self.cfg);
+        self.local_batches.clear();
+        let leaves = in_world.iter().map(|&slot| RosterEvent::Leave { slot });
+        let joins = self
+            .slots
+            .iter()
+            .map(|(&slot, &peer)| RosterEvent::Join { slot, peer });
+        self.pending_first = Some(leaves.chain(joins).collect());
+        for r in self.remotes.values_mut() {
+            r.restart_at(tick);
+            r.ready.clear();
+            r.upload = None;
+            r.resumed = false; // no frames go to it, and no hash or progress counts, until its welcome
+        }
+        self.awaiting_snapshot = self.remotes.keys().copied().collect();
     }
 
     /// Sends every client the frames it has not confirmed, plus queued control messages.
@@ -1473,7 +1817,17 @@ impl Host {
         for (peer, msg) in std::mem::take(&mut self.outbox) {
             let _ = t.send(peer, Delivery::Reliable, CH_CONTROL, &msg);
         }
-        let now = self.now;
+        if std::mem::take(&mut self.names_changed) && !self.remotes.is_empty() {
+            let mut w = Writer::with(NAMES);
+            w.u8(self.names.len() as u8);
+            for (&slot, name) in &self.names {
+                w.u8(slot).bytes(name.as_bytes());
+            }
+            for &peer in self.remotes.keys() {
+                let _ = t.send(peer, Delivery::Reliable, CH_CONTROL, &w.buf);
+            }
+        }
+        let (now, line) = (self.now, self.line);
         for (peer, r) in self.remotes.iter_mut().filter(|(_, r)| r.resumed) {
             r.next_send = r.next_send.max(r.needed);
             // Frames the client lacks go again only after a resend time without progress:
@@ -1496,7 +1850,7 @@ impl Host {
                 let from = from.max(r.needed);
                 r.fill = None;
                 if from < end {
-                    let (sent, next) = send_frames(t, *peer, r, &self.frames, from, end, packets);
+                    let (sent, next) = send_frames(t, *peer, r, (line, &self.frames), from, end, packets);
                     packets -= sent;
                     r.fill = (next < end).then_some((next, end));
                 }
@@ -1506,7 +1860,7 @@ impl Host {
             let from = r.sent_from[0].max(r.needed).min(r.next_send);
             r.sent_from.rotate_left(1);
             r.sent_from[FRAME_REPEATS - 2] = r.next_send;
-            let (_, next) = send_frames(t, *peer, r, &self.frames, from, u64::MAX, packets.max(1));
+            let (_, next) = send_frames(t, *peer, r, (line, &self.frames), from, u64::MAX, packets.max(1));
             r.next_send = r.next_send.max(next);
             send_parts(t, *peer, r, self.cfg.snapshot_rate, now, &mut self.events);
         }
@@ -1522,6 +1876,7 @@ impl Host {
 struct Welcome {
     slot: u8,
     start: u64,
+    line: u16,
     /// Token, welcome number and roster (absent from a host of an older build).
     extra: Option<(u64, u32, BTreeMap<u8, PeerId>)>,
 }
@@ -1573,6 +1928,19 @@ pub struct Client {
     stream_seq: u32,
     /// A welcome waiting for the rest of its snapshot (decision 0815).
     incoming: Option<Incoming>,
+    /// The line of the last welcome, and the line `frames` are of (decision 0819). They
+    /// differ while the session goes back and the welcome has not come yet.
+    line: u16,
+    frames_line: u16,
+    /// Smoothed cost of a tick on this machine, in microseconds.
+    tick_us: Micros,
+    /// Reported behind.
+    behind: bool,
+    /// This player's name, and everyone's by slot as the host last said (decision 0817).
+    name: String,
+    names: BTreeMap<u8, String>,
+    /// The host said goodbye.
+    host_left: bool,
 }
 
 impl Client {
@@ -1580,7 +1948,7 @@ impl Client {
     /// that as a request to join.
     pub fn new(cfg: LockstepConfig, host: PeerId) -> Self {
         // The tag and the content go into the first message and stay in cfg.
-        let first = hello(0, None, &cfg.build, &cfg.content);
+        let first = hello(0, None, &cfg, "");
         Self {
             cfg,
             host,
@@ -1606,7 +1974,34 @@ impl Client {
             streams: Vec::new(),
             stream_seq: 0,
             incoming: None,
+            line: 0,
+            frames_line: 0,
+            tick_us: 0,
+            behind: false,
+            name: String::new(),
+            names: BTreeMap::new(),
+            host_left: false,
         }
+    }
+
+    /// Gives this player a name ([`clean_name`]) that the others see in
+    /// [`Client::names`] (decision 0817). Call it on a new client, before its first flush.
+    pub fn named(mut self, name: &str) -> Self {
+        self.name = clean_name(name);
+        // The hello is the only message a new client has queued; the name goes at its end, in
+        // place of the empty one.
+        if let Some(first) = self.outbox.first_mut() {
+            let mut w = Writer::new();
+            w.bytes(self.name.as_bytes());
+            first.truncate(first.len().saturating_sub(4)); // an empty text is its length alone
+            first.extend_from_slice(&w.buf);
+        }
+        self
+    }
+
+    /// What the players call themselves, by slot; a player who gave no name is not in it.
+    pub fn names(&self) -> &BTreeMap<u8, String> {
+        &self.names
     }
 
     /// A client that only watches `host`'s session: no slot, no inputs. The host welcomes it
@@ -1614,7 +2009,7 @@ impl Client {
     pub fn watching(cfg: LockstepConfig, host: PeerId) -> Self {
         let mut c = Self::new(cfg, host);
         c.watching = true;
-        c.outbox = vec![hello(1, None, &c.cfg.build, &c.cfg.content)];
+        c.outbox = vec![hello(1, None, &c.cfg, "")];
         c
     }
 
@@ -1623,7 +2018,7 @@ impl Client {
     /// it gets its slot back with a snapshot (decision 0577); after it, a plain join.
     pub fn rejoin(cfg: LockstepConfig, host: PeerId, token: u64) -> Self {
         let mut c = Self::new(cfg, host);
-        c.outbox = vec![hello(2, Some(token), &c.cfg.build, &c.cfg.content)];
+        c.outbox = vec![hello(2, Some(token), &c.cfg, "")];
         c
     }
 
@@ -1659,8 +2054,15 @@ impl Client {
 
     /// Frames ready to run, in a row.
     pub fn buffered(&self) -> usize {
-        if self.start.is_none() {
+        if self.start.is_none() || self.frames_line != self.line {
             return 0;
+        }
+        // No frame before `next_tick` is kept, so without a hole the last one says it.
+        let held = self.frames.len() as u64;
+        if let Some((&last, _)) = self.frames.last_key_value()
+            && last - self.next_tick + 1 == held
+        {
+            return held as usize;
         }
         let mut n = 0;
         while self.frames.contains_key(&(self.next_tick + n as u64)) {
@@ -1679,6 +2081,35 @@ impl Client {
             0 => 0,
             n if n > 4 => n - 2,
             _ => 1,
+        }
+    }
+
+    /// What one tick just cost this machine (`took`, measured by the caller): the host hears
+    /// the average (decision 0819, [`Host::lag`]).
+    pub fn note_tick(&mut self, took: Micros) {
+        self.tick_us = if self.tick_us == 0 {
+            took
+        } else {
+            (self.tick_us * 7 + took) / 8
+        };
+    }
+
+    /// Tells the game once when this machine holds more frames than it runs, and once when it
+    /// is back in step.
+    fn note_lag(&mut self) {
+        let limit = self.cfg.behind_ticks;
+        let (Some(slot), false) = (self.slot, limit == 0) else {
+            return;
+        };
+        let ticks = self.buffered() as u64;
+        let late = ticks > if self.behind { limit / 2 } else { limit };
+        if late != self.behind {
+            self.behind = late;
+            self.events.push_back(if late {
+                SessionEvent::Behind { slot, ticks }
+            } else {
+                SessionEvent::Caught { slot }
+            });
         }
     }
 
@@ -1715,8 +2146,10 @@ impl Client {
         if self.promoted {
             return;
         }
+        self.note_lag();
         let heard = *self.last_heard.get_or_insert(now);
-        if !self.host_lost && now.saturating_sub(heard) > self.cfg.timeout_us {
+        let left = std::mem::take(&mut self.host_left);
+        if !self.host_lost && (left || now.saturating_sub(heard) > self.cfg.timeout_us) {
             if self.cfg.host_migration {
                 self.migrate(t, now);
             } else {
@@ -1742,6 +2175,7 @@ impl Client {
                 self.last_heard = Some(now);
                 // Frames of the old host not run yet may differ from the new host's.
                 self.frames.clear();
+                self.frames_line = self.line;
                 self.incoming = None;
                 self.unacked.clear();
                 self.next_seq = 0;
@@ -1750,15 +2184,17 @@ impl Client {
                 self.outbox.clear();
                 if self.watching {
                     self.start = None;
-                    self.outbox
-                        .push(hello(1, None, &self.cfg.build, &self.cfg.content));
+                    self.outbox.push(hello(1, None, &self.cfg, &self.name));
                 } else if let Some(s) = self.slot {
                     let mut w = Writer::with(RESUME);
-                    w.u8(s).u64(self.next_tick).u64(self.token);
+                    w.u8(s)
+                        .u64(self.next_tick)
+                        .u64(self.token)
+                        .u16(self.line)
+                        .bytes(self.name.as_bytes());
                     self.outbox.push(w.buf);
                 } else {
-                    self.outbox
-                        .push(hello(0, None, &self.cfg.build, &self.cfg.content));
+                    self.outbox.push(hello(0, None, &self.cfg, &self.name));
                 }
                 self.events.push_back(SessionEvent::HostMigrated { slot, peer });
             }
@@ -1773,7 +2209,9 @@ impl Client {
         let mut r = Reader::new(data);
         match (channel, r.u8()) {
             (CH_FAST, Some(FRAMES)) => {
-                let (Some(acked), Some(first), Some(count)) = (r.u32(), r.u64(), r.u16()) else {
+                let (Some(acked), Some(line), Some(first), Some(count)) =
+                    (r.u32(), r.u16(), r.u64(), r.u16())
+                else {
                     return;
                 };
                 self.unacked.retain(|&s, _| s.wrapping_sub(acked) < u32::MAX / 2);
@@ -1782,11 +2220,22 @@ impl Client {
                 if first.checked_add(count as u64).is_none() {
                     return;
                 }
+                if line != self.frames_line {
+                    if !later_line(line, self.frames_line) {
+                        return; // on its way since before the session went back
+                    }
+                    // The session went back: the welcome follows, and the frames held are of
+                    // ticks that will be made again.
+                    self.frames.clear();
+                    self.frames_line = line;
+                }
+                // Before its welcome nothing says where the new line starts.
+                let from = if line == self.line { self.next_tick } else { 0 };
                 for i in 0..count as u64 {
                     let Some(f) = decode_frame(&mut r, first + i) else {
                         return;
                     };
-                    if f.tick >= self.next_tick {
+                    if f.tick >= from {
                         self.frames.entry(f.tick).or_insert(f);
                     }
                 }
@@ -1819,7 +2268,13 @@ impl Client {
                     }
                     extra = Some((token, epoch, roster));
                 }
-                let w = Welcome { slot, start, extra };
+                let line = r.u16().unwrap_or(0);
+                let w = Welcome {
+                    slot,
+                    start,
+                    line,
+                    extra,
+                };
                 match parts {
                     Some(total) => {
                         let Some(epoch) = w.extra.as_ref().map(|e| e.1) else {
@@ -1876,6 +2331,18 @@ impl Client {
                     self.events.push_back(SessionEvent::Desynced { tick });
                 }
             }
+            (CH_CONTROL, Some(NAMES)) => {
+                let mut names = BTreeMap::new();
+                for _ in 0..r.u8().unwrap_or(0) {
+                    let (Some(slot), Some(name)) = (r.u8(), read_name(&mut r)) else {
+                        return;
+                    };
+                    names.insert(slot, name);
+                }
+                self.names = names;
+            }
+            // The host leaves (decision 0817): no time-out to wait for.
+            (CH_CONTROL, Some(BYE)) => self.host_left = true,
             (CH_CONTROL, Some(REFUSE)) if !self.host_lost => {
                 // The host's build tag, then the reason when it is not the tag.
                 let theirs = String::from_utf8_lossy(r.bytes().unwrap_or_default()).into_owned();
@@ -1906,7 +2373,16 @@ impl Client {
         if snapshot.is_some() {
             // Frames run before a snapshot do not lead up to it.
             self.ran.clear();
+            // The state may be from before a change this player made: say all it holds again.
+            if self.start.is_some() {
+                self.last = unknown_actions(&self.cfg);
+            }
         }
+        if w.line != self.frames_line {
+            self.frames.clear(); // of another line
+            self.frames_line = w.line;
+        }
+        self.line = w.line;
         self.slot = Some(w.slot);
         self.start = Some(w.start);
         self.next_tick = w.start;
@@ -1923,6 +2399,9 @@ impl Client {
         self.start?;
         if self.promoted {
             return None;
+        }
+        if self.frames_line != self.line {
+            return None; // the session goes back: these follow the welcome on its way
         }
         let f = self.frames.remove(&self.next_tick)?;
         self.next_tick += 1;
@@ -1956,8 +2435,14 @@ impl Client {
             early_control,
             watching,
             streams,
+            line,
+            frames_line,
+            names,
             ..
         } = self;
+        if frames_line != line {
+            frames.clear(); // of a state this player never got
+        }
         if watching {
             return None;
         }
@@ -1971,8 +2456,11 @@ impl Client {
         cfg.host_plays = true;
         let mut h = Host::empty(cfg, local, slot, next_tick);
         h.now = now;
+        h.line = line;
         h.local_last = local_last;
         h.local_streams = streams;
+        h.names = names;
+        h.names_changed = true;
         h.frames = ran.into_iter().collect();
         let mut roster = roster;
         let mut tick = next_tick;
@@ -1991,6 +2479,7 @@ impl Client {
                 continue;
             }
             if lost.contains(&p) {
+                h.names.remove(&s);
                 h.leaves.push(s);
                 h.events.push_back(SessionEvent::PeerLost { slot: s, peer: p });
                 if grace > 0 {
@@ -2022,7 +2511,7 @@ impl Client {
     /// Sends this client's state hash at `tick` to the host for comparison.
     pub fn record_hash(&mut self, tick: u64, hash: &[u8]) {
         let mut w = Writer::with(HASH);
-        w.u64(tick).bytes(hash);
+        w.u64(tick).bytes(hash).u32(self.epoch);
         self.outbox.push(w.buf);
     }
 
@@ -2060,8 +2549,8 @@ impl Client {
         w.u16(0);
         let mut count = 0u16;
         for b in self.unacked.values() {
-            // Room stays for the welcome number, the hole's end and the streams.
-            if w.len() + 2 + b.len() * 6 + 12 + tail.len() > MAX_UNRELIABLE {
+            // Room stays for the welcome number, the hole's end, the lag and the streams.
+            if w.len() + 2 + b.len() * 6 + 16 + tail.len() > MAX_UNRELIABLE {
                 break;
             }
             w.u16(b.len() as u16);
@@ -2073,7 +2562,9 @@ impl Client {
         w.buf[count_at..count_at + 2].copy_from_slice(&count.to_le_bytes());
         // The first frame it has after the one it needs: the host fills only the hole.
         let gap_end = self.frames.range(needed..).next().map_or(0, |(t, _)| *t);
-        w.u32(self.epoch).u64(gap_end).raw(&tail.buf);
+        let held = self.buffered().min(usize::from(u16::MAX)) as u16;
+        let cost = (self.tick_us / TICK_COST_UNIT).min(Micros::from(u16::MAX)) as u16;
+        w.u32(self.epoch).u64(gap_end).u16(held).u16(cost).raw(&tail.buf);
         let _ = t.send(self.host, Delivery::Unreliable, CH_FAST, &w.buf);
     }
 

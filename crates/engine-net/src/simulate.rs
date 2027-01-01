@@ -7,17 +7,23 @@
 use crate::desync::{self, DesyncBundle, DesyncRecorder, DesyncReport};
 use crate::lockstep::{Client, Host, LockstepConfig, SessionEvent, WATCHER_SLOT};
 use crate::loopback::{LinkConditions, LoopbackNet, LoopbackSocket, Mix};
+use crate::pace::HostPace;
+use crate::recording::SessionRecording;
 use crate::reliable::Endpoint;
 use crate::rollback::{RollbackConfig, RollbackEvent, RollbackSession};
 use crate::rollback_sim::RollbackSim;
-use crate::sim::{apply_frame, pack_snapshot, restore_snapshot};
+use crate::sim::{apply_frame, encode_snapshot, pack_snapshot, restore_snapshot, resume_from};
 use crate::stream::{StreamValue, TEST_AGE_WRAP_MS, test_stream_values, test_streams};
 use crate::transport::{Micros, Transport};
-use engine_core::Sim;
+use engine_core::{Registry, Sim};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 const STEP: Micros = 16_667;
+/// Most bytes of one peer's recording (with `go_back_at`).
+const RECORDING_LIMIT: usize = 64 << 20;
+/// Steps in which the host makes no tick before a run is given up.
+const STUCK: u64 = 20_000;
 
 /// How the session runs (decision 0566).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -90,6 +96,17 @@ pub struct SimulateOptions {
     pub rate_kbit: f64,
     /// Bytes a second of snapshot to each joiner (decision 0815). Default 250,000.
     pub snapshot_rate: u32,
+    /// This client's machine runs only `slow_speed` ticks for each of normal speed (decision
+    /// 0819): the host reports it behind and drops it at `max_lag_ticks`.
+    pub slow_slot: Option<u8>,
+    pub slow_speed: f64,
+    /// Ticks a client may fall behind before it is dropped. Default 1,800.
+    pub max_lag_ticks: u64,
+    /// At this host tick the session goes back to the state it had at tick `go_back_to`, once
+    /// (decision 0819). Every peer then also keeps a recording, and the report says whether
+    /// each one runs again to its final state (`recordings_equal`).
+    pub go_back_at: Option<u64>,
+    pub go_back_to: u64,
 }
 
 impl Default for SimulateOptions {
@@ -123,6 +140,11 @@ impl Default for SimulateOptions {
             streams: false,
             rate_kbit: 0.0,
             snapshot_rate: crate::lockstep::SNAPSHOT_RATE,
+            slow_slot: None,
+            slow_speed: 0.5,
+            max_lag_ticks: crate::lockstep::MAX_LAG_TICKS,
+            go_back_at: None,
+            go_back_to: 0,
         }
     }
 }
@@ -224,6 +246,18 @@ pub struct SimulateReport {
     /// Datagrams dropped by a full link queue (`rate_kbit`).
     #[serde(skip_serializing_if = "is_zero")]
     pub queue_drops: u64,
+    /// (slot, host tick) each time the host reported a player behind, and back in step
+    /// (decision 0819).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub behind: Vec<(u8, u64)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub caught: Vec<(u8, u64)>,
+    /// (slot, host tick) of each player the host let go: silent too long or too far behind.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<(u8, u64)>,
+    /// With `go_back_at`: every peer's own recording ran again to that peer's final state.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recordings_equal: Option<bool>,
 }
 
 fn is_zero(v: &u64) -> bool {
@@ -247,6 +281,23 @@ struct Peer {
     desynced: Vec<u64>,
     /// This peer already made its bundle (one per peer: later checks repeat the same news).
     reported: bool,
+    /// Ticks a slow machine may still run (`slow_slot`).
+    credit: f64,
+    recording: Option<SessionRecording>,
+}
+
+/// Copies the state for everyone waiting for a snapshot and hands it over, compressed. Off
+/// the tick (decision 0815): the tick copies the state; the scene text and the compression
+/// would run on a worker, here at once on virtual time. Returns the bytes sent and unpacked.
+fn give_snapshot(host: &mut Host, sim: &mut Sim, registry: &Registry) -> Option<(u64, u64)> {
+    let tick = host.begin_snapshot()?;
+    let s = pack_snapshot(sim.capture_state(), registry);
+    host.finish_snapshot(tick, &s);
+    let unpacked = s
+        .get(8..16)
+        .and_then(|b| b.try_into().ok())
+        .map_or(0, u64::from_le_bytes);
+    Some((s.len() as u64, unpacked))
 }
 
 /// Makes this peer's bundle for the first tick the host named, once.
@@ -368,6 +419,14 @@ pub fn simulate_each(
     if usize::from(opts.watchers) > crate::lockstep::MAX_WATCHERS {
         return Err(format!("watchers must be 0 to {}", crate::lockstep::MAX_WATCHERS));
     }
+    if !(opts.slow_speed.is_finite() && opts.slow_speed > 0.0) {
+        return Err("slow_speed must be above 0".into());
+    }
+    if let Some(at) = opts.go_back_at
+        && (opts.go_back_to >= at || at >= opts.ticks || opts.host_drop_at.is_some())
+    {
+        return Err("go_back_at must be after go_back_to, before the end, and without host_drop_at".into());
+    }
     let mut host_sim = make_sim(opts.seed, 0)?;
     let actions = scene_actions(&host_sim, &opts.actions);
     let cfg = LockstepConfig {
@@ -386,6 +445,8 @@ pub fn simulate_each(
         content: String::new(),
         streams: if opts.streams { test_streams() } else { Vec::new() },
         snapshot_rate: opts.snapshot_rate,
+        max_lag_ticks: opts.max_lag_ticks,
+        ..LockstepConfig::default()
     };
     let registry = engine_core::module::registry_with(host_sim.modules());
     let net = LoopbackNet::new(opts.seed ^ 0x6e65_7473_696d, opts.link);
@@ -396,6 +457,11 @@ pub fn simulate_each(
     let recorder = || {
         opts.desync_reports
             .then(|| DesyncRecorder::new(desync::DEFAULT_KEEP))
+    };
+    let recording = || {
+        opts.go_back_at
+            .is_some()
+            .then(|| SessionRecording::new(RECORDING_LIMIT))
     };
     // `client` is made for the peer's transport by `make_client` (it needs the host's id).
     let new_peer = |net: &LoopbackNet, index: usize, slot_hint: u8, client: Client| {
@@ -415,6 +481,8 @@ pub fn simulate_each(
             recorder: recorder(),
             desynced: Vec::new(),
             reported: false,
+            credit: 0.0,
+            recording: recording(),
         }
     };
     // Slot hints: what each client will be given, for its input seed before the welcome.
@@ -439,6 +507,14 @@ pub fn simulate_each(
     if let Some(r) = host_rec.as_mut() {
         r.start(&mut host_sim);
     }
+    let mut host_recording = recording();
+    if let Some(r) = host_recording.as_mut() {
+        r.start(&mut host_sim);
+    }
+    // The state to go back to, kept when the host passes its tick.
+    let (mut earlier, mut went_back): (Option<Vec<u8>>, bool) = (None, false);
+    let (mut behind, mut caught, mut lost) = (Vec::new(), Vec::new(), Vec::new());
+    let mut pace = HostPace::new(STEP, net.now() + STEP);
     let mut bundles: Vec<DesyncBundle> = Vec::new();
     let mut desync_errors: Vec<String> = Vec::new();
     // Host bundles made, by tick (one per tick serves every slot that differed there).
@@ -452,7 +528,8 @@ pub fn simulate_each(
     let mut host_slot = host.local_slot();
     let mut migrations: Vec<(u8, u64)> = Vec::new();
     let mut former_hosts: Vec<PeerReport> = Vec::new();
-    let mut iterations = 0u64;
+    // Steps since the host last made a tick.
+    let (mut stuck, mut last_tick) = (0u64, start);
     let mut stream_age: Option<u64> = None;
     let (mut snapshot_bytes, mut snapshot_unpacked): (Option<u64>, Option<u64>) = (None, None);
     // The late joiner: its index, when it said hello, when it was welcomed, its last progress
@@ -464,13 +541,16 @@ pub fn simulate_each(
         Micros,
         Micros,
     ) = (0, None, 0, 0);
-    let limit = opts.ticks + 20_000;
     loop {
-        iterations += 1;
-        if iterations > limit {
+        stuck = if host.next_tick() == last_tick {
+            stuck + 1
+        } else {
+            0
+        };
+        last_tick = host.next_tick();
+        if stuck > STUCK {
             return Err(format!(
-                "clients did not catch up within {} extra steps (network too lossy?)",
-                limit - opts.ticks
+                "clients did not catch up within {STUCK} extra steps (network too lossy?)"
             ));
         }
         net.advance(STEP);
@@ -493,8 +573,29 @@ pub fn simulate_each(
                 });
             }
         }
-        if host_alive && host.next_tick() < end {
+        pace.turn(now);
+        while host_alive && host.next_tick() < end && pace.due(now, &host_sim.world) {
             let tick = host.next_tick();
+            if opts.go_back_at.is_some() && !went_back && tick - start == opts.go_back_to {
+                earlier = Some(encode_snapshot(&mut host_sim));
+            }
+            if !went_back
+                && opts.go_back_at == Some(tick - start)
+                && let Some(s) = earlier.take()
+            {
+                went_back = true;
+                if !resume_from(&mut host, &mut host_sim, &s) {
+                    return Err("the host could not go back to its earlier state".into());
+                }
+                if let Some(r) = host_rec.as_mut() {
+                    r.start(&mut host_sim);
+                }
+                if let Some(r) = host_recording.as_mut() {
+                    r.start(&mut host_sim);
+                }
+                give_snapshot(&mut host, &mut host_sim, &registry);
+                continue;
+            }
             if !late_joined && opts.late_join_at == Some(tick - start) {
                 late_joined = true;
                 let index = peers.len() + 1;
@@ -556,7 +657,11 @@ pub fn simulate_each(
                 stream_age = stream_age.max(age);
             }
             apply_frame(&mut host_sim, &cfg, &frame).map_err(|e| e.to_string())?;
+            if let Some(r) = host_recording.as_mut() {
+                r.frame(&frame);
+            }
             host_sim.step();
+            pace.stepped(&host_sim.world);
             if let Some(r) = host_rec.as_mut() {
                 r.frame(frame);
             }
@@ -567,29 +672,25 @@ pub fn simulate_each(
                     r.checkpoint(&mut host_sim, &h);
                 }
             }
-            // Off the tick (decision 0815): the tick copies the state; the scene text and
-            // the compression would run on a worker, here at once on virtual time.
-            if let Some(tick) = host.begin_snapshot() {
-                let s = pack_snapshot(host_sim.capture_state(), &registry);
-                snapshot_bytes = snapshot_bytes.max(Some(s.len() as u64));
-                if let Some(n) = s
-                    .get(8..16)
-                    .and_then(|b| b.try_into().ok())
-                    .map(u64::from_le_bytes)
-                {
-                    snapshot_unpacked = snapshot_unpacked.max(Some(n));
-                }
-                host.finish_snapshot(tick, &s);
+            if let Some((sent, unpacked)) = give_snapshot(&mut host, &mut host_sim, &registry) {
+                snapshot_bytes = snapshot_bytes.max(Some(sent));
+                snapshot_unpacked = snapshot_unpacked.max(Some(unpacked));
             }
         }
         if host_alive {
             host.flush(&mut host_t);
             while let Some(e) = host.event() {
-                if let SessionEvent::Desync { slot, tick } = e {
-                    desyncs.push((slot, tick));
-                    if !wanted.iter().any(|(s, _)| *s == slot) {
-                        wanted.push((slot, tick));
+                match e {
+                    SessionEvent::Desync { slot, tick } => {
+                        desyncs.push((slot, tick));
+                        if !wanted.iter().any(|(s, _)| *s == slot) {
+                            wanted.push((slot, tick));
+                        }
                     }
+                    SessionEvent::Behind { slot, .. } => behind.push((slot, host.next_tick())),
+                    SessionEvent::Caught { slot } => caught.push((slot, host.next_tick())),
+                    SessionEvent::PeerLost { slot, .. } => lost.push((slot, host.next_tick())),
+                    _ => {}
                 }
             }
             if let Some(rec) = host_rec.as_ref() {
@@ -633,11 +734,18 @@ pub fn simulate_each(
                     if let Some(r) = p.recorder.as_mut() {
                         r.start(&mut sim);
                     }
+                    if let Some(r) = p.recording.as_mut() {
+                        r.start(&mut sim);
+                    }
                     p.sim = Some(sim);
                 } else if let SessionEvent::Desynced { tick } = e {
                     p.desynced.push(tick);
                 } else if let SessionEvent::Promoted { .. } = e {
                     promoted = Some(i);
+                } else if let SessionEvent::Refused { .. } | SessionEvent::HostLost = e
+                    && opts.slow_slot == Some(p.slot)
+                {
+                    p.gone = true; // the host let the slow machine go
                 } else if let SessionEvent::JoinProgress { .. } = e
                     && late_index == Some(i)
                 {
@@ -654,13 +762,22 @@ pub fn simulate_each(
                     }
                     p.client.set_local(&p.values);
                 }
-                let due = p.client.frames_due();
+                let mut due = p.client.frames_due();
+                if opts.slow_slot == Some(p.slot) {
+                    p.credit = (p.credit + opts.slow_speed).min(opts.slow_speed.max(1.0));
+                    due = due.min(p.credit as usize);
+                    p.credit -= due as f64;
+                    p.client.note_tick((STEP as f64 / opts.slow_speed) as Micros);
+                }
                 if due == 0 && p.client.next_tick() < host_tick {
                     p.stalls += 1;
                 }
                 for _ in 0..due {
                     let Some(f) = p.client.next_frame() else { break };
                     apply_frame(sim, &cfg, &f).map_err(|e| e.to_string())?;
+                    if let Some(r) = p.recording.as_mut() {
+                        r.frame(&f);
+                    }
                     sim.step();
                     if let Some(r) = p.recorder.as_mut() {
                         r.frame(f);
@@ -677,7 +794,7 @@ pub fn simulate_each(
                 p.max_behind = p.max_behind.max(host_tick.saturating_sub(p.client.next_tick()));
             }
             p.client.flush(&mut p.t);
-            if p.sim.as_ref().map(|s| s.tick()) != Some(end) {
+            if !p.gone && p.sim.as_ref().map(|s| s.tick()) != Some(end) {
                 done = false;
             }
         }
@@ -699,6 +816,7 @@ pub fn simulate_each(
             host_values = p.values;
             host_rec = p.recorder;
             host_alive = true;
+            pace = HostPace::new(STEP, now + STEP);
             if let Some(r) = rejoin_index.as_mut()
                 && *r > i
             {
@@ -773,6 +891,22 @@ pub fn simulate_each(
             final_hash,
         });
     }
+    let recordings_equal = match &host_recording {
+        Some(r) => {
+            let mut equal = true;
+            let all = peers
+                .iter()
+                .filter(|p| !p.gone)
+                .filter_map(|p| p.recording.as_ref());
+            for r in std::iter::once(r).chain(all) {
+                let mut sim = make_sim(opts.seed, 0)?;
+                r.replay(&mut sim, &cfg)?;
+                equal &= sim.tick() == end && sim.state_hash() == host_hash;
+            }
+            Some(equal)
+        }
+        None => None,
+    };
     reports.extend(former_hosts);
     all_equal &= desyncs.is_empty();
     let rejoined_slot = rejoin_index
@@ -817,6 +951,10 @@ pub fn simulate_each(
         join_seconds: late_welcomed.map(|w| (w - late_hello) as f64 / 1e6),
         join_progress_gap_seconds: late_welcomed.map(|_| late_gap as f64 / 1e6),
         queue_drops: net.queue_drops(),
+        behind,
+        caught,
+        lost,
+        recordings_equal,
     };
     Ok((report, bundles))
 }
@@ -850,10 +988,12 @@ fn simulate_rollback(
         || opts.host_drop_at.is_some()
         || opts.rejoin_at.is_some()
         || opts.desync_reports
+        || opts.slow_slot.is_some()
+        || opts.go_back_at.is_some()
     {
         return Err(
-            "rollback has a fixed roster: late_join_at, drop_slot, watchers, host_drop_at, rejoin_at and \
-             desync_reports are lockstep only"
+            "rollback has a fixed roster: late_join_at, drop_slot, watchers, host_drop_at, rejoin_at, \
+             desync_reports, slow_slot and go_back_at are lockstep only"
                 .into(),
         );
     }
@@ -1020,6 +1160,10 @@ fn simulate_rollback(
         join_seconds: None,
         join_progress_gap_seconds: None,
         queue_drops: net.queue_drops(),
+        behind: Vec::new(),
+        caught: Vec::new(),
+        lost: Vec::new(),
+        recordings_equal: None,
     })
 }
 

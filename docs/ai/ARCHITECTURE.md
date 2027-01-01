@@ -50,8 +50,8 @@
 | `crates/engine-agent` | The operation table (project, edit, session, observe, test), `Engine`/`EngineBuilder` (built-in modules plus a game's own), generated docs, MCP server | core, host, input, render, jobs, assets; physics, audio, anim, xr, script, import, pool, generate, port, jobs-ts, netplay, nav, save, editor, ui3d behind cargo features (decisions 0062, 0290), rmcp, tokio, schemars | clap |
 | `crates/engine-cli` | The `sproutyard` binary and `main_with(engine)` for a game's binary: argument parsing and printing only | agent, render, core, clap | anything new: add logic to an operation instead |
 
-Examples are games, not engine crates: `examples/rust-module` (template) and
-`examples/factory` (factory simulation, its benchmark scene and budgets, decision 0290).
+Examples are games, not engine crates: `examples/rust-module` (template),
+`examples/session-game` (sessions from a game's menus, decision 0817) and `examples/factory` (factory simulation, its benchmark scene and budgets, decision 0290).
 
 Planned crates (not created yet): sproutyard-ai-runtime (line 10).
 `engine-assets` will grow the asset pipeline (line 8).

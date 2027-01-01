@@ -212,6 +212,45 @@
 //! std::fs::remove_dir_all(&game)?;
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
+//!
+//! # Playing with others
+//!
+//! With the feature `netplay` a game opens and joins sessions from its own menus (decision
+//! 0817). It registers a function that runs after each tick, in a window and in a headset
+//! alike; the function reads what this player pressed and tells its `Session`. While one
+//! plays, the session says which ticks run, and every machine runs the same ones. Gameplay
+//! reads the actions of the player in slot `n` as `p<n>.<action>`.
+//!
+#![cfg_attr(feature = "netplay", doc = "```")]
+#![cfg_attr(not(feature = "netplay"), doc = "```ignore")]
+//! use engine_sdk::{Engine, HostAt, SessionFn, SessionNews, SessionOptions};
+//!
+//! fn menu() -> SessionFn {
+//!     Box::new(|world, session| {
+//!         while let Some(news) = session.news() {
+//!             if let SessionNews::Ended { reason } = news {
+//!                 eprintln!("the session is over: {reason}");
+//!             }
+//!         }
+//!         let pressed = |action| session.actions(world).is_some_and(|a| a.just_pressed(action));
+//!         let (host, leave) = (pressed("host"), pressed("leave"));
+//!         if host {
+//!             // Others join by the code `{setting:session.code}` shows in any `UiText`.
+//!             session.host(HostAt::Relay("relay.example:7777".into()), SessionOptions::default());
+//!         }
+//!         if leave {
+//!             session.leave();
+//!         }
+//!     })
+//! }
+//!
+//! let engine = Engine::builder().sessions(menu).build()?;
+//! assert!(engine.sessions().is_some());
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! `examples/session-game` is a whole game with it. A game without a window calls
+//! `Session::advance` with the time instead.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
@@ -457,6 +496,20 @@ supported! {
     "struct" #[cfg(feature = "audio")] engine_audio::SoundSpatial => SoundSpatial;
     "enum" #[cfg(feature = "audio")] engine_audio::Rolloff => Rolloff;
     "struct" #[cfg(feature = "audio")] engine_audio::SoundBus => SoundBus;
+    // Playing with others (decision 0817): the game registers a function with
+    // `EngineBuilder::sessions`; `NetPlayers` is who plays, as the shared world knows it.
+    "struct" #[cfg(feature = "netplay")] engine_net::Session => Session;
+    "type" #[cfg(feature = "netplay")] engine_net::SessionFn => SessionFn;
+    "type" #[cfg(feature = "netplay")] engine_net::MakeSessionFn => MakeSessionFn;
+    "struct" #[cfg(feature = "netplay")] engine_net::SessionOptions => SessionOptions;
+    "enum" #[cfg(feature = "netplay")] engine_net::SessionPhase => SessionPhase;
+    "enum" #[cfg(feature = "netplay")] engine_net::SessionNews => SessionNews;
+    "struct" #[cfg(feature = "netplay")] engine_net::SessionPlayer => SessionPlayer;
+    "enum" #[cfg(feature = "netplay")] engine_net::HostAt => HostAt;
+    "enum" #[cfg(feature = "netplay")] engine_net::JoinAt => JoinAt;
+    "struct" #[cfg(feature = "netplay")] engine_net::stream::StreamSpec => StreamSpec;
+    "enum" #[cfg(feature = "netplay")] engine_net::stream::StreamKind => StreamKind;
+    "struct" #[cfg(feature = "netplay")] engine_net::NetPlayers => NetPlayers;
 }
 
 /// The game's `main`: every `sproutyard` command (`run`, `op`, `ops`, `mcp`, `docs`, `window`,

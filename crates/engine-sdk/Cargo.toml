@@ -25,6 +25,7 @@ engine-cells = { path = "../engine-cells", optional = true }
 engine-hands = { path = "../engine-hands", optional = true }
 engine-anim = { path = "../engine-anim", optional = true }
 engine-save = { workspace = true, optional = true }
+engine-net = { path = "../engine-net", optional = true }
 
 [dev-dependencies]
 bevy_ecs.workspace = true
@@ -52,7 +53,7 @@ package = ["engine-cli/package"]
 save = ["engine-cli/save", "dep:engine-save"]
 xr = ["engine-cli/xr"]
 gamepad = ["engine-cli/gamepad"]
-netplay = ["engine-cli/netplay"]
+netplay = ["engine-cli/netplay", "dep:engine-net"]
 starter = ["engine-cli/starter"]
 step = ["engine-cli/step"]
 ui3d = ["engine-cli/ui3d"]

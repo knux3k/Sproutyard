@@ -136,7 +136,8 @@ pub const ALL: &[Skill] = &[
             "migration.md",
             "platform.md",
             "rollback.md",
-            "serve.md"
+            "serve.md",
+            "sessions.md"
         ]
     ),
     skill!("sproutyard-package-game", Some("package"), ["android.md"]),
@@ -167,7 +168,6 @@ pub const ALL: &[Skill] = &[
             "ask.md",
             "game-data.md",
             "noise.md",
-            "shared-code.md",
             "slow-systems.md",
             "time.md",
             "touch.md",

@@ -29,6 +29,8 @@ struct Inner {
     ops: Arc<Vec<Op>>,
     #[cfg(feature = "xr")]
     eye_gaze: Option<engine_xr::gaze::MakeGazeFn>,
+    #[cfg(feature = "netplay")]
+    sessions: Option<engine_net::MakeSessionFn>,
 }
 
 /// One slot of the module list. The script module needs the finished registry (scripts reach
@@ -51,6 +53,8 @@ pub struct EngineBuilder {
     ops: Vec<Op>,
     #[cfg(feature = "xr")]
     eye_gaze: Option<engine_xr::gaze::MakeGazeFn>,
+    #[cfg(feature = "netplay")]
+    sessions: Option<engine_net::MakeSessionFn>,
 }
 
 impl EngineBuilder {
@@ -113,6 +117,8 @@ impl EngineBuilder {
             ops: crate::builtin_ops(),
             #[cfg(feature = "xr")]
             eye_gaze: None,
+            #[cfg(feature = "netplay")]
+            sessions: None,
         }
     }
 
@@ -156,6 +162,16 @@ impl EngineBuilder {
     #[cfg(feature = "xr")]
     pub fn eye_gaze(mut self, make: engine_xr::gaze::MakeGazeFn) -> Self {
         self.eye_gaze = Some(make);
+        self
+    }
+
+    /// Registers the game's session function (decision 0817), called after every tick with the
+    /// world to read and the [`engine_net::Session`] to ask: a game's menus host, join and
+    /// leave through it. The window and the headset run it, and run the ticks the session
+    /// hands them. A second call replaces it.
+    #[cfg(feature = "netplay")]
+    pub fn sessions(mut self, make: engine_net::MakeSessionFn) -> Self {
+        self.sessions = Some(make);
         self
     }
 
@@ -246,6 +262,8 @@ impl EngineBuilder {
             ops: Arc::new(self.ops),
             #[cfg(feature = "xr")]
             eye_gaze: self.eye_gaze,
+            #[cfg(feature = "netplay")]
+            sessions: self.sessions,
         }))
     }
 }
@@ -279,6 +297,12 @@ impl Engine {
     #[cfg(feature = "xr")]
     pub fn eye_gaze(&self) -> Option<engine_xr::gaze::MakeGazeFn> {
         self.0.eye_gaze
+    }
+
+    /// The game's session function, if it registered one ([`EngineBuilder::sessions`]).
+    #[cfg(feature = "netplay")]
+    pub fn sessions(&self) -> Option<engine_net::MakeSessionFn> {
+        self.0.sessions
     }
 
     pub(crate) fn ops(&self) -> Arc<Vec<Op>> {

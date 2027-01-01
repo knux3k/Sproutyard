@@ -203,7 +203,9 @@ snapshot that decompresses past its limit is refused.
 
 ## NET-21 Sessions from inside a game
 
-- Status (NET-21): open
+- Status (NET-21): done 2027-01-01, PR 667, level usable
+- Proof (NET-21): cloud Linux, 4 cores. `examples/session-game`: test `sessions`, three processes host, join by code, roster, leave, come back, host leaves, no hash different; test `live`, a simulated headset and an X11 window each in a session with a game without a screen, 300 ticks, equal hashes. `engine-net --test session_type` (2). `engine-sdk --test surface`. Decision 0817.
+- Unchecked (NET-21): a real headset; Windows; a rejoin by code after the host changed; more than three players on this path.
 - Tier: Opus. Size: L. Wave: 3.
 - Needs: NET-17, NET-18, NET-22, NET-23.
 - Decision numbers: 0817.
@@ -233,7 +235,9 @@ lists every new name.
 
 ## NET-22 A dedicated server reached by join code
 
-- Status (NET-22): open
+- Status (NET-22): done 2027-01-01, PR 664, level usable
+- Proof (NET-22): cloud Linux, 4 cores. `engine-relay --test code_session` (4, virtual time): eight players behind cone and symmetric routers, 3,600 ticks, six direct, two by relay, a relay restart in the middle, equal hashes; an empty server for an hour, then a restart and a join. `engine-cli --test serve_by_code` (2): `serve` and eight `netplay join --code` processes over UDP, a ninth by the new code. Decision 0818.
+- Unchecked (NET-22): real home routers (OWN-6); Windows; the two-process relay test runs the relay on a thread, not its program.
 - Tier: Sonnet. Size: M. Wave: 3.
 - Needs: NET-4, NET-5.
 - Decision numbers: 0818.
@@ -258,7 +262,9 @@ connected and a relay restart, and still takes a join (by its new code if it had
 
 ## NET-23 One speed for everyone, and slow machines
 
-- Status (NET-23): open
+- Status (NET-23): done 2027-01-01, PR 663, level usable
+- Proof (NET-23): cloud Linux, 4 cores. `engine-net --test one_speed` (8): 1x, 8x, paused and 0.5x with a hash on every tick, a client at half speed reported within 120 ticks and dropped at its limit, 36,000 ticks back, 3 ticks back with old frames in flight, every peer's recording replayed to the final hash. `engine-cli --test netplay_e2e`: two processes at 4x. Decision 0819.
+- Unchecked (NET-23): a real network; Windows; a headset's tick cost in `Host::lag`.
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: NET-17.
 - Decision numbers: 0819.

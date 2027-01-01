@@ -11,6 +11,12 @@ project runs none). It prints one JSON line when listening, a status line every
 (10,000), `--idle-s` (30), `--kib-per-s` per member (256), `--joins-per-s` (200). Memory:
 about 230 bytes a room; 1,000 idle rooms stay under 320 KiB of tables.
 
+## From the command line (decision 0818)
+
+`serve` with `"relay": "<host:port>"`, or `netplay host <scene> --relay <host:port>`, prints the
+code; `netplay join <scene> --relay <host:port> --code <code>` joins. Reports and status lines
+say under `room` how many players are `direct` and how many `through_relay`.
+
 ## In the game's Rust code (cargo feature `join-code` of engine-net)
 
 - Host: `engine_net::code_link::CodeLink::host(socket, relay, max_players, KeySource::from_os()?)`;
@@ -26,6 +32,9 @@ about 230 bytes a room; 1,000 idle rooms stay under 320 KiB of tables.
 - Failures are `LinkState::Failed` with a stable code: `net.join.no_room` (wrong or old code),
   `net.join.full`, `net.join.version`, `net.join.unreachable` (no relay answer in 10 s),
   `net.join.closed` (the host left).
+- A relay that restarts forgets its rooms. The host's link opens another by itself: show
+  `code()` again when it changes (there is none in between). Direct players play on; those who went
+  through the relay see `net.join.no_room` and join with the new code.
 
 ## Safety
 
