@@ -217,7 +217,7 @@
 //!
 //! With the feature `netplay` a game opens and joins sessions from its own menus (decision
 //! 0817). It registers a function that runs after each tick, in a window and in a headset
-//! alike; the function reads what this player pressed and tells its [`Session`]. While one
+//! alike; the function reads what this player pressed and tells its `Session`. While one
 //! plays, the session says which ticks run, and every machine runs the same ones. Gameplay
 //! reads the actions of the player in slot `n` as `p<n>.<action>`.
 //!
