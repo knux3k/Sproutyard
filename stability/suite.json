@@ -1742,6 +1742,15 @@
       "tick_budget_ms": 1.0
     },
     {
+      "name": "shared-world",
+      "description": "Every large system in one world (package NET-24): terrain tiles loading and unloading round a walking scout and dug for as long as it runs, two lakes, weather cells whose rain is the lakes' water, trees felled and growing back, and 2,000 crowd rows sent round four corners; headless, saved and restored by the suite. The weekly determinism run plays an hour of it on every machine.",
+      "kind": "sim",
+      "scene": "examples/shared-world.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 8.0
+    },
+    {
       "name": "weather-water",
       "description": "Counted water in the air (package WLD-23): a 1 km walled basin of fluid under 16 x 16 weather cells of 64 m; the lake evaporates, the wind and three pressure centres carry vapour and cloud, rain falls back, and vapour plus cloud plus the lake stays equal every pass; headless, saved and restored mid-pass by the suite.",
       "kind": "sim",

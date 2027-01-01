@@ -299,7 +299,9 @@ run from that save; each peer's own recording replays to the session's final has
 
 ## NET-24 Same bits for a big world on every machine
 
-- Status (NET-24): open
+- Status (NET-24): done 2027-01-01, PR 665, level usable
+- Proof (NET-24): `examples/shared-world.scene.json` in the hash set and the stability suite; the weekly hour (216,000 ticks, run 53085465604) agreed on all five axes. A fluid constant changed from 4 to 5 in one build: `state_hashset` names tick 117 and the water's field. Found and fixed: water beside a dig differed after a restore (decision 0997, test `coarse_dig`).
+- Unchecked (NET-24): the hour again with the fix of 0997 (the next weekly run does it).
 - Tier: Sonnet. Size: M. Wave: 3.
 - Needs: TLS-12.
 - Decision numbers: none.

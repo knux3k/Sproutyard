@@ -204,6 +204,12 @@
       "scene": "examples/structures.scene.json",
       "seed": 1,
       "covers": "structures in stages, breaks, freed convex pieces and a blast"
+    },
+    {
+      "name": "shared-world",
+      "scene": "examples/shared-world.scene.json",
+      "seed": 1,
+      "covers": "one world with everything large at once: streamed terrain tiles that are dug and raised, fluid over them, weather with counted rain, growing scatter and 2,000 crowd rows (also an hour of it once a week)"
     }
   ]
 }

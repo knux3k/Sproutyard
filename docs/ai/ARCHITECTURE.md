@@ -220,7 +220,8 @@ file's allow list with its reason; test `crates/engine-cli/tests/determinism.rs`
 own Rust module can run the same operation with a configuration of its own.
 
 What is promised (decision 0647), held nightly by `.github/workflows/determinism.yml` over the
-hash set `determinism/hashset.json` (`sproutyard op state_hashset`):
+hash set `determinism/hashset.json` (`sproutyard op state_hashset`), and weekly for an hour of
+`examples/shared-world.scene.json`, which has every large system:
 
 | Same hashes | Promised |
 | --- | --- |

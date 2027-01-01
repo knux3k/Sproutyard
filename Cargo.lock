@@ -2496,6 +2496,7 @@ dependencies = [
  "engine-host",
  "engine-input",
  "engine-jobs",
+ "engine-nav",
  "engine-physics",
  "libm",
  "serde",
