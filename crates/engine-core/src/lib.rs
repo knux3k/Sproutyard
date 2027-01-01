@@ -120,6 +120,7 @@ pub mod see_through;
 pub mod sets;
 #[allow(missing_docs)]
 pub mod shader;
+pub mod shared_text;
 #[allow(missing_docs)]
 pub mod shots;
 pub mod sim;
@@ -171,7 +172,7 @@ pub use module::{EngineEvent, EventLog, Module, Modules, SceneDir, SharedPlay, S
 pub use registry::{Kind, Registry};
 pub use scene::Scene;
 pub use sets::{EffectsSet, EndSet, InputSet, LiveEffectsSet, LogicSet, PhysicsSet, ScriptSet};
-pub use sim::{BuildDone, Checkpoint, Sim, StateCapture};
+pub use sim::{BuildDone, Checkpoint, SavedState, Sim, StateCapture};
 
 /// A registry with every built-in type.
 pub fn default_registry() -> Registry {

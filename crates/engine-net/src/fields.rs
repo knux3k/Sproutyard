@@ -47,6 +47,7 @@ use bevy_reflect::structs::DynamicStruct;
 use bevy_reflect::tuple::DynamicTuple;
 use bevy_reflect::tuple_struct::DynamicTupleStruct;
 use bevy_reflect::{FromReflect, PartialReflect, Reflect, ReflectRef, TypeInfo};
+use engine_core::shared_text::SharedText;
 use engine_core::spatial::{Quat, Transform, Vec3};
 use engine_core::{Diagnostic, Errors, Kind, Registry};
 use schemars::JsonSchema;
@@ -698,11 +699,12 @@ enum Leaf {
     Bool,
     Char,
     Text,
+    SharedText,
 }
 
 fn leaf_of(id: TypeId) -> Option<Leaf> {
     // A table, not a `match`: `TypeId` values are not patterns.
-    let table: [(TypeId, Leaf); 15] = [
+    let table: [(TypeId, Leaf); 16] = [
         (TypeId::of::<i8>(), Leaf::I8),
         (TypeId::of::<i16>(), Leaf::I16),
         (TypeId::of::<i32>(), Leaf::I32),
@@ -718,6 +720,7 @@ fn leaf_of(id: TypeId) -> Option<Leaf> {
         (TypeId::of::<bool>(), Leaf::Bool),
         (TypeId::of::<char>(), Leaf::Char),
         (TypeId::of::<String>(), Leaf::Text),
+        (TypeId::of::<SharedText>(), Leaf::SharedText),
     ];
     table.iter().find(|(t, _)| *t == id).map(|(_, l)| *l)
 }
@@ -1092,6 +1095,7 @@ impl<'s> Cx<'s> {
             Leaf::Bool => v.try_downcast_ref::<bool>() == b.try_downcast_ref::<bool>(),
             Leaf::Char => v.try_downcast_ref::<char>() == b.try_downcast_ref::<char>(),
             Leaf::Text => v.try_downcast_ref::<String>() == b.try_downcast_ref::<String>(),
+            Leaf::SharedText => v.try_downcast_ref::<SharedText>() == b.try_downcast_ref::<SharedText>(),
             _ => {
                 int_raw(leaf, v).ok_or(FieldError::WrongType)?
                     == int_raw(leaf, b).ok_or(FieldError::WrongType)?
@@ -1290,8 +1294,12 @@ impl<'s> Cx<'s> {
                 let x = v.try_downcast_ref::<char>().ok_or(FieldError::WrongType)?;
                 w.var(u64::from(*x as u32));
             }
-            Leaf::Text => {
-                let x = v.try_downcast_ref::<String>().ok_or(FieldError::WrongType)?;
+            // The same bytes on the wire for both.
+            Leaf::Text | Leaf::SharedText => {
+                let x: &str = match v.try_downcast_ref::<String>() {
+                    Some(s) => s,
+                    None => v.try_downcast_ref::<SharedText>().ok_or(FieldError::WrongType)?,
+                };
                 if x.len() > MAX_TEXT {
                     return Err(FieldError::Limit("MAX_TEXT"));
                 }
@@ -1515,14 +1523,18 @@ impl<'s> Cx<'s> {
                     u32::try_from(r.var().ok_or(FieldError::Short)?).map_err(|_| FieldError::Bad("char"))?;
                 Box::new(char::from_u32(c).ok_or(FieldError::Bad("char"))?)
             }
-            Leaf::Text => {
+            Leaf::Text | Leaf::SharedText => {
                 let n = r.var().ok_or(FieldError::Short)?;
                 if n > MAX_TEXT as u64 {
                     return Err(FieldError::Limit("MAX_TEXT"));
                 }
                 let bytes = r.fixed(n as usize).ok_or(FieldError::Short)?;
                 let s = std::str::from_utf8(bytes).map_err(|_| FieldError::Bad("text"))?;
-                Box::new(s.to_string())
+                if leaf == Leaf::SharedText {
+                    Box::new(SharedText::from(s))
+                } else {
+                    Box::new(s.to_string())
+                }
             }
             _ => {
                 let bits = leaf.int_bits().ok_or(FieldError::WrongType)?;
@@ -1714,6 +1726,22 @@ mod tests {
         x.t.clear();
         y.t.clear();
         eq && x == y
+    }
+
+    /// Shared text (decision 1006) is the same bytes on the wire as a string.
+    #[test]
+    fn shared_text_is_sent_as_a_string() {
+        #[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+        struct Lines(Vec<SharedText>);
+        let mut r = registry();
+        r.register_component::<Lines>();
+        let c = codec(&r, r#"{"types":[{"name":"Names"},{"name":"Lines"}]}"#);
+        let names = Names(vec!["a".into(), "héllo".into()]);
+        let lines = Lines(names.0.iter().map(|s| s.as_str().into()).collect());
+        let whole = enc(&c, 1, &lines, None);
+        assert_eq!(whole, enc(&c, 0, &names, None));
+        assert_eq!(dec::<Lines>(&c, &r, 1, None, &whole), lines);
+        assert_eq!(enc(&c, 1, &lines, Some(&lines)), vec![0]);
     }
 
     #[test]

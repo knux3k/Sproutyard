@@ -42,6 +42,7 @@ use engine_core::mesh::{GameMesh, GameMeshes};
 use engine_core::module::{BeforeExtract, FluidAccess, SceneDir, Stage};
 use engine_core::scene::SceneId;
 use engine_core::shader::GameShaders;
+use engine_core::shared_text::SharedText;
 use engine_core::spatial::{BulkDraw, BulkDrawContext, BulkDrawHooks, Hidden, Transform, Vec3};
 use engine_core::{Diagnostic, Errors, Module, Registry, Result};
 use engine_jobs::Jobs;
@@ -86,7 +87,7 @@ pub struct FluidField {
     pub every: u32,
     /// The state, one string per chunk of 32 x 32 cells that holds fluid. Written by the
     /// module; leave it empty when making a field and add fluid with operations.
-    pub chunks: Vec<String>,
+    pub chunks: Vec<SharedText>,
 }
 
 /// On a `FluidField` entity: the coarse step is cut into `every` bands of chunk rows, and one
@@ -449,7 +450,7 @@ struct FieldRt {
     /// Step length in seconds.
     dt: f32,
     /// Chunk strings as last written to the component.
-    encoded: BTreeMap<usize, String>,
+    encoded: BTreeMap<usize, SharedText>,
     /// Chunks the last step went through.
     stepped: usize,
     /// Meeting rules `(a, b, event)` from the types file.
@@ -811,11 +812,11 @@ impl FieldRt {
             self.grid.dirty[c] = false;
             let text = codec::encode(&self.grid, c);
             let old = self.encoded.get(&c);
-            if old != text.as_ref() {
+            if old.map(|t| &**t) != text.as_deref() {
                 any = true;
                 match text {
                     Some(t) => {
-                        self.encoded.insert(c, t);
+                        self.encoded.insert(c, t.into());
                     }
                     None => {
                         self.encoded.remove(&c);
@@ -1278,7 +1279,7 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                 for text in &field.chunks {
                     match codec::decode(&mut grid, text, &consts) {
                         Ok(c) => {
-                            encoded.insert(c, text.clone());
+                            encoded.insert(c, text.clone()); // shared
                         }
                         Err(m) => {
                             bad = Some(m);
@@ -1898,7 +1899,8 @@ fn write_back(world: &mut World, fw: &mut FluidWorld, all: bool) {
         if !changed && !all {
             continue;
         }
-        let chunks: Vec<String> = rt.encoded.values().cloned().collect();
+        // References: the component, the working copy and a save share each chunk's text.
+        let chunks: Vec<SharedText> = rt.encoded.values().cloned().collect();
         if let Some(mut f) = world.get_mut::<FluidField>(rt.entity)
             && f.chunks != chunks
         {

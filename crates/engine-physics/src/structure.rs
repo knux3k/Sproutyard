@@ -497,7 +497,14 @@ fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64, only: O
             }
         }
         if let Some(Physics::D3(b)) = physics.as_mut() {
-            rebuild(b, &mut plans, &file, &state.standing, &t, w.id);
+            rebuild(
+                std::sync::Arc::make_mut(b),
+                &mut plans,
+                &file,
+                &state.standing,
+                &t,
+                w.id,
+            );
         }
         if let Ok(mut e) = world.get_entity_mut(w.entity) {
             e.insert(state);
