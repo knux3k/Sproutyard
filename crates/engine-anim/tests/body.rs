@@ -68,7 +68,26 @@ struct Knight {
 }
 
 fn knight() -> Knight {
-    let model = engine_assets::load_model("assets/knight.glb", &examples()).unwrap();
+    knight_with(&[])
+}
+
+/// [`knight`] with clips of its file under other names of the same length.
+fn knight_with(names: &[(&str, &str)]) -> Knight {
+    let mut file = std::fs::read(examples().join("assets/knight.glb")).unwrap();
+    for (old, new) in names {
+        let (old, new) = (format!("\"{old}\""), format!("\"{new}\""));
+        let at = file.windows(old.len()).position(|w| w == old.as_bytes()).unwrap();
+        file[at..at + new.len()].copy_from_slice(new.as_bytes());
+    }
+    let dir = engine_host::temp_dir("body-character").unwrap();
+    std::fs::create_dir_all(dir.path().join("assets")).unwrap();
+    std::fs::write(dir.path().join("assets/knight.glb"), file).unwrap();
+    let model = engine_assets::load_model("assets/knight.glb", dir.path()).unwrap();
+    let mut clips = vec!["Idle".to_string()];
+    clips.extend(names.iter().map(|(_, n)| n.to_string()));
+    if names.is_empty() {
+        clips.push("Walking_A".into());
+    }
     let mut rigid: Vec<u32> = model
         .parts
         .iter()
@@ -90,7 +109,7 @@ fn knight() -> Knight {
         &model.rig,
         "knight.glb",
         &BakeSettings {
-            clips: vec!["Idle".into(), "Walking_A".into()],
+            clips,
             rigid_nodes: rigid,
             ..BakeSettings::default()
         },
@@ -120,13 +139,6 @@ fn knight() -> Knight {
             gait: gait(),
             ..GaitSpec::default()
         }),
-    )
-    .unwrap();
-    let dir = engine_host::temp_dir("body-character").unwrap();
-    std::fs::create_dir_all(dir.path().join("assets")).unwrap();
-    std::fs::copy(
-        examples().join("assets/knight.glb"),
-        dir.path().join("assets/knight.glb"),
     )
     .unwrap();
     std::fs::write(dir.path().join("assets/knight.crowd"), bake.to_bytes()).unwrap();
@@ -729,7 +741,7 @@ fn a_ray_and_a_point_find_the_part_that_is_drawn_there() {
         let Some(name) = name.strip_prefix("Knight_").filter(|_| p.skin.is_some()) else {
             continue;
         };
-        for t in p.mesh.indices.chunks_exact(3) {
+        for t in p.mesh.indices.as_chunks::<3>().0 {
             triangles.push((name.to_string(), [0, 1, 2].map(|i| points[t[i] as usize])));
         }
     }
@@ -836,4 +848,50 @@ fn a_ray_and_a_point_find_the_part_that_is_drawn_there() {
         (before.distance - after.distance) * 100.0
     );
     assert!(before.distance - after.distance > 0.005);
+}
+
+/// A clip made at several stances (`name@0`, `name@1`) plays at the body's own stance, as a
+/// copy plays it. The clips of one name are of one length.
+#[test]
+fn a_clip_made_at_two_stances_plays_at_the_bodys_own() {
+    let k = knight_with(&[("Walking_A", "Stand__@0"), ("Jump_Idle", "Stand__@1")]);
+    let clip = |n: &str| k.bake.clips.iter().position(|c| c.name == n).unwrap() as u32;
+    let bones = ["hips", "head", "hand.l", "hand.r", "foot.l", "foot.r"];
+    let mut shown = Vec::new();
+    for stance in [0.0, 0.4, 1.0] {
+        let body = body(&k, &[("legs", 1.3)], stance);
+        let copy = CrowdCopy {
+            clip: clip("Stand__@0"),
+            phase: 0.3,
+            body: 1,
+            ..CrowdCopy::default()
+        };
+        let mut sim = sim(&k);
+        let c = character_of(&k.bake, &copy, SceneRef(DRAW), Some(&body), 0.0);
+        let layers = swap_layers(&k.bake, &copy, 0.0);
+        let model = Model {
+            asset: "assets/knight.glb".into(),
+        };
+        let e = sim
+            .world
+            .spawn((
+                SceneId(50),
+                model,
+                Transform::default(),
+                Animator { layers },
+                c.body,
+            ))
+            .id();
+        sim.step();
+        for b in bones {
+            let node = engine_anim::crowd::bone(&k.model.rig, &k.bake, b).unwrap();
+            let m = engine_anim::crowd::copy_bone(&k.bake, &copy, Some(&body), f64::from(DT), node).unwrap();
+            let p = at(&k, &sim, e, b);
+            let d = apart(p, [m[12], m[13], m[14]]);
+            assert!(d < 5e-3, "stance {stance}: {b} is {d} m off the copy's");
+            shown.push(p);
+        }
+    }
+    let (low, high) = (&shown[..bones.len()], &shown[2 * bones.len()..]);
+    assert!(farthest(low, high) > 0.02, "the two stances look alike");
 }

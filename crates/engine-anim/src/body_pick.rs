@@ -330,7 +330,7 @@ pub fn body_part_at(
         let Some((mesh, _)) = mesh(&posed.parts.library, &posed.parts.places, m) else {
             continue;
         };
-        for t in mesh.indices.chunks_exact(3) {
+        for t in mesh.indices.as_chunks::<3>().0 {
             if let Some(t) = corners(&points, t)
                 && let Some(d) = ray_meets(from, way, t)
             {
@@ -364,7 +364,7 @@ pub fn body_part_near(
         let Some((mesh, _)) = mesh(&posed.parts.library, &posed.parts.places, m) else {
             continue;
         };
-        for t in mesh.indices.chunks_exact(3) {
+        for t in mesh.indices.as_chunks::<3>().0 {
             if let Some(t) = corners(&points, t) {
                 let at = closest(point, t);
                 nearest.see(m, len(sub(at, point)), at, t);

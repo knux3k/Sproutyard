@@ -2801,7 +2801,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             ctx.clone(),
             move |ctx: Ctx<'_>, id: f64, places: Vec<String>, numbers: Vec<f32>| -> rquickjs::Result<f64> {
                 try_world(&ctx, &b, |world, _| {
-                    let parts = places.into_iter().zip(numbers.chunks_exact(6));
+                    let parts = places.into_iter().zip(numbers.as_chunks::<6>().0.iter());
                     let parts = parts.map(|(place, n)| engine_core::spatial::EasedPart {
                         place,
                         layer: n[0].max(0.0) as u32,

@@ -958,16 +958,7 @@ fn write_poses_with(world: &mut World, rigs: &BTreeMap<String, Arc<Rig>>, dt: Op
                 release: world.get::<AnimGaitRelease>(entity),
                 legs: world.get::<AnimGaitLegs>(entity),
             };
-            let state = gait::apply(
-                world,
-                entity,
-                &rig,
-                gait,
-                before,
-                &mut local,
-                dt.unwrap_or(0.0),
-                manner,
-            );
+            let state = gait::apply(world, entity, &rig, gait, &mut local, dt.unwrap_or(0.0), manner);
             // Posing at load keeps a restored stride as it was.
             let write = (dt.is_some() || before.is_none()) && before != Some(&state);
             (state, write)

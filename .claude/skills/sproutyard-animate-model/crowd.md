@@ -45,7 +45,7 @@ once and draw copies with `CrowdDraw`. The GPU poses each copy; nothing is ticke
    yaw_degrees})` (`null` ends it) or `crowd_look`'s `clip`. Stop the row first.
 8. Turn a copy into a real character: settle its `blend` to 0 or 1, take it out of the list,
    and spawn the model with an `Animator` whose layers are
-   `engine_anim::crowd::swap_layers(bake, copy, seconds)`; it continues within 2 cm.
+   `engine_anim::crowd::swap_layers(bake, copy, seconds)`. Shaped: `hands-react.md`.
 
 Stepping legs: page `events.md`. Check with `observe_screenshot` near and
 far. Copies are opaque, without morph targets.

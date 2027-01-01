@@ -94,15 +94,14 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "body_pick",
-            "The part of full character `id` (a BodyCharacter) under a ray (`from`, `way`), or \
-             nearest `from` without `way`, within `most` metres (10): place, layer, variant.",
+            "The part of BodyCharacter `id` a ray (`from`, `way`) meets, or nearest `from` without \
+             `way`, within `most` metres (10).",
             false,
             body_pick,
         ),
         op(
             "body_ease",
-            "Hold `parts` of full character `id` off its body (at most 16; none: all go back). \
-             Looks only.",
+            "Hold `parts` of BodyCharacter `id` off its body (at most 16; none: all back). Looks only.",
             true,
             body_ease,
         ),
@@ -1358,8 +1357,7 @@ fn body_set(agent: &mut Agent, input: BodySetInput) -> Result<BodySetOutput, Err
 
 #[derive(Deserialize, JsonSchema)]
 pub struct BodyPickInput {
-    #[serde(flatten)]
-    pub target: WorldTarget,
+    pub session: String,
     pub id: u64,
     pub from: [f32; 3],
     pub way: Option<[f32; 3]>,
@@ -1385,7 +1383,12 @@ pub struct PickedPart {
 }
 
 fn body_pick(agent: &mut Agent, input: BodyPickInput) -> Result<BodyPickOutput, Errors> {
-    with_world(agent, &input.target, |_, sim, _| {
+    // Held parts and the body table live in a session.
+    let target = WorldTarget {
+        session: Some(input.session),
+        ..WorldTarget::default()
+    };
+    with_world(agent, &target, |_, sim, _| {
         let world = &mut sim.world;
         let e = entity_of(world, input.id)?;
         let v = |p: [f32; 3]| engine_core::spatial::Vec3::new(p[0], p[1], p[2]);
@@ -1431,7 +1434,7 @@ pub struct BodyEaseInput {
 #[derive(Deserialize, JsonSchema)]
 pub struct HeldPart {
     pub place: String,
-    /// 0 the body's own (default), 1 worn under, 2 worn over.
+    /// 1 worn under, 2 worn over.
     #[serde(default)]
     pub layer: u32,
     /// Metres out of the body.
@@ -1440,7 +1443,7 @@ pub struct HeldPart {
     /// Metres from there in the world.
     #[serde(default)]
     pub shift: [f32; 3],
-    /// How strongly its edges shine, 0 to 1.
+    /// Its edges shine, 0 to 1.
     #[serde(default)]
     pub mark: f32,
 }

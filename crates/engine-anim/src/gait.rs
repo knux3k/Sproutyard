@@ -397,19 +397,19 @@ fn frac(x: f32) -> f32 {
     x - libm::floorf(x)
 }
 
-/// Poses entity `e`'s legs and body by `gait` and returns its new state. Reads the ground
+/// Poses entity `e`'s legs and body by `gait` and its state, and returns the new one. Reads the ground
 /// through the ray hook. `dt` 0 poses without moving on (a loaded or restored scene).
 pub(crate) fn apply(
     world: &World,
     e: Entity,
     rig: &Rig,
     gait: &AnimGait,
-    before: Option<&AnimGaitState>,
     local: &mut LocalPose,
     dt: f32,
     manner: Manner,
 ) -> AnimGaitState {
     let root = Root::of(world, e);
+    let before = world.get::<AnimGaitState>(e);
     let exclude = world
         .get::<ChildOf>(e)
         .map(|c| c.parent.0)

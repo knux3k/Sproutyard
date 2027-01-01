@@ -3,6 +3,7 @@
 //! from it are compared pixel by pixel, and parts are held off the body.
 
 use bevy_ecs::entity::Entity;
+use engine_agent::Agent;
 use engine_anim::body::character_of;
 use engine_anim::crowd::swap_layers;
 use engine_anim::{AnimGait, Animator, GaitLeg};
@@ -22,6 +23,16 @@ use std::path::{Path, PathBuf};
 const DT: f32 = 1.0 / 60.0;
 const CROWD: u64 = 3;
 const SIZE: u32 = 384;
+const SCRIPT: &str = r#"export function update(self: Entity): void {
+  const knight = engine.entity(50)!;
+  const head = engine.bodyPick(knight, { x: 0, y: 1.6, z: 5 }, { x: 0, y: 0, z: -1 });
+  const near = engine.bodyPick(50, { x: 0, y: 1.6, z: 0.9 }, null, 0.5);
+  const none = engine.bodyPick(50, { x: 9, y: 1.6, z: 5 }, { x: 0, y: 0, z: -1 });
+  if (!head || !near || none || near.place !== head.place) throw new Error(`picked ${JSON.stringify([head, near, none])}`);
+  engine.bodyEase(knight, [{ place: head.place, layer: head.layer, lift: 0.25, shift: { x: 0.5, y: 0, z: 0 }, mark: 1 }]);
+  engine.log(`held ${head.place} ${head.layer} ${head.variant}`);
+}
+"#;
 
 fn examples() -> PathBuf {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples")).to_path_buf()
@@ -382,4 +393,101 @@ fn a_held_part_comes_off_and_shows_what_is_under_it() {
     assert!(held_triangles > bare_triangles);
     assert_eq!(w.sim.state_hash(), hash, "looks stay out of the state hash");
     let _ = e;
+}
+
+/// The scene with a knight of its own (entity 50), its helmet on.
+fn with_knight(s: &Stage, script: bool) -> PathBuf {
+    let mut scene: Value = serde_json::from_slice(&std::fs::read(&s.scene).unwrap()).unwrap();
+    let list = scene["entities"].as_array_mut().unwrap();
+    list.push(json!({ "id": 50, "name": "knight", "components": {
+        "Model": { "asset": "assets/knight.glb" },
+        "Transform": serde_json::to_value(json!({ "translation": { "x": 0, "y": 0, "z": 0 },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } })).unwrap(),
+        "Animator": { "layers": [{ "clip": "Idle", "time": 0.0, "speed": 1.0, "looping": true,
+            "weight": 1.0, "target_weight": 1.0, "fade": 0.0 }] },
+        "BodyCharacter": { "crowd": CROWD, "shape": [{ "channel": "legs", "value": 1.0 }], "stance": 1.0, "body": 1,
+            "tint": { "r": 1, "g": 1, "b": 1, "a": 1 }, "second": { "r": 1, "g": 1, "b": 1, "a": 1 },
+            "patch": 0, "patch_place": 0, "hide": 0 } } }));
+    if script {
+        std::fs::write(s.dir.path().join("hold.ts"), SCRIPT).unwrap();
+        list.push(json!({ "id": 60, "name": "hand", "components": { "Script": { "path": "hold.ts" } } }));
+    }
+    let file = s.dir.path().join(format!("knight-{script}.scene.json"));
+    std::fs::write(&file, scene.to_string()).unwrap();
+    file
+}
+
+const HELMET_ON: [u8; 18] = {
+    let mut p = [0; 18];
+    p[12 + 3] = 1;
+    p
+};
+
+#[test]
+fn agents_pick_a_part_and_hold_it() {
+    let s = stage();
+    with_knight(&s, false);
+    let mut agent = Agent::new(s.dir.path(), false);
+    let call = |agent: &mut Agent, op: &str, input: Value| agent.call(op, input);
+    let ok = |r: Result<Value, _>| -> Value { r.map_err(|e: engine_core::Errors| e.to_string()).unwrap() };
+    let id = ok(call(
+        &mut agent,
+        "session_start",
+        json!({ "scene": "knight-false.scene.json" }),
+    ))["session"]
+        .clone();
+    ok(call(
+        &mut agent,
+        "body_set",
+        json!({ "session": id, "index": 1, "parts": HELMET_ON }),
+    ));
+    ok(call(
+        &mut agent,
+        "session_step",
+        json!({ "session": id, "ticks": 2 }),
+    ));
+    let ray = json!({ "session": id, "id": 50, "from": [0, 1.6, 5], "way": [0, 0, -1] });
+    let on = ok(call(&mut agent, "body_pick", ray.clone()));
+    assert_eq!(
+        (&on["part"]["place"], &on["part"]["layer"], &on["part"]["variant"]),
+        (&json!("Head"), &json!(2), &json!("helmet")),
+        "{on}"
+    );
+    let held = json!([{ "place": "Head", "layer": 2, "shift": [2, 0, 0], "mark": 1 }]);
+    ok(call(
+        &mut agent,
+        "body_ease",
+        json!({ "session": id, "id": 50, "parts": held }),
+    ));
+    let under = ok(call(&mut agent, "body_pick", ray.clone()));
+    assert_eq!(under["part"]["layer"], 0, "the head under it: {under}");
+    ok(call(&mut agent, "body_ease", json!({ "session": id, "id": 50 })));
+    assert_eq!(ok(call(&mut agent, "body_pick", ray)), on);
+    // What is wrong is said.
+    for (op, input) in [
+        ("body_pick", json!({ "session": id, "id": 99, "from": [0, 0, 0] })),
+        ("body_pick", json!({ "session": id, "id": 1, "from": [0, 0, 0] })),
+        ("body_ease", json!({ "session": id, "id": 1 })),
+    ] {
+        assert!(call(&mut agent, op, input.clone()).is_err(), "{op} {input}");
+    }
+}
+
+#[test]
+fn a_script_picks_a_part_and_holds_it() {
+    let s = stage();
+    let mut sim = engine_agent::engine::load_file(&with_knight(&s, true), "hold", 1).unwrap();
+    let mut table = BodyTable::default();
+    table.set(1, Body::default()).unwrap();
+    table.set_parts(1, &HELMET_ON).unwrap();
+    sim.world.insert_resource(table);
+    // The knight has a pose after its first tick.
+    sim.step();
+    let before = sim.world.resource::<EasedParts>().of(50).is_empty();
+    sim.step();
+    let parts = sim.world.resource::<EasedParts>();
+    let held = parts.of(50);
+    println!("{before} {held:?}");
+    assert_eq!(held.len(), 1);
+    assert_eq!((held[0].place.as_str(), held[0].mark), ("Head", 1.0));
 }

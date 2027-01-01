@@ -206,7 +206,7 @@ pub(crate) struct CrowdInstance {
     pub(super) up: [i16; 4],
     /// The look block, lanes: 0 the second colour as 8-bit red, green, blue and strength;
     /// 1 the fade (bits 0 to 7, 255 all shown), the patch number (8 to 15, 0 none) and its
-    /// place (16 to 23); 2 on meshes the model parts hidden (bit per part, the first 32), on
+    /// place (16 to 23), how strongly its edges shine (24 to 31, a held part, decision 0840); 2 on meshes the model parts hidden (bit per part, the first 32), on
     /// cards the parts the second colour takes; 3 on meshes a shaped copy's first palette entry
     /// plus one (0 not shaped, decision 0832), on cards the body index.
     pub(super) look: [u32; 4],

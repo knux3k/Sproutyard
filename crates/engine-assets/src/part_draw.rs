@@ -233,7 +233,7 @@ const FACING: f32 = 0.35;
 impl Way {
     pub fn of(mesh: &MeshData) -> Self {
         let (mut sum, mut mid, mut area) = ([0.0f32; 3], [0.0f32; 3], 0.0f32);
-        for t in mesh.indices.chunks_exact(3) {
+        for t in mesh.indices.as_chunks::<3>().0 {
             let Some([a, b, c]) = corners(&mesh.positions, t) else {
                 continue;
             };

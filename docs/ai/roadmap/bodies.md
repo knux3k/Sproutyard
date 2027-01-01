@@ -283,7 +283,10 @@ cost; their largest foot slide is stated against ANI-15's on the same body.
 
 ## ANI-17 The same body up close, with parts that can be touched
 
-- Status (ANI-17): open
+- Status (ANI-17): done 2027-01-01, PR @PR@, level slice
+- Proof (ANI-17): `cargo test -p engine-anim --test body` (copy to character over nine bodies: a vertex moves 0.14 mm at most at the swap, 1.3 mm in the time after; reach 0.01 mm, look 0.001 degrees on bodies at the ends of their channels; clips at two stances; a clip taking arms or body; 400 rays); `-p engine-anim --lib crowd` (pegs, a leg gone, a hop: characters slide 0, copies 0.49 mm a tick at a steady pace); `-p engine-agent --test body_character` (pictures of five bodies, 4 of 147,456 pixels apart at most; a held part; the operations and the script calls); cost `engine_budgets::body_character_budgets`; 0839, 0840, 0846; cloud Linux, lavapipe.
+- Changed (ANI-17): the character is drawn as one more near copy of its crowd; the renderer's comparison is copy against character, not a stored picture; pegs and missing legs on copies come from the same plan as on characters, not from baked sets; a peg's knee bends (no stiff knee).
+- Unchecked (ANI-17): GPU time on hardware; picking by a hand in a headset.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: ANI-14, ANI-15.
 - Decision numbers: 0839, 0840, 0846.

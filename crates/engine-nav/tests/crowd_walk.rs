@@ -81,6 +81,7 @@ fn body(legs: u8, stance: f32) -> Body {
         set: 1,
         channels,
         stance: (stance * 65535.0) as u16,
+        ..Body::default()
     }
 }
 
