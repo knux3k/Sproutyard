@@ -426,4 +426,17 @@ mod tests {
             open(300 + (i * 37) % 97);
         }
     }
+
+    /// The counter is the nonce: with one nonce for all, the same bytes would seal the same
+    /// way, and a datagram sent again under another counter would open.
+    #[test]
+    fn the_counter_is_the_nonce() {
+        let (mut a, mut b) = pair([7; 32], [7; 32]).unwrap();
+        let (mut first, mut second) = (Vec::new(), Vec::new());
+        a.seal(b"h", b"same", &mut first);
+        a.seal(b"h", b"same", &mut second);
+        assert_ne!(first[8..], second[8..]);
+        first[0] = 9;
+        assert_eq!(b.open(b"h", &first), Err(Refused::Tag));
+    }
 }
