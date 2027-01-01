@@ -51,20 +51,50 @@ def ask_check(app_id, ticks):
 
 
 def starts_again(app_id, activity):
-    """True when the closed game starts and plays once more."""
+    """True when the closed game starts and plays once more, from a new process and then again
+    as soon as its activity is gone."""
+    # The first restart waits for the old process to end, so it does not depend on timing.
+    old = pid_of(app_id)
+    waiting = time.monotonic()
+    while old and pid_of(app_id) == old and time.monotonic() - waiting < 60:
+        time.sleep(0.2)
+    if old and pid_of(app_id) == old:
+        print("the closed game's process did not end")
+        return False
+    destroyed = destroys()
+    if not plays_once(app_id, activity, "second start"):
+        return False
+    # The second is a player reopening at once, while the closed game's process may still live
+    # (decision 1001). How close it comes depends on the device, so the log says which it was.
+    waiting = time.monotonic()
+    while destroys() == destroyed and time.monotonic() - waiting < 60:
+        time.sleep(0.05)
+    old = pid_of(app_id)
+    print("quick reopen: the closed game's process was", "still alive" if old else "already gone")
+    return plays_once(app_id, activity, "quick reopen")
+
+
+def destroys():
+    """How many times Android has destroyed the app's activity (its `onDestroy` has returned)."""
+    log = adb("logcat", "-d", "-b", "events", check=False).stdout.decode(errors="replace")
+    return sum("wm_on_destroy_called" in l and "NativeActivity" in l for l in log.splitlines())
+
+
+def plays_once(app_id, activity, what):
+    """Starts the game with a short check; True when it writes a good result."""
     ask_check(app_id, 30)
     adb("shell", "am", "start", "-n", activity)
     deadline = time.monotonic() + 5 * 60
     while time.monotonic() < deadline:
-        time.sleep(5)
+        time.sleep(1)
         result = app_file(app_id, "check-result.json")
         if result:
             return json.loads(result).get("ok") is True
         error = app_file(app_id, "error.txt")
         if error or crashed(app_id):
-            print("second start:", error)
+            print(f"{what}:", error)
             return False
-    print("second start: no result")
+    print(f"{what}: no result")
     return False
 
 

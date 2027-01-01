@@ -14,6 +14,7 @@
 use crate::{ERROR_FILE, MANIFEST, PACKAGE_DIR, RUNS_DIR};
 use std::ffi::CString;
 use std::io::Read;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use winit::event_loop::EventLoop;
 use winit::platform::android::EventLoopBuilderExtAndroid;
@@ -21,6 +22,10 @@ use winit::platform::android::activity::AndroidApp;
 
 /// How long a closed game's process lives on, so that its activity is finished before it ends.
 const CLOSE_TIME: Duration = Duration::from_millis(500);
+
+/// Set once a game has closed in this process. A process-wide flag, because what it records is
+/// process-wide too: winit allows one event loop for the life of the process.
+static CLOSED: AtomicBool = AtomicBool::new(false);
 
 /// Called once by `android-activity` on its own thread when the activity starts; returning
 /// ends the activity. Rust calling convention: the caller is Rust code in `android-activity`,
@@ -36,6 +41,11 @@ const CLOSE_TIME: Duration = Duration::from_millis(500);
 // Rust ABI), so the call is type-correct. The function itself does nothing unsafe.
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
+    // The player reopened the game before the closed one's process ended (decision 1001): no
+    // event loop can be made here, so end now and Android starts the game in a new process.
+    if CLOSED.load(Ordering::SeqCst) {
+        end_process();
+    }
     let data = app.internal_data_path();
     if let Err(e) = start(app) {
         // An app has no console: the error goes to a file `adb shell run-as` can read, and
@@ -54,10 +64,20 @@ fn android_main(app: AndroidApp) {
 /// does when `android_main` returns: a process that ends with its activity open looks like a
 /// crash to Android, which then may start the game again.
 fn end_process_soon() {
+    CLOSED.store(true, Ordering::SeqCst);
     std::thread::spawn(|| {
         std::thread::sleep(CLOSE_TIME);
-        std::process::exit(0);
+        end_process();
     });
+}
+
+/// Ends the process at once, with a signal instead of `exit` (decision 1001): `exit` runs the
+/// C libraries' destructors while Android's UI threads still run, which can abort on a
+/// destroyed mutex and be recorded as a crash.
+fn end_process() -> ! {
+    // A process may always signal itself, so this does not return.
+    let _ = rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::KILL);
+    std::process::exit(0)
 }
 
 /// Unpacks the package from the APK, then plays it on an event loop built from `app`.
