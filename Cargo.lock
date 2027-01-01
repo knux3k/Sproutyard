@@ -2390,6 +2390,7 @@ dependencies = [
  "engine-hands",
  "engine-host",
  "engine-input",
+ "engine-net",
  "engine-physics",
  "engine-save",
  "engine-scatter",
@@ -6505,6 +6506,20 @@ dependencies = [
  "engine-sdk",
  "schemars",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "sproutyard-example-session-game"
+version = "0.9.1"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-host",
+ "engine-input",
+ "engine-net",
+ "engine-relay",
+ "engine-sdk",
  "serde_json",
 ]
 

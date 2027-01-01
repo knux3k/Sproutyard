@@ -203,7 +203,9 @@ snapshot that decompresses past its limit is refused.
 
 ## NET-21 Sessions from inside a game
 
-- Status (NET-21): open
+- Status (NET-21): done 2027-01-01, PR 666, level usable
+- Proof (NET-21): cloud Linux, 4 cores. `examples/session-game`: test `sessions`, three processes host, join by code, roster, leave, come back, host leaves, no hash different; test `live`, a simulated headset and an X11 window each in a session with a game without a screen, 300 ticks, equal hashes. `engine-net --test session_type` (2). `engine-sdk --test surface`. Decision 0817.
+- Unchecked (NET-21): a real headset; Windows; a rejoin by code after the host changed; more than three players on this path.
 - Tier: Opus. Size: L. Wave: 3.
 - Needs: NET-17, NET-18, NET-22, NET-23.
 - Decision numbers: 0817.

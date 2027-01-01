@@ -1,252 +1,40 @@
-//! How one peer of `netplay` or `serve` reaches the others: a UDP socket, or a room on a relay
-//! joined by code (decisions 0570 and 0818). The session above is the same either way.
-//!
-//! Ownership: [`Wire`] is a tagged union that owns its one socket by value, as the endpoint
-//! above it owns the `Wire`. Only the opening of a room waits (at most ten seconds); after
-//! that everything runs inside the poll of the session's loop.
+//! How one peer of `netplay` or `serve` opens its link ([`engine_net::link`], decisions 0570
+//! and 0818), for a program that has nothing to do until it is open.
 
 use engine_core::{Diagnostic, Errors};
-use engine_net::code_link::{CodeLink, KeySource, LinkState, Path};
-use engine_net::meet::{JoinCode, MAX_MEMBERS};
-use engine_net::{Conditioned, Datagram, LinkConditions, Micros, NetError, PeerId, UdpDatagram, udp};
-use serde_json::{Value, json};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs, UdpSocket};
+use engine_net::link::{self, Open, Wire};
+use engine_net::{Datagram, Micros};
+use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
-const CODE: &str = "cli.netplay";
-
-fn err(message: impl Into<String>) -> Errors {
-    Diagnostic::error(CODE, message).into()
-}
-
-/// UDP with a bad network in front whose clock is the poll's.
-pub struct Shaped(Conditioned<UdpDatagram>);
-
-impl Datagram for Shaped {
-    fn local(&self) -> PeerId {
-        self.0.local()
-    }
-    fn send_to(&mut self, to: PeerId, bytes: &[u8]) -> Result<(), NetError> {
-        self.0.send_to(to, bytes)
-    }
-    fn recv_from(&mut self) -> Option<(PeerId, Vec<u8>)> {
-        self.0.recv_from()
-    }
-    fn tick(&mut self, now: Micros) {
-        self.0.set_now(now);
-        self.0.tick(now);
-    }
-}
-
-/// What the endpoint of a peer sends through.
-pub enum Wire {
-    Udp(Shaped),
-    Code(Box<Room>),
-}
-
-/// A room on a relay. The link's own clock starts where the opening left off, as the
-/// session's clock starts at 0 after it.
-pub struct Room {
-    link: CodeLink<Shaped>,
-    began: Micros,
-    now: Micros,
-    relay: SocketAddr,
-}
-
-impl Datagram for Wire {
-    fn local(&self) -> PeerId {
-        match self {
-            Wire::Udp(s) => s.local(),
-            Wire::Code(r) => r.link.local(),
-        }
-    }
-    fn send_to(&mut self, to: PeerId, bytes: &[u8]) -> Result<(), NetError> {
-        match self {
-            Wire::Udp(s) => s.send_to(to, bytes),
-            Wire::Code(r) => r.link.send_to(to, bytes),
-        }
-    }
-    fn recv_from(&mut self) -> Option<(PeerId, Vec<u8>)> {
-        match self {
-            Wire::Udp(s) => s.recv_from(),
-            Wire::Code(r) => r.link.recv_from(),
-        }
-    }
-    fn tick(&mut self, now: Micros) {
-        match self {
-            Wire::Udp(s) => s.tick(now),
-            Wire::Code(r) => {
-                r.now = r.began + now;
-                r.link.tick(r.now);
-            }
-        }
-    }
-}
-
-/// How to open a [`Wire`].
-pub struct Open<'a> {
-    pub bind: &'a str,
-    pub link: LinkConditions,
-    pub seed: u64,
-    /// `host:port` of a relay; `None` is plain UDP.
-    pub relay: Option<&'a str>,
-    /// The code of the room to join; `None` opens one.
-    pub code: Option<&'a str>,
-    /// Never use a direct path.
-    pub relay_only: bool,
-}
-
-/// Opens the socket, and the room when there is a relay. Returns the socket's address too.
+/// Opens the socket, and the room when there is a relay; waits for the room (ten seconds at
+/// most, then the link gives up). The link's clock starts at 0 after it.
 pub fn open(o: &Open) -> Result<(Wire, SocketAddr), Errors> {
-    let mut addr: SocketAddr = o
-        .bind
-        .parse()
-        .map_err(|e| err(format!("the address to bind, `{}`: {e}", o.bind)))?;
-    let relay = o.relay.map(resolve).transpose()?;
-    if let Some(relay) = relay
-        && (addr.ip().is_unspecified() || addr.ip().is_loopback())
-    {
-        // The other players of this home network are told this address, so it must be a real
-        // one: that of the network card the relay is reached through.
-        addr.set_ip(route_to(relay).map_err(|e| err(format!("no way to the relay {relay}: {e}")))?);
-    }
-    let socket = UdpDatagram::bind(addr).map_err(|e| err(e.to_string()))?;
-    let local = socket
-        .local_addr()
-        .ok_or_else(|| err("the socket has no local address"))?;
-    let shaped = Shaped(Conditioned::new(socket, o.link, o.seed));
-    let Some(relay) = relay else {
-        return Ok((Wire::Udp(shaped), local));
+    // The command's own code: what its callers and tests know a refusal by.
+    let ours = |e: Errors| -> Errors {
+        let named = e.0.into_iter().map(|d| Diagnostic {
+            code: crate::netplay::CODE,
+            ..d
+        });
+        Errors(named.collect())
     };
-    let keys = KeySource::from_os().map_err(|e| err(e.to_string()))?;
-    let at = udp::peer_of(relay);
-    let mut link = match o.code {
-        Some(text) => {
-            let code = JoinCode::parse(text).ok_or_else(|| {
-                let d = Diagnostic::error(CODE, format!("`{text}` is not a join code"));
-                Errors::from(d.fix("type the 20 letters and digits the host shows"))
-            })?;
-            CodeLink::join(shaped, at, code, keys)
-        }
-        // Room for every member a relay allows: a player who comes back has a second place
-        // until the relay forgets the first. The session itself says when it is full.
-        None => CodeLink::host(shaped, at, MAX_MEMBERS as u8, keys),
-    };
-    if o.relay_only {
-        link = link.relay_only();
-    }
+    let (mut wire, local) = link::open(o).map_err(ours)?;
     let clock = Instant::now();
-    let began = loop {
-        let now = clock.elapsed().as_micros() as Micros;
-        link.tick(now);
-        match link.state() {
-            LinkState::Ready => break now,
-            LinkState::Failed(why) => return Err(refused(why, relay)),
-            _ => std::thread::sleep(Duration::from_millis(1)),
-        }
-    };
-    Ok((
-        Wire::Code(Box::new(Room {
-            link,
-            began,
-            now: began,
-            relay,
-        })),
-        local,
-    ))
+    while !wire.ready().map_err(ours)? {
+        wire.tick(clock.elapsed().as_micros() as Micros);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    wire.new_clock();
+    Ok((wire, local))
 }
 
-/// The IPv4 address of `host:port` (a name is looked up).
-fn resolve(text: &str) -> Result<SocketAddr, Errors> {
-    text.to_socket_addrs()
-        .map_err(|e| err(format!("the relay `{text}`: {e}")))?
-        .find(SocketAddr::is_ipv4)
-        .ok_or_else(|| err(format!("the relay `{text}` has no IPv4 address")))
-}
-
-/// The address of this machine on the way to `relay`. Connecting a UDP socket sends nothing;
-/// it asks the system's routing table.
-fn route_to(relay: SocketAddr) -> std::io::Result<IpAddr> {
-    let s = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
-    s.connect(relay)?;
-    Ok(s.local_addr()?.ip())
-}
-
-/// Why a room could not be opened, joined or kept, in words.
-fn refused(why: &str, relay: SocketAddr) -> Errors {
-    let text = match why {
-        "net.join.no_room" => "no room has this code (a wrong code, or the relay forgot the room)",
-        "net.join.full" => "the room is full",
-        "net.join.closed" => "the host closed the room",
-        "net.join.unreachable" => "the relay does not answer",
-        "net.join.version" => "the relay and this program are of different versions",
-        _ => "the relay refused",
-    };
-    err(format!("{text} ({why}, relay {relay})"))
-}
-
-impl Wire {
-    /// The code of our room: `None` for plain UDP and while a relay opens a new room.
-    pub fn code(&self) -> Option<String> {
-        match self {
-            Wire::Udp(_) => None,
-            Wire::Code(r) => r.link.code().map(|c| c.to_string()),
-        }
-    }
-
-    /// An error once the room is gone for good.
-    pub fn check(&self) -> Result<(), Errors> {
-        match self {
-            Wire::Code(r) => match r.link.state() {
-                LinkState::Failed(why) => Err(refused(why, r.relay)),
-                _ => Ok(()),
-            },
-            Wire::Udp(_) => Ok(()),
-        }
-    }
-
-    /// Tells the relay we leave (a host's leaving closes the room).
-    pub fn leave(&mut self) {
-        if let Wire::Code(r) = self {
-            r.link.leave();
-            // The simulated bad network may still hold the goodbye.
-            let clock = Instant::now();
-            while r.link.socket().0.held() > 0 && clock.elapsed() < Duration::from_secs(1) {
-                r.link.tick(r.now + clock.elapsed().as_micros() as Micros);
-                std::thread::sleep(Duration::from_millis(1));
-            }
-        }
-    }
-
-    /// Datagrams the simulated bad network lost.
-    pub fn lost(&self) -> u64 {
-        match self {
-            Wire::Udp(s) => s.0.lost(),
-            Wire::Code(r) => r.link.socket().0.lost(),
-        }
-    }
-
-    /// For reports and status lines: null for plain UDP.
-    pub fn report(&self) -> Value {
-        let Wire::Code(r) = self else {
-            return Value::Null;
-        };
-        let count = |p: Path| {
-            r.link
-                .peers()
-                .iter()
-                .filter(|&&id| r.link.path(id) == Some(p))
-                .count()
-        };
-        let s = r.link.stats();
-        json!({
-            "relay": r.relay.to_string(),
-            "code": r.link.code().map(|c| c.to_string()),
-            "direct": count(Path::Direct),
-            "through_relay": count(Path::Relay),
-            "sent_direct": s.sent_direct,
-            "sent_through_relay": s.sent_relay,
-            "refused": s.refused,
-        })
+/// Says goodbye to the relay, and waits for a simulated bad network to let it go (a second at
+/// most). `now` is the session's clock.
+pub fn leave(wire: &mut Wire, now: Micros) {
+    wire.leave();
+    let clock = Instant::now();
+    while wire.held() > 0 && clock.elapsed() < Duration::from_secs(1) {
+        wire.tick(now + clock.elapsed().as_micros() as Micros);
+        std::thread::sleep(Duration::from_millis(1));
     }
 }

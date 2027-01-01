@@ -154,6 +154,12 @@ pub trait XrHooks {
     fn inputs(&mut self, sim: &mut Sim, events: &[engine_input::InputEvent]) -> Result<(), Errors> {
         feed(sim, events)
     }
+    /// Whether the next tick runs now (decision 0817). `due` is what the headset's display
+    /// time says, and the default's answer. Hooks that play in a session answer with its
+    /// host's frames instead and put the tick's input into `sim`. Asked again until it says no.
+    fn run_tick(&mut self, _sim: &mut Sim, due: bool) -> bool {
+        due
+    }
     /// After each fixed tick, before the next: per-tick outputs (`UiEvents`, a tick's
     /// events) are read here, since a frame may run several ticks or none.
     fn tick(&mut self, _sim: &mut Sim) {}
@@ -902,13 +908,24 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                 pace.add(elapsed, &sim.world);
             }
             last_display = Some(t.as_nanos());
-            while pace.due(&sim.world) && !opts.max_ticks.is_some_and(|m| sim.tick() >= m) {
+            while !opts.max_ticks.is_some_and(|m| sim.tick() >= m) {
                 // A tick asked for a scene change, or a save load builds its world: no tick
                 // runs until it is in place.
                 if sim.held_scene_change().is_some() || sim.building() {
                     break;
                 }
-                pace.step(&mut sim);
+                let due = pace.due(&sim.world);
+                if !hooks.run_tick(&mut sim, due) {
+                    if due {
+                        pace.hold(&sim.world);
+                    }
+                    break;
+                }
+                if due {
+                    pace.step(&mut sim);
+                } else {
+                    pace.step_early(&mut sim);
+                }
                 hooks.tick(&mut sim);
             }
         }
@@ -1264,9 +1281,16 @@ pub fn hear_close(
     // At least one tick, so the action is seen even with a very long tick.
     let ticks = ((wait.as_secs_f64() / f64::from(dt.max(1e-6))).ceil() as u64).max(1);
     let end = Instant::now() + wait;
-    for _ in 0..ticks {
-        pace.step(sim);
-        hooks.tick(sim);
+    let mut ran = 0;
+    while ran < ticks {
+        // In a session the next tick may have to come first (decision 0817).
+        if hooks.run_tick(sim, true) {
+            pace.step(sim);
+            hooks.tick(sim);
+            ran += 1;
+        } else {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         hooks.after_ticks(sim);
         if sim
             .world

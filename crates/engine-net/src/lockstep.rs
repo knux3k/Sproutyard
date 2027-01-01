@@ -52,6 +52,7 @@
 //! - channel 1, reliable: `HELLO` (a second byte of 1: a watcher; 2 and a token: a rejoin),
 //!   `WELCOME` (rejoin token, welcome number and, with a snapshot, the roster at the end),
 //!   `HASH`, `BYE`, `DESYNC` host to client (the tick whose hash differed, decision 0575),
+//!   `NAMES` host to client (what each player is called, decision 0817),
 //!   `RESUME` client to its new host (slot, next tick, token), `REFUSE` host to client (the
 //!   host's build tag, decision 0618). A `HELLO` ends with the sender's build tag (length and
 //!   bytes) when it has one; the host answers a different tag with `REFUSE` and no slot. A peer of an older build
@@ -83,6 +84,8 @@ const RESUME: u8 = 8;
 const REFUSE: u8 = 9;
 /// A piece of a snapshot too large for its welcome (decision 0815).
 const SNAPSHOT_PART: u8 = 10;
+/// Who sits in which slot, by the names the players gave (decision 0817).
+const NAMES: u8 = 11;
 
 const CH_FAST: u8 = 0;
 const CH_CONTROL: u8 = 1;
@@ -328,22 +331,44 @@ pub const TOO_FAR_BEHIND: &str = "this machine fell too far behind";
 /// The version of the frames, inputs and hellos below, sent at the end of every `HELLO`.
 /// 2: streams in frames and inputs, frames sent newest first (decision 0812). A hello without
 /// it comes from a build before that. 3: lag in inputs, line numbers, a welcome number in
-/// hashes (decision 0819).
-pub const SESSION_VERSION: u8 = 3;
+/// hashes (decision 0819). 4: a player's name after the version, and the names of all
+/// (decision 0817).
+pub const SESSION_VERSION: u8 = 4;
+/// Most bytes of a player's name in a session ([`clean_name`]).
+pub const MAX_NAME: usize = 48;
+
+/// A player's name as a session carries it: control characters gone, no spaces around it, at
+/// most [`MAX_NAME`] bytes, cut between characters. Nobody checks that it is true or unique.
+pub fn clean_name(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.trim().chars().filter(|c| !c.is_control()) {
+        if out.len() + c.len_utf8() > MAX_NAME {
+            break;
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn read_name(r: &mut Reader) -> Option<String> {
+    r.bytes().map(|b| clean_name(&String::from_utf8_lossy(b)))
+}
 
 /// A `HELLO`: `second` 0 joins, 1 watches, 2 rejoins with `token`; then the build tag, the
-/// content (the active mod set's id, decision 0620, may be empty) and [`SESSION_VERSION`].
+/// content (the active mod set's id, decision 0620, may be empty), [`SESSION_VERSION`] and
+/// the player's name (may be empty).
 /// Every field is always written since version 2, so a host tells an older peer by the
 /// missing version byte.
-fn hello(second: u8, token: Option<u64>, build: &str, content: &str) -> Vec<u8> {
+fn hello(second: u8, token: Option<u64>, cfg: &LockstepConfig, name: &str) -> Vec<u8> {
     let mut w = Writer::with(HELLO);
     w.u8(second);
     if let Some(t) = token {
         w.u64(t);
     }
-    w.bytes(build.as_bytes())
-        .bytes(content.as_bytes())
-        .u8(SESSION_VERSION);
+    w.bytes(cfg.build.as_bytes())
+        .bytes(cfg.content.as_bytes())
+        .u8(SESSION_VERSION)
+        .bytes(name.as_bytes());
     w.buf
 }
 
@@ -824,6 +849,14 @@ pub struct Host {
     pending_first: Option<Vec<RosterEvent>>,
     /// Peers dropped, for [`Host::end_streams`].
     gone: Vec<PeerId>,
+    /// Names by slot (decision 0817), those of peers who said hello and have no slot yet, and
+    /// whether the clients still have to hear of a change. Not part of the simulation.
+    names: BTreeMap<u8, String>,
+    said_names: BTreeMap<PeerId, String>,
+    names_changed: bool,
+    /// Hashes compared with a client's, and those that differed.
+    compared: u64,
+    differed: u64,
 }
 
 impl Host {
@@ -884,6 +917,11 @@ impl Host {
             now: 0,
             pending_first: None,
             gone: Vec::new(),
+            names: BTreeMap::new(),
+            said_names: BTreeMap::new(),
+            names_changed: false,
+            compared: 0,
+            differed: 0,
             local_streams: Vec::new(),
             stamped: BTreeMap::new(),
             line: 0,
@@ -1014,6 +1052,55 @@ impl Host {
         })
     }
 
+    /// The name of the host's own player ([`clean_name`]); nothing for a host without a slot.
+    pub fn set_name(&mut self, name: &str) {
+        if self.plays() {
+            self.names.insert(self.local_slot, clean_name(name));
+            self.names_changed = true;
+        }
+    }
+
+    /// What the players call themselves, by slot; a player who gave no name is not in it.
+    pub fn names(&self) -> &BTreeMap<u8, String> {
+        &self.names
+    }
+
+    /// A player who said hello takes `slot`.
+    fn name_slot(&mut self, slot: u8, peer: PeerId) {
+        self.names.remove(&slot);
+        if let Some(n) = self.said_names.remove(&peer).filter(|n| !n.is_empty()) {
+            self.names.insert(slot, n);
+        }
+        self.names_changed = true;
+    }
+
+    /// How many state hashes of clients were compared with this host's, and how many of them
+    /// differed.
+    pub fn hashes_compared(&self) -> (u64, u64) {
+        (self.compared, self.differed)
+    }
+
+    /// Ends the session for this host: every client hears it at the next [`Host::flush`], and
+    /// with [`LockstepConfig::host_migration`] the lowest slot left takes over at once instead
+    /// of after the time-out (decision 0817). Make no more frames.
+    pub fn leave(&mut self) {
+        for &peer in self.remotes.keys() {
+            self.outbox.push((peer, vec![BYE]));
+        }
+    }
+
+    /// Sends the player in `slot` the host's state again, off the tick as for a join
+    /// ([`Host::begin_snapshot`]), for example after a desync.
+    pub fn resync_later(&mut self, slot: u8) {
+        if let Some(peer) = self.slots.get(&slot).copied()
+            && self.remotes.contains_key(&peer)
+            && !self.awaiting_snapshot.contains(&peer)
+            && !self.making.iter().any(|(_, peers)| peers.contains(&peer))
+        {
+            self.awaiting_snapshot.push(peer);
+        }
+    }
+
     /// Occupied slots and their peers.
     pub fn slots(&self) -> &BTreeMap<u8, PeerId> {
         &self.slots
@@ -1083,6 +1170,8 @@ impl Host {
                 return; // nothing in the roster to undo
             }
             self.slots.remove(&r.slot);
+            self.names.remove(&r.slot);
+            self.names_changed = true;
             self.leaves.push(r.slot);
             if self.cfg.rejoin_grace_us > 0 {
                 self.reserved.insert(
@@ -1140,9 +1229,15 @@ impl Host {
                     }
                     return;
                 }
+                let name = read_name(&mut r).unwrap_or_default();
                 if let Some(rem) = self.remotes.get_mut(&from) {
                     if !rem.greeted {
                         rem.greeted = true; // it was in the starting list
+                        let slot = rem.slot;
+                        if slot != WATCHER_SLOT {
+                            self.said_names.insert(from, name);
+                            self.name_slot(slot, from);
+                        }
                         return;
                     }
                     // Its game was started again at the same address, before the host noticed
@@ -1159,6 +1254,7 @@ impl Host {
                     if from == self.local {
                         return;
                     }
+                    self.say_name(from, name);
                     if let Some(slot) = self.reserved_for(from, token) {
                         if !self.rejoins.iter().any(|(p, _)| *p == from) {
                             self.rejoins.push((from, slot));
@@ -1196,6 +1292,7 @@ impl Host {
                 self.joins.retain(|p| *p != from);
                 self.watch_joins.retain(|p| *p != from);
                 self.rejoins.retain(|(p, _)| *p != from);
+                self.said_names.remove(&from);
             }
             (CH_CONTROL, Some(RESUME)) => {
                 let (Some(slot), Some(tick), Some(token), Some(line)) = (r.u8(), r.u64(), r.u64(), r.u16())
@@ -1204,9 +1301,23 @@ impl Host {
                 };
                 // A tick of another line is not one of ours: no frames lead on from it.
                 let tick = (line == self.line).then_some(tick);
+                if !self.remotes.contains_key(&from) {
+                    let name = read_name(&mut r).unwrap_or_default();
+                    self.say_name(from, name);
+                }
                 self.resume(from, slot, tick, token);
             }
             _ => {}
+        }
+    }
+
+    /// Keeps the name of a peer who has no slot yet. Hellos that never lead to a slot do not
+    /// pile up names.
+    fn say_name(&mut self, from: PeerId, name: String) {
+        if self.said_names.len() < usize::from(self.cfg.max_players) * 2
+            || self.said_names.contains_key(&from)
+        {
+            self.said_names.insert(from, name);
         }
     }
 
@@ -1382,7 +1493,9 @@ impl Host {
                 let Some((slot, theirs)) = self.their_hashes.remove(&(tick, peer)) else {
                     continue;
                 };
+                self.compared += 1;
                 if &theirs != own {
+                    self.differed += 1;
                     self.events.push_back(SessionEvent::Desync { slot, tick });
                     let mut w = Writer::with(DESYNC);
                     w.u64(tick);
@@ -1443,6 +1556,7 @@ impl Host {
             };
             let token = self.reserved.remove(&slot).map(|r| r.token);
             self.add_remote(peer, slot, tick + 1, token);
+            self.name_slot(slot, peer);
             if let Some(r) = self.remotes.get_mut(&peer) {
                 r.last_heard = Some(self.now);
                 r.greeted = true;
@@ -1459,10 +1573,12 @@ impl Host {
                 // Said once: the peer's game reports it instead of waiting for a welcome.
                 // A copy: `refuse` takes `&mut self`, so it cannot also borrow the settings.
                 let build = self.cfg.build.clone();
+                self.said_names.remove(&peer);
                 self.refuse(peer, build.as_bytes(), SESSION_FULL);
                 continue;
             };
             self.add_remote(peer, slot, tick + 1, None);
+            self.name_slot(slot, peer);
             if let Some(r) = self.remotes.get_mut(&peer) {
                 r.last_heard = Some(self.now);
                 r.greeted = true;
@@ -1478,6 +1594,7 @@ impl Host {
             r.greeted = true;
             self.remotes.insert(peer, r);
             self.awaiting_snapshot.push(peer);
+            self.names_changed = true; // the watcher has none yet
         }
         stamp(&mut self.local_batches, self.local_slot, &mut f.inputs);
         for r in self.remotes.values_mut().filter(|r| !r.watching) {
@@ -1700,6 +1817,16 @@ impl Host {
         for (peer, msg) in std::mem::take(&mut self.outbox) {
             let _ = t.send(peer, Delivery::Reliable, CH_CONTROL, &msg);
         }
+        if std::mem::take(&mut self.names_changed) && !self.remotes.is_empty() {
+            let mut w = Writer::with(NAMES);
+            w.u8(self.names.len() as u8);
+            for (&slot, name) in &self.names {
+                w.u8(slot).bytes(name.as_bytes());
+            }
+            for &peer in self.remotes.keys() {
+                let _ = t.send(peer, Delivery::Reliable, CH_CONTROL, &w.buf);
+            }
+        }
         let (now, line) = (self.now, self.line);
         for (peer, r) in self.remotes.iter_mut().filter(|(_, r)| r.resumed) {
             r.next_send = r.next_send.max(r.needed);
@@ -1809,6 +1936,11 @@ pub struct Client {
     tick_us: Micros,
     /// Reported behind.
     behind: bool,
+    /// This player's name, and everyone's by slot as the host last said (decision 0817).
+    name: String,
+    names: BTreeMap<u8, String>,
+    /// The host said goodbye.
+    host_left: bool,
 }
 
 impl Client {
@@ -1816,7 +1948,7 @@ impl Client {
     /// that as a request to join.
     pub fn new(cfg: LockstepConfig, host: PeerId) -> Self {
         // The tag and the content go into the first message and stay in cfg.
-        let first = hello(0, None, &cfg.build, &cfg.content);
+        let first = hello(0, None, &cfg, "");
         Self {
             cfg,
             host,
@@ -1846,7 +1978,30 @@ impl Client {
             frames_line: 0,
             tick_us: 0,
             behind: false,
+            name: String::new(),
+            names: BTreeMap::new(),
+            host_left: false,
         }
+    }
+
+    /// Gives this player a name ([`clean_name`]) that the others see in
+    /// [`Client::names`] (decision 0817). Call it on a new client, before its first flush.
+    pub fn named(mut self, name: &str) -> Self {
+        self.name = clean_name(name);
+        // The hello is the only message a new client has queued; the name goes at its end, in
+        // place of the empty one.
+        if let Some(first) = self.outbox.first_mut() {
+            let mut w = Writer::new();
+            w.bytes(self.name.as_bytes());
+            first.truncate(first.len().saturating_sub(4)); // an empty text is its length alone
+            first.extend_from_slice(&w.buf);
+        }
+        self
+    }
+
+    /// What the players call themselves, by slot; a player who gave no name is not in it.
+    pub fn names(&self) -> &BTreeMap<u8, String> {
+        &self.names
     }
 
     /// A client that only watches `host`'s session: no slot, no inputs. The host welcomes it
@@ -1854,7 +2009,7 @@ impl Client {
     pub fn watching(cfg: LockstepConfig, host: PeerId) -> Self {
         let mut c = Self::new(cfg, host);
         c.watching = true;
-        c.outbox = vec![hello(1, None, &c.cfg.build, &c.cfg.content)];
+        c.outbox = vec![hello(1, None, &c.cfg, "")];
         c
     }
 
@@ -1863,7 +2018,7 @@ impl Client {
     /// it gets its slot back with a snapshot (decision 0577); after it, a plain join.
     pub fn rejoin(cfg: LockstepConfig, host: PeerId, token: u64) -> Self {
         let mut c = Self::new(cfg, host);
-        c.outbox = vec![hello(2, Some(token), &c.cfg.build, &c.cfg.content)];
+        c.outbox = vec![hello(2, Some(token), &c.cfg, "")];
         c
     }
 
@@ -1993,7 +2148,8 @@ impl Client {
         }
         self.note_lag();
         let heard = *self.last_heard.get_or_insert(now);
-        if !self.host_lost && now.saturating_sub(heard) > self.cfg.timeout_us {
+        let left = std::mem::take(&mut self.host_left);
+        if !self.host_lost && (left || now.saturating_sub(heard) > self.cfg.timeout_us) {
             if self.cfg.host_migration {
                 self.migrate(t, now);
             } else {
@@ -2028,15 +2184,17 @@ impl Client {
                 self.outbox.clear();
                 if self.watching {
                     self.start = None;
-                    self.outbox
-                        .push(hello(1, None, &self.cfg.build, &self.cfg.content));
+                    self.outbox.push(hello(1, None, &self.cfg, &self.name));
                 } else if let Some(s) = self.slot {
                     let mut w = Writer::with(RESUME);
-                    w.u8(s).u64(self.next_tick).u64(self.token).u16(self.line);
+                    w.u8(s)
+                        .u64(self.next_tick)
+                        .u64(self.token)
+                        .u16(self.line)
+                        .bytes(self.name.as_bytes());
                     self.outbox.push(w.buf);
                 } else {
-                    self.outbox
-                        .push(hello(0, None, &self.cfg.build, &self.cfg.content));
+                    self.outbox.push(hello(0, None, &self.cfg, &self.name));
                 }
                 self.events.push_back(SessionEvent::HostMigrated { slot, peer });
             }
@@ -2173,6 +2331,18 @@ impl Client {
                     self.events.push_back(SessionEvent::Desynced { tick });
                 }
             }
+            (CH_CONTROL, Some(NAMES)) => {
+                let mut names = BTreeMap::new();
+                for _ in 0..r.u8().unwrap_or(0) {
+                    let (Some(slot), Some(name)) = (r.u8(), read_name(&mut r)) else {
+                        return;
+                    };
+                    names.insert(slot, name);
+                }
+                self.names = names;
+            }
+            // The host leaves (decision 0817): no time-out to wait for.
+            (CH_CONTROL, Some(BYE)) => self.host_left = true,
             (CH_CONTROL, Some(REFUSE)) if !self.host_lost => {
                 // The host's build tag, then the reason when it is not the tag.
                 let theirs = String::from_utf8_lossy(r.bytes().unwrap_or_default()).into_owned();
@@ -2267,6 +2437,7 @@ impl Client {
             streams,
             line,
             frames_line,
+            names,
             ..
         } = self;
         if frames_line != line {
@@ -2288,6 +2459,8 @@ impl Client {
         h.line = line;
         h.local_last = local_last;
         h.local_streams = streams;
+        h.names = names;
+        h.names_changed = true;
         h.frames = ran.into_iter().collect();
         let mut roster = roster;
         let mut tick = next_tick;
@@ -2306,6 +2479,7 @@ impl Client {
                 continue;
             }
             if lost.contains(&p) {
+                h.names.remove(&s);
                 h.leaves.push(s);
                 h.events.push_back(SessionEvent::PeerLost { slot: s, peer: p });
                 if grace > 0 {

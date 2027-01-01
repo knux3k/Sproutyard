@@ -253,6 +253,9 @@ pub(crate) struct Live {
     /// in place, as they would reach a world loaded in place. At most [`HELD_INPUT`].
     #[cfg(feature = "save")]
     held_input: Vec<(String, f32)>,
+    /// The game's session with other machines, when it has a session function (0817).
+    #[cfg(feature = "netplay")]
+    seat: Option<crate::seat::Seat>,
 }
 
 /// Most device changes kept while a load's world is built; later ones are dropped.
@@ -293,17 +296,17 @@ impl Saves {
         self.host.save(sim, Self::QUICK, "Quick save")
     }
 
-    fn quick_load(&mut self, sim: &mut Sim) -> Result<(), Errors> {
+    /// Returns the input events to queue.
+    fn quick_load(&mut self, sim: &mut Sim) -> Result<Vec<engine_input::InputEvent>, Errors> {
         let events = self.host.load(sim, Some(Self::QUICK));
-        engine_input::feed(&mut sim.world, &events)?;
         // Read and built on the build thread (decision 0919): the answer comes later.
         if self.host.loading() {
             self.quick_pending = true;
-            return Ok(());
+            return Ok(events);
         }
         match self.host.last_load.as_ref().and_then(|l| l.error.as_deref()) {
             Some(e) => Err(Diagnostic::error("cli.quick_load", format!("F9: {e}")).into()),
-            None => Ok(()),
+            None => Ok(events),
         }
     }
 
@@ -423,6 +426,8 @@ impl Live {
             },
             #[cfg(feature = "save")]
             held_input: Vec::new(),
+            #[cfg(feature = "netplay")]
+            seat: engine.sessions().map(crate::seat::Seat::new),
         };
         if !mute {
             match engine::SoundPlayer::with_buffer(scene_dir(path), live.settings.sound_buffer()) {
@@ -467,8 +472,9 @@ impl Live {
     /// Queues events a runner made itself (a headset's poses): fed, and kept for a crash folder.
     #[cfg(feature = "xr")]
     pub(crate) fn queue(&mut self, sim: &mut Sim, events: &[engine_input::InputEvent]) -> Result<(), Errors> {
-        engine_input::feed(&mut sim.world, events)?;
-        if let Some(c) = self.crash.as_mut() {
+        if self.give(sim, events)?
+            && let Some(c) = self.crash.as_mut()
+        {
             for e in events {
                 c.event(e.clone()); // the folder outlives this frame's list
             }
@@ -487,6 +493,10 @@ impl Live {
     /// Ends the run: waits for saves and answers still being written, and adds what they, the
     /// last rebind and setting, and the problems were to the report.
     pub(crate) fn finish(mut self, out: &mut Value) {
+        #[cfg(feature = "netplay")]
+        if let Some(s) = self.seat.take() {
+            out["session"] = s.finish();
+        }
         if let Some(a) = self.asks.take() {
             out["ask"] = a.finish();
         }
@@ -585,12 +595,55 @@ fn pad_report(
 }
 
 impl Live {
+    /// Queues input events: into the simulation (true), or in a session as this player's own,
+    /// which never touch the shared world of themselves (false, decision 0817). Everything
+    /// this machine feeds goes through here.
+    fn give(&mut self, sim: &mut Sim, events: &[engine_input::InputEvent]) -> Result<bool, Errors> {
+        #[cfg(feature = "netplay")]
+        if let Some(s) = self.seat.as_mut()
+            && s.session.feed(sim, events)?
+        {
+            return Ok(false);
+        }
+        engine_input::feed(&mut sim.world, events).map(|()| true)
+    }
+
+    /// Queues one directly set action.
+    fn give_action(&mut self, sim: &mut Sim, tick: u64, action: &str, value: f32) -> Result<bool, Errors> {
+        let event = engine_input::InputEvent {
+            tick,
+            action: Some(action.to_string()),
+            value,
+            ..engine_input::InputEvent::default()
+        };
+        self.give(sim, &[event])
+    }
+
+    /// Whether the world this machine shows is shared with others.
+    fn is_shared(&self) -> bool {
+        #[cfg(feature = "netplay")]
+        if let Some(s) = &self.seat {
+            return s.session.phase() == engine_net::SessionPhase::Playing;
+        }
+        false
+    }
+
+    /// Whether another machine owns the world this one shows.
+    #[cfg(feature = "save")]
+    fn is_guest(&self) -> bool {
+        #[cfg(feature = "netplay")]
+        if let Some(s) = &self.seat {
+            return self.is_shared() && !s.session.hosts();
+        }
+        false
+    }
+
     /// Feeds one device change through the player's bindings at the current tick.
     fn feed_device(&mut self, sim: &mut Sim, input: &str, value: f32) {
         let tick = sim.tick();
         let events = self.bindings.device(&mut sim.world, tick, input, value);
-        let r = engine_input::feed(&mut sim.world, &events);
-        if r.is_ok()
+        let r = self.give(sim, &events);
+        if matches!(r, Ok(true))
             && let Some(c) = self.crash.as_mut()
         {
             for e in &events {
@@ -601,22 +654,41 @@ impl Live {
                 }
             }
         }
-        self.note(r);
+        self.note(r.map(|_| ()));
     }
 }
 
 impl WindowHooks for Live {
+    #[cfg(feature = "netplay")]
+    fn run_tick(&mut self, sim: &mut Sim, due: bool) -> bool {
+        match self.seat.as_mut() {
+            Some(s) => s.run_tick(sim, due),
+            None => due,
+        }
+    }
+    #[cfg(feature = "netplay")]
+    fn tick(&mut self, sim: &mut Sim) {
+        if let Some(s) = self.seat.as_mut() {
+            s.tick(sim);
+        }
+    }
     fn device(&mut self, sim: &mut Sim, input: &str, value: f32) {
+        #[cfg(feature = "save")]
+        let guest = self.is_guest();
         #[cfg(feature = "save")]
         if value > 0.0
             && let Some(saves) = self.saves.as_mut()
         {
             let r = match input {
-                "key:F5" => saves.quick_save(sim),
+                "key:F5" => saves.quick_save(sim).map(|()| Vec::new()),
+                "key:F9" if guest => {
+                    Err(Diagnostic::error("cli.quick_load", "F9: only the host loads").into())
+                }
                 "key:F9" => saves.quick_load(sim),
-                _ => Ok(()),
+                _ => Ok(Vec::new()),
             };
-            self.note(r);
+            let r = r.and_then(|events| self.give(sim, &events));
+            self.note(r.map(|_| ()));
         }
         // While a load's world is built the running world is about to go (decision 0919):
         // what is pressed now reaches the loaded one, at its tick, as after a load in place.
@@ -630,13 +702,13 @@ impl WindowHooks for Live {
         self.feed_device(sim, input, value);
     }
     fn action(&mut self, sim: &mut Sim, tick: u64, action: &str, value: f32) {
-        let r = engine::queue_live(sim, tick, action, true, value);
-        if r.is_ok()
+        let r = self.give_action(sim, tick, action, value);
+        if matches!(r, Ok(true))
             && let Some(c) = self.crash.as_mut()
         {
             c.input(tick, action, true, value);
         }
-        self.note(r);
+        self.note(r.map(|_| ()));
     }
     fn typed(&mut self, sim: &mut Sim, typed: &engine_core::text_entry::Typed) {
         let tick = sim.tick();
@@ -644,13 +716,13 @@ impl WindowHooks for Live {
             engine_core::text_entry::Typed::Text(t) => engine_input::InputEvent::text(tick, t),
             engine_core::text_entry::Typed::Edit(e) => engine_input::InputEvent::edit(tick, *e),
         };
-        let r = engine_input::feed(&mut sim.world, std::slice::from_ref(&event));
-        if r.is_ok()
+        let r = self.give(sim, std::slice::from_ref(&event));
+        if matches!(r, Ok(true))
             && let Some(c) = self.crash.as_mut()
         {
             c.event(event);
         }
-        self.note(r);
+        self.note(r.map(|_| ()));
     }
     fn problem(&mut self, problem: &engine_core::Diagnostic) {
         // Past the cap of the other problems: the renderer tells each once, and at most
@@ -684,8 +756,8 @@ impl WindowHooks for Live {
             }
             let changed = !notices.is_empty();
             for (name, value) in pad_report(&notices, connected, joined, self.pad_players > 0) {
-                let r = engine::queue_live(sim, sim.tick(), &name, true, value);
-                self.note(r);
+                let r = self.give_action(sim, sim.tick(), &name, value);
+                self.note(r.map(|_| ()));
             }
             return !inputs.is_empty() || changed;
         }
@@ -716,7 +788,14 @@ impl WindowHooks for Live {
         }
     }
     fn after_ticks(&mut self, sim: &mut Sim) {
-        engine_input::keep_recording(&mut sim.world, self.record);
+        #[cfg(feature = "netplay")]
+        if let Some(s) = self.seat.as_mut() {
+            s.frame(sim);
+        }
+        // A session keeps none: it must not grow in the world a joiner gets.
+        if !self.is_shared() {
+            engine_input::keep_recording(&mut sim.world, self.record);
+        }
         #[cfg(feature = "gamepad")]
         self.apply_rumble(sim);
         let tick = sim.tick();
@@ -729,7 +808,13 @@ impl WindowHooks for Live {
             }
         }
         #[cfg(feature = "save")]
-        if let Some(saves) = self.saves.as_mut() {
+        let guest = self.is_guest();
+        #[cfg(feature = "save")]
+        if guest {
+            if let Some(saves) = self.saves.as_mut() {
+                saves.host.pass(sim);
+            }
+        } else if let Some(saves) = self.saves.as_mut() {
             answers.extend(saves.after_ticks(sim));
             for m in saves.take_problems() {
                 if self.problems.len() < 20 {
@@ -738,9 +823,9 @@ impl WindowHooks for Live {
             }
         }
         if !answers.is_empty() {
-            let r = engine_input::feed(&mut sim.world, &answers);
+            let r = self.give(sim, &answers);
             // The answers are input like any other: a crash or report folder must have them.
-            if r.is_ok()
+            if matches!(r, Ok(true))
                 && let Some(c) = self.crash.as_mut()
             {
                 for e in &answers {
@@ -749,7 +834,7 @@ impl WindowHooks for Live {
                     }
                 }
             }
-            self.note(r);
+            self.note(r.map(|_| ()));
         }
         // Keys pressed while a load was built, now that its world is in place (decision 0919).
         #[cfg(feature = "save")]

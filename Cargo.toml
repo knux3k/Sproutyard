@@ -57,6 +57,7 @@ members = [
     "crates/engine-xr",
     "examples/factory",
     "examples/rust-module",
+    "examples/session-game",
 ]
 
 [workspace.package]

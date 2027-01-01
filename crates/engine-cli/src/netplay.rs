@@ -18,12 +18,12 @@
 //! Output is bounded: one JSON report on stdout, at most [`MAX_EVENTS`] events in it, and
 //! nothing on stderr except a refusal and, for `netplay host --relay`, each join code.
 
-use crate::netlink::{self, Wire};
+use crate::netlink;
 use engine_agent::Agent;
 use engine_core::{Diagnostic, Errors, Sim};
-use engine_core::{Registry, StateCapture};
 use engine_net::desync::{self, DesyncRecorder};
-use engine_net::sim::pack_snapshot;
+use engine_net::link::{Open, Wire};
+use engine_net::packer::Packer;
 use engine_net::stream::{StreamSpec, test_stream_values, test_streams};
 use engine_net::{
     Client, Endpoint, Host, HostPace, LinkConditions, LockstepConfig, Micros, PeerId, RosterEvent,
@@ -40,7 +40,7 @@ use std::time::{Duration, Instant};
 /// Events kept for the report; later ones are counted, not listed (bounded output).
 pub const MAX_EVENTS: usize = 64;
 
-const CODE: &str = "cli.netplay";
+pub(crate) const CODE: &str = "cli.netplay";
 /// The host refused this player (another mod set, decision 0620).
 const REFUSED: &str = "cli.netplay_refused";
 
@@ -194,73 +194,6 @@ impl SessionFlags {
             max_lag_ticks: 30_000_000u64.div_ceil(self.tick_us),
             ..LockstepConfig::default()
         })
-    }
-}
-
-/// Packs join snapshots on a thread of its own (decision 0815): the host loop hands it a copy
-/// of the state taken on the tick and later takes the finished bytes. The loop owns the
-/// packer; the thread owns the registry (shared through an `Arc`, a reference count) and each
-/// capture it is given, and sends the bytes back by value.
-struct Packer {
-    to: Option<std::sync::mpsc::Sender<(u64, StateCapture)>>,
-    from: Option<std::sync::mpsc::Receiver<(u64, Vec<u8>)>>,
-    thread: Option<std::thread::JoinHandle<()>>,
-    /// For packing on the loop's thread when no thread could start.
-    registry: Arc<Registry>,
-}
-
-impl Packer {
-    fn start(registry: Arc<Registry>) -> Self {
-        let (to, work) = std::sync::mpsc::channel::<(u64, StateCapture)>();
-        let (done, from) = std::sync::mpsc::channel();
-        let shared = Arc::clone(&registry);
-        let thread = std::thread::Builder::new()
-            .name("snapshot-packer".into())
-            .spawn(move || {
-                // Ends when the loop drops its sender.
-                while let Ok((tick, capture)) = work.recv() {
-                    if done.send((tick, pack_snapshot(capture, &shared))).is_err() {
-                        break;
-                    }
-                }
-            })
-            .ok();
-        let ok = thread.is_some();
-        Self {
-            to: ok.then_some(to),
-            from: ok.then_some(from),
-            thread,
-            registry,
-        }
-    }
-
-    /// Queues a capture; packs it at once and returns the bytes when there is no thread.
-    fn submit(&mut self, tick: u64, capture: StateCapture) -> Option<Vec<u8>> {
-        let capture = match self.to.as_ref() {
-            Some(to) => match to.send((tick, capture)) {
-                Ok(()) => return None,
-                // The thread is gone: the capture comes back in the error.
-                Err(std::sync::mpsc::SendError((_, c))) => c,
-            },
-            None => capture,
-        };
-        Some(pack_snapshot(capture, &self.registry))
-    }
-
-    /// Snapshots finished since the last call.
-    fn take(&mut self) -> Vec<(u64, Vec<u8>)> {
-        self.from
-            .as_ref()
-            .map_or_else(Vec::new, |f| f.try_iter().collect())
-    }
-}
-
-impl Drop for Packer {
-    fn drop(&mut self) {
-        self.to = None; // the thread's `recv` ends
-        if let Some(t) = self.thread.take() {
-            let _ = t.join();
-        }
     }
 }
 
@@ -437,7 +370,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
     if let Some(m) = mods.as_mut() {
         cfg.content = std::mem::take(&mut m.content);
     }
-    let (wire, local) = netlink::open(&netlink::Open {
+    let (wire, local) = netlink::open(&Open {
         bind: run.bind,
         link: flags.link()?,
         seed: flags.seed ^ 0x686f_7374,
@@ -675,7 +608,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
         pause();
     }
     let room = t.socket().report(); // before leaving: a room that closed has no players
-    t.socket_mut().leave();
+    netlink::leave(t.socket_mut(), micros(clock));
     let saved = keeper.map(|k| k.stop(&mut sim));
     let desyncs = events.kept.iter().filter(|e| e.get("desync").is_some()).count();
     Ok(json!({
@@ -735,7 +668,7 @@ struct Keeper {
 }
 
 impl Keeper {
-    fn start(s: ServeSaves, registry: Arc<Registry>) -> Result<Self, Errors> {
+    fn start(s: ServeSaves, registry: Arc<engine_core::Registry>) -> Result<Self, Errors> {
         let writer = SaveWriter::new(SaveStore::open(&s.to.dir)?, registry)?;
         Ok(Self {
             writer,
@@ -834,7 +767,7 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
     };
     // Two clients with the same flags must not lose the same datagrams: the process id
     // tells them apart.
-    let (wire, local) = netlink::open(&netlink::Open {
+    let (wire, local) = netlink::open(&Open {
         bind: run.bind,
         link: flags.link()?,
         seed: flags.seed ^ u64::from(std::process::id()),
@@ -865,7 +798,7 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
         let now = micros(clock);
         client.poll(&mut t, now);
         if done_at.is_none() {
-            t.socket().check()?;
+            t.socket().ready().map_err(|e| err(e.to_string()))?;
         }
         while let Some(e) = client.event() {
             match e {
@@ -976,7 +909,7 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
             // at most two seconds.
             if t.pending_reliable(host_id) == 0 || now.saturating_sub(at) > 2_000_000 {
                 let r = report(&mut sim, local, &p, &t, "finished", now);
-                t.socket_mut().leave();
+                netlink::leave(t.socket_mut(), micros(clock));
                 return Ok(r);
             }
         }

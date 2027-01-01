@@ -178,6 +178,14 @@ pub trait WindowHooks {
     fn before_ticks(&mut self, _sim: &mut Sim) -> bool {
         false
     }
+    /// Whether the next tick runs now (decision 0817). `due` is what the window's own clock
+    /// says, and the default's answer. Hooks that play in a session answer with its host's
+    /// frames instead and put the tick's input into `sim`. Asked again until it says no.
+    fn run_tick(&mut self, _sim: &mut Sim, due: bool) -> bool {
+        due
+    }
+    /// After each fixed tick, before anything of the next: a frame may run several or none.
+    fn tick(&mut self, _sim: &mut Sim) {}
     /// Called once per frame after the simulation caught up (for example to play new sounds).
     fn after_ticks(&mut self, _sim: &mut Sim) {}
     /// The window gained or lost focus. Keys and mouse buttons the window saw held are
@@ -721,14 +729,24 @@ impl App<'_> {
         self.last = Some(now);
         let mut ran = 0;
         let mut moved = false;
-        while self.pace.due(&self.sim.world) {
+        loop {
             // A tick asked for a scene change, or a world is being built (a save load): no
             // tick runs until it is in place (decisions 0552 and 0918).
             if self.sim.held_scene_change().is_some() || self.sim.building() {
                 break;
             }
+            let due = self.pace.due(&self.sim.world);
             if self.opts.max_ticks.is_some_and(|m| self.sim.tick() >= m) {
-                return None;
+                if due {
+                    return None;
+                }
+                break;
+            }
+            if !self.hooks.run_tick(&mut self.sim, due) {
+                if due {
+                    self.pace.hold(&self.sim.world);
+                }
+                break;
             }
             // Mouse movement since the last tick drives the mouse axes for one tick.
             if self.mouse != (0.0, 0.0) {
@@ -745,7 +763,12 @@ impl App<'_> {
                     .device(&mut self.sim, "axis:MouseWheel", wheel_axis(self.wheel));
                 self.wheel = 0.0;
             }
-            self.pace.step(&mut self.sim);
+            if due {
+                self.pace.step(&mut self.sim);
+            } else {
+                self.pace.step_early(&mut self.sim);
+            }
+            self.hooks.tick(&mut self.sim);
             ran += 1;
             if moved {
                 self.hooks.device(&mut self.sim, "axis:MouseX", 0.0);

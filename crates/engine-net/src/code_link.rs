@@ -478,14 +478,14 @@ impl<D: Datagram> CodeLink<D> {
     }
 
     /// The relay forgot our room (it restarted, or did not hear from us for too long).
-    fn room_lost(&mut self) {
+    fn room_lost(&mut self, why: &'static str) {
         if self.roomless {
             return;
         }
         // Without the relay only a direct path still reaches anyone.
         self.remotes.retain(|r| r.session.is_some() && r.direct.is_some());
         if self.me != 0 && self.remotes.is_empty() {
-            self.state = LinkState::Failed(Refusal::NoRoom.code());
+            self.state = LinkState::Failed(why);
             return;
         }
         self.roomless = true;
@@ -555,8 +555,10 @@ impl<D: Datagram> CodeLink<D> {
                 if let Some(i) = self.index_of(self.room, member) {
                     self.remotes.remove(i);
                 }
+                // The host left and the relay closed the room. Players with a direct path play
+                // on (one of them may host now, decision 0817).
                 if member == 0 && self.me != 0 {
-                    self.state = LinkState::Failed("net.join.closed");
+                    self.room_lost("net.join.closed");
                 }
             }
             // Busy is for a moment: keep asking until `GIVE_UP`.
@@ -567,7 +569,7 @@ impl<D: Datagram> CodeLink<D> {
             FromRelay::Refused {
                 reason: Refusal::NoRoom,
                 ..
-            } if self.state == LinkState::Ready => self.room_lost(),
+            } if self.state == LinkState::Ready => self.room_lost(Refusal::NoRoom.code()),
             FromRelay::Refused { reason, .. }
                 if matches!(self.state, LinkState::Opening | LinkState::Joining) =>
             {

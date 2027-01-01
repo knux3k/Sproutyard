@@ -73,6 +73,12 @@ impl HostPace {
         self.ran += 1;
     }
 
+    /// Nothing can run now (no frame has come, a world is being built): the time that passes
+    /// is not owed later.
+    pub fn hold(&mut self, now: Micros) {
+        self.due = self.due.max(now as f64);
+    }
+
     /// Whether this turn ended because the machine could not keep up at the tick limit.
     pub fn cut_short(&self) -> bool {
         self.ran >= MAX_TURN

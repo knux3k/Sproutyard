@@ -61,9 +61,11 @@ use std::path::Path;
 
 pub mod bindings;
 pub mod host;
+pub mod local;
 pub mod options;
 pub mod sets;
 
+pub use local::LocalInput;
 pub use options::{GAME_SPEED_ACTION, GameSpeedSetting, InputOptions};
 pub use sets::ActionSets;
 
