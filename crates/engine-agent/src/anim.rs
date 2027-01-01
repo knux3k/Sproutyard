@@ -730,37 +730,38 @@ pub struct BakeCrowdInput {
     /// Shape channels (package ANI-13): with any, the bake gets a body section.
     #[serde(default)]
     pub channels: Vec<ChannelInput>,
-    /// Legs that step by themselves (decision 0838), for crowds with `CrowdGait`.
+    /// Legs that step by themselves, for `CrowdGait`.
     pub gait: Option<GaitInput>,
 }
 
-/// The legs of a bake, named as `AnimGait` names them.
+/// The legs, as `AnimGait` names them.
 #[derive(Deserialize, JsonSchema)]
 pub struct GaitInput {
     pub legs: Vec<GaitLegInput>,
     pub hips: String,
     #[serde(default)]
     pub spine: String,
-    /// Default +Z.
+    // +Z when left out. Plain comments here and below: the listing has a byte budget, and the
+    // skill page says the same.
     pub forward: Option<[f32; 3]>,
-    /// Of copies without a body: 0 (all legs carry, the default) to 1 (only the back pair).
+    /// 0 (all legs carry) to 1 (only the back pair).
     #[serde(default)]
     pub stance: f32,
     pub weight: Option<f32>,
-    /// Stances of the cycles baked for far cards (default: `stance`).
+    /// Those baked for far cards (default: `stance`).
     #[serde(default)]
     pub stances: Vec<f32>,
 }
 
 #[derive(Deserialize, JsonSchema)]
 pub struct GaitLegInput {
-    /// Upper, lower and end bone.
+    /// Upper, lower, end.
     pub bones: Vec<String>,
-    /// 0 the front pair.
+    /// 0 the front.
     pub pair: u32,
-    /// Negative for one side.
+    // Negative for one side.
     pub side: f32,
-    /// Where its knee points (default: as at rest).
+    /// Where the knee points (default: as at rest).
     pub bend: Option<[f32; 3]>,
 }
 

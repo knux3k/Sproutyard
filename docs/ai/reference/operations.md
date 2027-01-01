@@ -3386,7 +3386,7 @@ Input:
 | `clips` | array of string |  | Clip names in the order copies number them (default: every clip in file order). |
 | `far` | number \| null |  | Share of triangles in the far mesh (default 0.12). |
 | `fps` | number \| null |  | Samples per second of each clip (1 to 120, default 30). |
-| `gait` | GaitInput \| null |  | Legs that step by themselves (decision 0838), for crowds with `CrowdGait`. |
+| `gait` | GaitInput \| null |  | Legs that step by themselves, for `CrowdGait`. |
 | `mid` | number \| null |  | Share of triangles in the mid mesh (default 0.3). |
 | `out` | string \| null |  | Bake file to write, relative to the project root (default: `asset` with `.crowd`). |
 
