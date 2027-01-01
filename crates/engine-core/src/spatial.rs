@@ -945,6 +945,64 @@ impl Body {
     }
 }
 
+/// One part of a full character held off its body (decision 0840).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct EasedPart {
+    /// The place of the crowd's part library, and the layer there: 0 the body's own part, 1
+    /// under it, 2 over it.
+    pub place: String,
+    pub layer: u32,
+    /// Metres out of the body: along the part's normal, or along the limb for one that goes
+    /// round it (a sleeve).
+    pub lift: f32,
+    /// Metres from there in the world: where a hand holds it.
+    pub shift: Vec3,
+    /// How strongly its edges shine, 0 to 1.
+    pub mark: f32,
+}
+
+/// Parts of full characters ([`BodyCharacter`]) lifted off or marked, by the character's scene
+/// id. Looks only: a runtime resource, never saved or hashed, that may change every frame and
+/// shows on that frame. Parts a body does not show are left out.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct EasedParts(std::collections::BTreeMap<u64, Vec<EasedPart>>);
+
+impl EasedParts {
+    /// Most parts of one body.
+    pub const MAX: usize = 16;
+
+    /// The parts of `entity` that are held off it now (none: all go back).
+    pub fn set(&mut self, entity: u64, parts: Vec<EasedPart>) -> std::result::Result<(), String> {
+        if parts.len() > Self::MAX {
+            return Err(format!(
+                "{} parts; a body holds at most {}",
+                parts.len(),
+                Self::MAX
+            ));
+        }
+        for p in &parts {
+            let size = [p.lift, p.shift.x, p.shift.y, p.shift.z];
+            if p.layer > 2 || !(0.0..=1.0).contains(&p.mark) || size.iter().any(|v| !v.is_finite()) {
+                return Err(format!(
+                    "part `{}`: the layer is 0, 1 or 2, the mark 0 to 1 and the rest numbers",
+                    p.place
+                ));
+            }
+        }
+        if parts.is_empty() {
+            self.0.remove(&entity);
+        } else {
+            self.0.insert(entity, parts);
+        }
+        Ok(())
+    }
+
+    /// Those of `entity`.
+    pub fn of(&self, entity: u64) -> &[EasedPart] {
+        self.0.get(&entity).map_or(&[], Vec::as_slice)
+    }
+}
+
 /// Every body by index (package ANI-13, decision 0832). Presentation, like the copies that
 /// name them: a runtime resource, never saved in scenes and never in the state hash; a game
 /// rebuilds it from its own numbers after a load. Index 0 is no body. The list is shared with

@@ -9,6 +9,7 @@
 //! per crowd, level and slot; [`write_args`] fills the indirect arguments once per frame.
 
 use crate::skinning::SkinVertex;
+use engine_assets::part_draw::{self, PlaceIndex, meshes_of};
 use engine_assets::parts::{NOTHING, PartLibrary};
 use std::collections::BTreeMap;
 use wgpu::util::DeviceExt;
@@ -17,20 +18,6 @@ use wgpu::util::DeviceExt;
 /// 0835). Edges stay locked, so reduced parts still meet the surface and each other.
 const MID_SHARE: f32 = 0.5;
 const MID_ERROR: f32 = 0.02;
-
-/// One place of a library on the GPU.
-pub(super) struct GpuPlace {
-    /// Its first mesh: the surface piece, then its variants, under and over parts in order.
-    first: u32,
-    /// Variants, under parts and over parts.
-    counts: [u32; 3],
-    /// The groups it belongs to (place indices).
-    groups: Vec<u32>,
-    /// Whether it is a group (no surface of its own).
-    group: bool,
-    /// Worn parts (layer 1 under or 2 over, byte) that hide its surface.
-    covers: Vec<(usize, u8)>,
-}
 
 /// One library on the GPU.
 pub(crate) struct GpuLibrary {
@@ -45,7 +32,9 @@ pub(crate) struct GpuLibrary {
     /// Per mesh: whether it draws at mid (surface pieces and large parts) or leaves it to the
     /// place's surface.
     large: Vec<bool>,
-    pub(super) places: Vec<GpuPlace>,
+    pub(super) places: Vec<PlaceIndex>,
+    /// Per mesh (not the reduced ones): which way it comes off the body.
+    pub(super) ways: Vec<part_draw::Way>,
     /// The bake file the library was made for, as the crowd names bakes.
     pub(super) bake: String,
     /// Per mesh (reduced mid meshes too): its material slot (decision 0849).
@@ -96,37 +85,7 @@ impl GpuLibrary {
         let mut large = Vec::new();
         // Reduced mid indices, per mesh with one: (mesh, indices); appended after all meshes.
         let mut reduced: Vec<(usize, Vec<u32>)> = Vec::new();
-        let mut places = Vec::with_capacity(lib.places.len());
-        for (pi, place) in lib.places.iter().enumerate() {
-            let counts = [
-                place.variants.len() as u32,
-                place.worn[0].len() as u32,
-                place.worn[1].len() as u32,
-            ];
-            let covers = place
-                .covers
-                .iter()
-                .filter_map(|c| {
-                    let (layer, thing) = c.split_once('/')?;
-                    let l = engine_assets::parts::LAYERS.iter().position(|x| *x == layer)?;
-                    let k = place.worn[l].iter().position(|v| v.name == thing)?;
-                    Some((l + 1, (k + 1) as u8))
-                })
-                .collect();
-            let groups = lib
-                .places
-                .iter()
-                .enumerate()
-                .filter(|(_, g)| g.children.contains(&(pi as u32)))
-                .map(|(g, _)| g as u32)
-                .collect();
-            places.push(GpuPlace {
-                first: meshes.len() as u32,
-                counts,
-                groups,
-                group: !place.children.is_empty(),
-                covers,
-            });
+        for place in &lib.places {
             let all = std::iter::once((&place.surface, true)).chain(
                 place
                     .variants
@@ -173,6 +132,7 @@ impl GpuLibrary {
             meshes.push([indices.len() as u32, ix.len() as u32, base_vertex]);
             indices.extend_from_slice(&ix);
         }
+        let (places, ways) = (part_draw::index(&lib), part_draw::ways(&lib));
         if vertices.is_empty() || indices.is_empty() {
             return Err(format!("`{file}` has no meshes"));
         }
@@ -203,6 +163,7 @@ impl GpuLibrary {
             mid,
             large,
             places,
+            ways,
             bake,
             slots,
             look: lib.look,
@@ -249,8 +210,8 @@ impl MidRow {
     /// `homes` is [`engine_assets::part_mid::homes`]. Returns whether any full place draws.
     pub(super) fn end_limbs(
         &mut self,
-        full: &[GpuPlace],
-        mid: &[GpuPlace],
+        full: &[PlaceIndex],
+        mid: &[PlaceIndex],
         homes: &[u32],
         parts: &[u8],
         named: &[u8],
@@ -300,83 +261,6 @@ impl MidRow {
             }
         }
         any
-    }
-}
-
-/// [`GpuLibrary::meshes_of`] on plain data, so it is tested without a device.
-fn meshes_of(
-    places: &[GpuPlace],
-    large: &[bool],
-    mids: &[u32],
-    bytes: &[u8],
-    mid: bool,
-    only: Option<&[bool]>,
-    out: &mut Vec<u32>,
-) {
-    let n = places.len();
-    let byte = |i: usize| bytes.get(i).copied().unwrap_or(0);
-    let push = |out: &mut Vec<u32>, m: u32| {
-        out.push(if mid {
-            mids.get(m as usize).copied().unwrap_or(m)
-        } else {
-            m
-        });
-    };
-    let shows = |m: u32| !mid || large.get(m as usize).copied().unwrap_or(true);
-    for (i, p) in places.iter().enumerate() {
-        let own = byte(i);
-        if own == NOTHING || only.is_some_and(|o| o.get(i) != Some(&true)) {
-            continue;
-        }
-        let surface = p.first;
-        // A group chosen whole draws its part (or, at mid, its smaller places' surfaces when
-        // that part is small).
-        let whole = p
-            .groups
-            .iter()
-            .map(|&g| (g as usize, byte(g as usize)))
-            .find(|&(_, b)| b != 0 && b != NOTHING);
-        let chosen = match whole {
-            Some((g, b)) => {
-                let gp = &places[g];
-                let part = (u32::from(b) <= gp.counts[0]).then(|| gp.first + u32::from(b));
-                if part.is_some_and(shows) {
-                    None
-                } else {
-                    Some(surface)
-                }
-            }
-            None if own != 0 && u32::from(own) <= p.counts[0] => {
-                let part = surface + u32::from(own);
-                match (shows(part), p.group) {
-                    (true, _) => Some(part),
-                    // A small group part at mid: its smaller places draw their surfaces.
-                    (false, true) => None,
-                    (false, false) => Some(surface),
-                }
-            }
-            // A group has no surface of its own; a byte past the variants draws the surface.
-            None => (!p.group).then_some(surface),
-        };
-        let mut worn_drawn = [false; 3];
-        let mut first_worn = surface + 1 + p.counts[0];
-        for layer in 1..3 {
-            let w = byte(i + layer * n);
-            if w != 0 && w != NOTHING && u32::from(w) <= p.counts[layer] {
-                let m = first_worn + u32::from(w) - 1;
-                if shows(m) {
-                    push(out, m);
-                    worn_drawn[layer] = p.covers.contains(&(layer, w));
-                }
-            }
-            first_worn += p.counts[layer];
-        }
-        if let Some(m) = chosen {
-            if m == surface && (worn_drawn[1] || worn_drawn[2]) {
-                continue;
-            }
-            push(out, m);
-        }
     }
 }
 
@@ -438,6 +322,11 @@ impl PartLists {
         self.chosen.clear();
         lib.meshes_of(bytes, mid, only, &mut self.chosen);
         self.pairs[which].extend(self.chosen.iter().map(|&m| (copy, m)));
+    }
+
+    /// Lists mesh `mesh` of the crowd's full library for copy `copy`.
+    pub(super) fn add_mesh(&mut self, copy: u32, mesh: u32) {
+        self.pairs[0].push((copy, mesh));
     }
 
     /// Turns what was listed of `lib` (library `which` of crowd `crowd`) into its calls, one
@@ -568,8 +457,9 @@ mod tests {
     /// Places: 0 `a` (2 variants, 1 over part that covers), 1 `b`, 2 group of both (1
     /// variant). Meshes: a 0..=3, b 4, group 5..=6. At mid only `a`'s variant 1 and the group's
     /// part are large.
-    fn plan() -> (Vec<GpuPlace>, Vec<bool>, Vec<u32>) {
-        let place = |first, counts, groups: Vec<u32>, group, covers| GpuPlace {
+    fn plan() -> (Vec<PlaceIndex>, Vec<bool>, Vec<u32>) {
+        let place = |first, counts, groups: Vec<u32>, group, covers| PlaceIndex {
+            name: String::new(),
             first,
             counts,
             groups,
@@ -617,14 +507,15 @@ mod tests {
     /// trunk 1, and a group of both (2).
     #[test]
     fn a_limb_a_body_ends_stays_ended_at_mid() {
-        let place = |first, counts, groups: Vec<u32>, group| GpuPlace {
+        let place = |first, counts, groups: Vec<u32>, group| PlaceIndex {
+            name: String::new(),
             first,
             counts,
             groups,
             group,
             covers: vec![],
         };
-        let full: Vec<GpuPlace> = (0..5).map(|i| place(i, [2, 0, 0], vec![], false)).collect();
+        let full: Vec<PlaceIndex> = (0..5).map(|i| place(i, [2, 0, 0], vec![], false)).collect();
         let mid = [
             place(0, [2, 0, 0], vec![2], false),
             place(3, [2, 0, 0], vec![2], false),

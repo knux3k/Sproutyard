@@ -63,6 +63,8 @@ pub struct CharacterDraw {
     pub world: glam::Mat4,
     pub pose: std::sync::Arc<engine_core::spatial::Pose>,
     pub character: engine_core::spatial::BodyCharacter,
+    /// Its parts held off it (decision 0840).
+    pub eased: Vec<engine_core::spatial::EasedPart>,
 }
 
 impl CharacterDraw {
@@ -551,7 +553,9 @@ pub(crate) struct Crowds {
     /// This frame's characters (decision 0839): each one's first palette entry, over all crowds,
     /// and the look and entry of those of the crowd being prepared. Kept for their room.
     character_palettes: Vec<Option<u32>>,
-    near_characters: Vec<(CrowdCopy, u32)>,
+    near_characters: Vec<(CrowdCopy, u32, u32)>,
+    /// Part bytes of a character with parts held off it (scratch).
+    eased_row: Vec<u8>,
     bakes: BTreeMap<String, Result<GpuBake, String>>,
     pass: Option<CrowdPass>,
     /// The atlas and card pipelines (decision 0469), built when a bake's atlas is first drawn.
@@ -1327,10 +1331,10 @@ pub(super) fn prepare(
         // Taken here, so a crowd skipped below leaves the next one its own.
         crowds.near_characters.clear();
         crowds.near_characters.extend(
-            c.characters
-                .iter()
+            (0u32..)
+                .zip(&c.characters)
                 .zip(&mut palettes)
-                .filter_map(|(ch, p)| Some((ch.copy(), (*p)?))),
+                .filter_map(|((i, ch), p)| Some((ch.copy(), (*p)?, i))),
         );
         crowds.frame_bakes.push(c.bake.clone());
         let looks = crowds
@@ -1423,7 +1427,7 @@ pub(super) fn prepare(
                         crowds.built.push(inst);
                     }
                     if level == 0 {
-                        for (copy, first) in &crowds.near_characters {
+                        for (copy, first, _) in &crowds.near_characters {
                             let mut look = look_lanes(copy, meaning, false);
                             look[3] = first + 1;
                             crowds.built.push(CrowdInstance {
@@ -1458,7 +1462,36 @@ pub(super) fn prepare(
                     let copy = match crowds.levels[level].get(k_here) {
                         Some(&(i, _)) => &c.copies[i as usize],
                         None => match crowds.near_characters.get(k_here - crowds.levels[level].len()) {
-                            Some((copy, _)) => copy,
+                            Some((copy, first, i)) => {
+                                let ch = &c.characters[*i as usize];
+                                let row = bytes_of(parts, copy.body as usize);
+                                if level == 0 && !ch.eased.is_empty() {
+                                    crowds.eased_row.clear();
+                                    crowds.eased_row.extend_from_slice(row);
+                                    for part in &ch.eased {
+                                        let Some((m, by)) = ease(
+                                            lib,
+                                            &bake.bake,
+                                            &crowds.bodies,
+                                            *first,
+                                            part,
+                                            &mut crowds.eased_row,
+                                        ) else {
+                                            continue;
+                                        };
+                                        let mut held = crowds.built[k as usize];
+                                        for (at, d) in held.place.iter_mut().zip(by) {
+                                            *at += d;
+                                        }
+                                        held.look[1] |= ((part.mark * 255.0 + 0.5) as u32) << 24;
+                                        crowds.parts.add_mesh(crowds.built.len() as u32, m);
+                                        crowds.built.push(held);
+                                    }
+                                    crowds.parts.add(lib, 0, k, &crowds.eased_row, false, None);
+                                    continue;
+                                }
+                                copy
+                            }
                             None => continue,
                         },
                     };
@@ -1650,6 +1683,29 @@ fn usable_library<'a>(
     let file = file?;
     let lib = libraries.get(file)?.as_ref().ok()?;
     (lib.bake == bake).then_some((file, lib))
+}
+
+/// Takes `part` out of a character's part bytes: its mesh, and how far from its place it is
+/// drawn, in the world. `first` is the character's first palette entry.
+fn ease(
+    lib: &super::body_parts::GpuLibrary,
+    bake: &engine_assets::crowd::CrowdBake,
+    bodies: &super::bodies::Bodies,
+    first: u32,
+    part: &engine_core::spatial::EasedPart,
+    row: &mut Vec<u8>,
+) -> Option<(u32, [f32; 3])> {
+    let i = lib.places.iter().position(|p| p.name == part.place)?;
+    let s = part.shift;
+    let still = part.lift == 0.0 && [s.x, s.y, s.z] == [0.0; 3];
+    let mesh = engine_assets::part_draw::take_out(&lib.places, row, i, part.layer as usize, still)?;
+    let way = lib.ways.get(mesh as usize)?;
+    let bind = bake.body.as_ref()?.slot_bind.get(way.slot as usize)?;
+    let out = way.out(&bodies.character_slot(first + u32::from(way.slot))?, bind);
+    Some((
+        mesh,
+        std::array::from_fn(|k| out[k] * part.lift + [s.x, s.y, s.z][k]),
+    ))
 }
 
 /// Body `body`'s bytes in `rows` (empty when it has none).

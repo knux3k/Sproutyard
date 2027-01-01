@@ -15,6 +15,7 @@
 
 pub mod blend;
 pub mod body;
+pub mod body_pick;
 pub mod crowd;
 mod crowd_legs;
 pub mod events;

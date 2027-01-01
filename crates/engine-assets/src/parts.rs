@@ -305,7 +305,7 @@ pub struct Sources {
 }
 
 /// The slot that carries most of `mesh`'s weight.
-fn main_joint(mesh: &MeshData) -> Option<u16> {
+pub(crate) fn main_joint(mesh: &MeshData) -> Option<u16> {
     let mut sums: Vec<(u16, f32)> = Vec::new();
     for (js, ws) in mesh.joints.iter().zip(&mesh.weights) {
         for (&j, &w) in js.iter().zip(ws) {

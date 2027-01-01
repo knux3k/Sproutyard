@@ -1146,6 +1146,9 @@ fn build(
                     },
                     pose: std::sync::Arc::clone(pose),
                     character: b.clone(), // the frame owns what it draws
+                    eased: world
+                        .get_resource::<engine_core::spatial::EasedParts>()
+                        .map_or_else(Vec::new, |p| p.of(id.0).to_vec()),
                 });
                 continue;
             }

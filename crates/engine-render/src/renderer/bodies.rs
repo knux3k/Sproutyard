@@ -277,6 +277,17 @@ impl Bodies {
         Some(first)
     }
 
+    /// Palette entry `entry` of a character, as a matrix by columns.
+    pub(crate) fn character_slot(&self, entry: u32) -> Option<[f32; 16]> {
+        let [x, y, z, _] = self.characters.get(entry as usize)?;
+        Some(std::array::from_fn(|i| match i % 4 {
+            0 => x[i / 4],
+            1 => y[i / 4],
+            2 => z[i / 4],
+            _ => f32::from(i == 15),
+        }))
+    }
+
     /// Sends the characters' entries.
     pub(crate) fn upload_characters(&self, queue: &wgpu::Queue) {
         if let Some(palette) = self.palette.as_ref().filter(|_| !self.characters.is_empty()) {

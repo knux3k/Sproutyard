@@ -5,6 +5,7 @@
 
 use bevy_ecs::entity::Entity;
 use engine_anim::body::character_of;
+use engine_anim::body_pick::{BodyPart, body_part_at, body_part_near};
 use engine_anim::crowd::{BakeSettings, ChannelSpec, GaitSpec, bake_body, swap_layers};
 use engine_anim::{
     AnimGait, AnimGaitRelease, AnimIk, AnimModule, Animator, GaitLeg, GaitPairRelease, IkChain, IkKind,
@@ -14,11 +15,15 @@ use engine_assets::ModelData;
 use engine_assets::body::{BodyRecord, own_scale};
 use engine_assets::body_walk::{WalkStep, plan_of, walk_pose};
 use engine_assets::crowd::CrowdBake;
+use engine_assets::parts::{PartLibrary, PartVariant, Place};
 use engine_assets::rig::mul;
 use engine_core::builtin::SceneRef;
 use engine_core::gait::{BodyLegs, GaitClock, cycle_at};
 use engine_core::scene::SceneId;
-use engine_core::spatial::{Body, BodyCharacter, BodyShape, CrowdCopy, Model, Pose, Quat, Transform, Vec3};
+use engine_core::spatial::{
+    Body, BodyCharacter, BodyShape, BodyTable, CrowdCopy, CrowdParts, EasedPart, EasedParts, Model, Pose,
+    Quat, Transform, Vec3,
+};
 use engine_core::{Module, Sim};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -632,4 +637,202 @@ fn a_clip_takes_arms_or_the_whole_body_and_gives_them_back() {
     }
     println!("farthest a bone went in a tick: {:.1} cm", farthest_step * 100.0);
     assert!(farthest_step < 0.1, "a bone jumped {farthest_step} m");
+}
+
+/// The knight's own pieces as a part library, its helmet worn over the head.
+fn library(k: &Knight) -> PartLibrary {
+    let piece = |node: &str| {
+        let n = k.model.rig.node(node);
+        let p = k.model.parts.iter().find(|p| p.node == n).unwrap();
+        let mut m = p.mesh.clone();
+        match p.skin {
+            Some(s) => {
+                let first = k.bake.skin_first[s] as u16;
+                m.joints.iter_mut().flatten().for_each(|j| *j += first);
+            }
+            None => {
+                let slot = k.bake.node_slot(n.unwrap()).unwrap() as u16;
+                m.joints = vec![[slot; 4]; m.positions.len()];
+                m.weights = vec![[1.0, 0.0, 0.0, 0.0]; m.positions.len()];
+            }
+        }
+        m
+    };
+    let place = |name: &str| Place {
+        name: name.into(),
+        surface: piece(&format!("Knight_{name}")),
+        variants: Vec::new(),
+        children: Vec::new(),
+        past: Vec::new(),
+        worn: [Vec::new(), Vec::new()],
+        covers: Vec::new(),
+    };
+    let mut lib = PartLibrary {
+        bake: "knight.crowd".into(),
+        places: ["ArmLeft", "ArmRight", "Body", "Head", "LegLeft", "LegRight"]
+            .map(place)
+            .to_vec(),
+        look: None,
+    };
+    lib.places[3].worn[1].push(PartVariant {
+        name: "helmet".into(),
+        mesh: piece("Knight_Helmet"),
+        gap: 0.0,
+        large: true,
+    });
+    lib.places[3].covers.push("over/helmet".into());
+    lib
+}
+
+#[test]
+fn a_ray_and_a_point_find_the_part_that_is_drawn_there() {
+    let k = knight();
+    let lib = library(&k);
+    std::fs::write(k.dir.path().join("assets/knight.parts"), lib.to_bytes()).unwrap();
+    let mut sim = sim(&k);
+    let crowd = sim
+        .world
+        .query::<(Entity, &SceneId)>()
+        .iter(&sim.world)
+        .find(|e| e.1.0 == DRAW);
+    let crowd = crowd.unwrap().0;
+    sim.world.entity_mut(crowd).insert(CrowdParts {
+        library: "assets/knight.parts".into(),
+    });
+    let mut table = BodyTable::default();
+    table.set(1, Body::default()).unwrap();
+    table.set_parts(1, &[0; 18]).unwrap();
+    table.set(2, Body::default()).unwrap();
+    let mut row = [0u8; 18];
+    row[12 + 3] = 1;
+    table.set_parts(2, &row).unwrap();
+    sim.world.insert_resource(table);
+    let values = [("arms", 1.7), ("legs", 0.7), ("belly", 1.6)];
+    let e = stand(&mut sim, &values, "Walking_A");
+    sim.world.get_mut::<BodyCharacter>(e).unwrap().body = 1;
+    let place = Transform {
+        translation: Vec3::new(2.0, 0.5, -1.0),
+        scale: Vec3::new(1.3, 1.3, 1.3),
+        ..Transform::default()
+    };
+    sim.world.entity_mut(e).insert(place);
+    (0..20).for_each(|_| sim.step());
+
+    // Every triangle the body draws, in the world, from the renderer's side of the math.
+    let all = character_vertices(&k, &sim, e, &place);
+    let (mut at, mut triangles) = (0, Vec::new());
+    for p in &k.model.parts {
+        let points = &all[at..at + p.mesh.positions.len()];
+        at += points.len();
+        let name = &k.model.rig.nodes[p.node.unwrap()].name;
+        let Some(name) = name.strip_prefix("Knight_").filter(|_| p.skin.is_some()) else {
+            continue;
+        };
+        for t in p.mesh.indices.chunks_exact(3) {
+            triangles.push((name.to_string(), [0, 1, 2].map(|i| points[t[i] as usize])));
+        }
+    }
+    let first = |from: [f32; 3], way: [f32; 3]| {
+        let mut best: Option<(f32, &str)> = None;
+        for (name, [a, b, c]) in &triangles {
+            let (a, b, c) = (glam::Vec3::from(*a), glam::Vec3::from(*b), glam::Vec3::from(*c));
+            let (o, d) = (glam::Vec3::from(from), glam::Vec3::from(way));
+            // Solved as three planes, not as the engine does it.
+            let n = (b - a).cross(c - a);
+            let t = (a - o).dot(n) / d.dot(n);
+            let p = o + d * t;
+            let side = |a: glam::Vec3, b: glam::Vec3| (b - a).cross(p - a).dot(n) >= 0.0;
+            if t > 0.0 && side(a, b) && side(b, c) && side(c, a) && best.is_none_or(|b| t < b.0) {
+                best = Some((t, name));
+            }
+        }
+        best
+    };
+    let v = |p: [f32; 3]| Vec3::new(p[0], p[1], p[2]);
+    let mut seen = std::collections::BTreeMap::new();
+    for i in 0..400u32 {
+        let (_, t) = &triangles[i as usize * 7919 % triangles.len()];
+        let to: [f32; 3] = std::array::from_fn(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0);
+        let turn = i as f32 * 2.4;
+        let from = [to[0] + 3.0 * turn.cos(), to[1] + 0.4, to[2] + 3.0 * turn.sin()];
+        let way = glam::Vec3::from(std::array::from_fn(|k| to[k] - from[k])).normalize();
+        let want = first(from, way.to_array());
+        let got = body_part_at(&mut sim.world, e, v(from), v(way.to_array()), 10.0).unwrap();
+        let (Some((d, name)), Some(got)) = (want, got) else {
+            continue; // a ray along an edge
+        };
+        assert!(
+            (got.distance - d).abs() < 1e-4,
+            "ray {i}: {} or {d}",
+            got.distance
+        );
+        assert_eq!(got.place, name, "ray {i}");
+        *seen.entry(got.place).or_insert(0) += 1;
+    }
+    println!("{seen:?}");
+    assert!(seen.len() == 6 && seen.values().sum::<i32>() > 390);
+
+    // A fingertip a centimetre from the left arm's first vertex along nothing in particular.
+    let pick = |sim: &mut Sim, from: [f32; 3], way: [f32; 3]| {
+        body_part_at(&mut sim.world, e, v(from), v(way), 10.0).unwrap()
+    };
+    let hand = {
+        let m = sim.world.get::<Pose>(e).unwrap().nodes[node(&k, "hand.l")];
+        [0, 1, 2].map(|i| [2.0, 0.5, -1.0][i] + 1.3 * m[12 + i])
+    };
+    let near = body_part_near(&mut sim.world, e, v(hand), 0.3).unwrap().unwrap();
+    assert_eq!((near.place.as_str(), near.byte), ("ArmLeft", 0));
+    assert_eq!(body_part_near(&mut sim.world, e, v([9.0; 3]), 0.3), Ok(None));
+
+    // The helmet is over the head, comes off in the hand, and shows the head under it.
+    sim.world.get_mut::<BodyCharacter>(e).unwrap().body = 2;
+    let head = {
+        let m = sim.world.get::<Pose>(e).unwrap().nodes[node(&k, "head")];
+        [0, 1, 2].map(|i| [2.0, 0.5, -1.0][i] + 1.3 * (m[12 + i] + 0.25 * m[4 + i]))
+    };
+    let above = [head[0], head[1] + 3.0, head[2]];
+    let down = [0.0, -1.0, 0.0];
+    let worn: BodyPart = pick(&mut sim, above, down).unwrap();
+    assert_eq!(
+        (worn.place.as_str(), worn.layer, worn.variant.as_str()),
+        ("Head", 2, "helmet")
+    );
+    let mut held = EasedParts::default();
+    let off = EasedPart {
+        place: "Head".into(),
+        layer: 2,
+        lift: 0.0,
+        shift: Vec3::new(2.0, 0.25, 0.0),
+        mark: 1.0,
+    };
+    held.set(51, vec![off.clone()]).unwrap();
+    assert!(held.set(51, vec![off; 17]).is_err());
+    sim.world.insert_resource(held);
+    let bare = pick(&mut sim, above, down).unwrap();
+    assert_eq!((bare.place.as_str(), bare.layer, bare.byte), ("Head", 0, 0));
+    assert!(bare.distance > worn.distance);
+    let moved = pick(&mut sim, [above[0] + 2.0, above[1] + 0.25, above[2]], down).unwrap();
+    assert_eq!((moved.layer, moved.variant.as_str()), (2, "helmet"));
+    assert!((moved.distance - worn.distance).abs() < 1e-4);
+
+    // A swollen chest is there at once (the pose is the same: only the swell moved it).
+    let chest = {
+        let m = sim.world.get::<Pose>(e).unwrap().nodes[node(&k, "chest")];
+        [2.0 + 1.3 * m[12], 0.5 + 1.3 * m[13], 3.0]
+    };
+    let before = pick(&mut sim, chest, [0.0, 0.0, -1.0]).unwrap();
+    sim.world
+        .get_mut::<BodyCharacter>(e)
+        .unwrap()
+        .shape
+        .push(BodyShape {
+            channel: "puff".into(),
+            value: 3.0,
+        });
+    let after = pick(&mut sim, chest, [0.0, 0.0, -1.0]).unwrap();
+    println!(
+        "swollen chest {:.1} cm nearer",
+        (before.distance - after.distance) * 100.0
+    );
+    assert!(before.distance - after.distance > 0.005);
 }

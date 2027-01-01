@@ -12,6 +12,7 @@
 //! Ownership: [`Bodies`] owns one [`Skeleton`] per bake file behind an `Arc` (a counted pointer),
 //! which a tick borrows; [`Shaped`] is one character's shape for one tick, freed after it.
 
+use crate::body_pick::PartMeshes;
 use crate::gait::{
     self, AnimGaitLegs, AnimGaitRelease, AnimGaitState, GaitFoot, GaitLegLength, GaitPairRelease,
 };
@@ -25,7 +26,7 @@ use engine_core::reload::AssetChanges;
 use engine_core::scene::SceneId;
 use engine_core::spatial::{Body, BodyCharacter, BodyShape, CrowdCopy, CrowdDraw};
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// A body bake's shape tables against the rig of its model.
@@ -33,16 +34,22 @@ pub(crate) struct Skeleton {
     /// The bake's model, as the scene names it.
     model: String,
     /// Without its pose images but for the first frame.
-    body: BodyBake,
+    pub(crate) body: BodyBake,
     /// Per body node, its rig node.
-    rig_node: Vec<Option<usize>>,
+    pub(crate) rig_node: Vec<Option<usize>>,
     /// Clips baked at several stances: by name, the rig clip at each stance in rising order.
     bands: BTreeMap<String, Vec<(f32, u32)>>,
 }
 
 /// Every crowd bake with a body section that the scene draws, by file.
 #[derive(Resource, Default)]
-pub(crate) struct Bodies(BTreeMap<String, Result<Arc<Skeleton>, String>>);
+pub(crate) struct Bodies {
+    pub(crate) files: BTreeMap<String, Result<Arc<Skeleton>, String>>,
+    /// Part libraries bodies were picked from, by file.
+    pub(crate) parts: BTreeMap<String, Result<Arc<PartMeshes>, String>>,
+    /// The folder scenes name files from.
+    pub(crate) dir: PathBuf,
+}
 
 /// The model of bake `file` as the scene names it: seen from the bake's own folder.
 pub fn model_of(file: &str, bake: &CrowdBake) -> String {
@@ -67,13 +74,18 @@ pub(crate) fn load(
         .collect();
     let mut bodies = world.remove_resource::<Bodies>().unwrap_or_default();
     if let Some(changed) = changed {
+        bodies.parts.retain(|f, _| !changed.touches(f));
         bodies
-            .0
+            .files
             .retain(|f, s| !changed.touches(f) && !matches!(s, Ok(s) if changed.reloads_model(&s.model)));
+    }
+    if bodies.dir != dir {
+        bodies.parts.clear();
+        bodies.dir = dir.to_path_buf();
     }
     for file in files {
         bodies
-            .0
+            .files
             .entry(file)
             .or_insert_with_key(|file| skeleton(file, dir, rigs).map(Arc::new));
     }
@@ -186,7 +198,7 @@ impl Crowds {
         Self(
             draws
                 .iter()
-                .filter_map(|(id, file)| match bodies.0.get(file) {
+                .filter_map(|(id, file)| match bodies.files.get(file) {
                     Some(Ok(s)) => Some((*id, Arc::clone(s))),
                     _ => None,
                 })
@@ -290,7 +302,7 @@ pub(crate) fn problem(world: &World, character: &BodyCharacter, asset: &str) -> 
         let m = format!("entity {} has no CrowdDraw", character.crowd.0);
         return Some((m, "crowd".into()));
     };
-    let skeleton = match world.get_resource::<Bodies>().and_then(|b| b.0.get(&file)) {
+    let skeleton = match world.get_resource::<Bodies>().and_then(|b| b.files.get(&file)) {
         Some(Ok(s)) => s,
         Some(Err(m)) => return Some((m.clone(), "crowd".into())),
         None => return Some((format!("`{file}` was not read"), "crowd".into())),
