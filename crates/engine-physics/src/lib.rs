@@ -32,7 +32,7 @@ use engine_core::builtin::{DEFAULT_DT, FixedStep, SimClock, Velocity};
 use engine_core::module::{EventLog, Module, PhysicsPlane, RayCaster, SceneDir};
 pub use engine_core::module::{RayFilter, RayHit};
 use engine_core::scene::SceneId;
-use engine_core::{Diagnostic, Errors, Registry, Result};
+use engine_core::{Diagnostic, Errors, Registry, Result, SavedState};
 pub use game::{
     BodyState, Contact, GameBody, Hit, QueryOptions, Target, add_bodies, add_body, body_contacts, body_keys,
     body_state, overlap, push_body, raycast_all, raycast_first, remove_body, set_body_gravity_scale,
@@ -41,6 +41,7 @@ pub use game::{
 pub use planet::{GravityWell, GravityZone, PlanetCharacter, PlanetState, SphereFluid};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 pub use structure::{
     Structure, StructureLimits, StructurePiece, StructureRequest, StructureRequests, StructureState,
 };
@@ -58,10 +59,15 @@ pub mod codes {
 
 /// The physics world of the scene (3D or 2D). Not a scene component: rebuilt from
 /// components on load and carried in snapshots.
-#[derive(Resource, Serialize, Deserialize)]
+///
+/// The state is behind a counted pointer so that a save can hold on to it while the game goes
+/// on (decision 1006): a clone is one more reference, and its bytes are made on the save's
+/// thread. Whatever changes the state goes through [`Arc::make_mut`], which changes it in
+/// place while this is the only reference and copies it first while a save still reads it.
+#[derive(Resource, Serialize, Deserialize, Clone)]
 pub enum Physics {
-    D3(Box<dims::d3::State>),
-    D2(Box<dims::d2::State>),
+    D3(Arc<dims::d3::State>),
+    D2(Arc<dims::d2::State>),
 }
 
 pub struct PhysicsModule;
@@ -99,7 +105,7 @@ pub(crate) struct BodyTracking {
 pub const SHAPE_REFUSED: &str = "character_shape_refused";
 
 /// Forces and impulses to apply this step, read from components in scene id order.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Pushes {
     pub forces: Vec<(u64, [f32; 3], [f32; 3])>,
     /// See `BodyForces::steady`.
@@ -339,8 +345,8 @@ impl Module for PhysicsModule {
         let ids = scene_ids(world);
         let mut track = BodyTracking::default();
         let physics = match settings.mode {
-            PhysicsMode::Dim3 => Physics::D3(Box::new(dims::d3::build(world, &ids, &dir, &mut track)?)),
-            PhysicsMode::Dim2 => Physics::D2(Box::new(dims::d2::build(world, &ids, &dir, &mut track)?)),
+            PhysicsMode::Dim3 => Physics::D3(Arc::new(dims::d3::build(world, &ids, &dir, &mut track)?)),
+            PhysicsMode::Dim2 => Physics::D2(Arc::new(dims::d2::build(world, &ids, &dir, &mut track)?)),
         };
         world.insert_resource(physics);
         world.insert_resource(track);
@@ -360,8 +366,8 @@ impl Module for PhysicsModule {
             .unwrap_or_default();
         let ids = scene_ids(world);
         let errors = match &mut physics {
-            Physics::D3(s) => dims::d3::reshape(s, world, &ids, &dir, changed),
-            Physics::D2(s) => dims::d2::reshape(s, world, &ids, &dir, changed),
+            Physics::D3(s) => dims::d3::reshape(Arc::make_mut(s), world, &ids, &dir, changed),
+            Physics::D2(s) => dims::d2::reshape(Arc::make_mut(s), world, &ids, &dir, changed),
         };
         world.insert_resource(physics);
         if errors.is_empty() {
@@ -398,8 +404,8 @@ impl Module for PhysicsModule {
         };
         let mut track = world.remove_resource::<BodyTracking>().unwrap_or_default();
         let result = match &mut physics {
-            Physics::D3(s) => dims::d3::rebuild(s, world, &all, &found, ids, &dir, &mut track),
-            Physics::D2(s) => dims::d2::rebuild(s, world, &all, &found, ids, &dir, &mut track),
+            Physics::D3(s) => dims::d3::rebuild(Arc::make_mut(s), world, &all, &found, ids, &dir, &mut track),
+            Physics::D2(s) => dims::d2::rebuild(Arc::make_mut(s), world, &all, &found, ids, &dir, &mut track),
         };
         world.insert_resource(physics);
         world.insert_resource(track);
@@ -417,9 +423,24 @@ impl Module for PhysicsModule {
         // The groups of a world with cell positions (decision 0379) come last, so a snapshot
         // without them is the part before and still loads.
         if let Some(g) = world.get_resource::<groups::PhysicsGroups>() {
-            bytes.extend(groups::save(g)?);
+            bytes.extend(groups::Saved::of(g).bytes()?);
         }
         Some(bytes)
+    }
+
+    fn save_later(&self, world: &World) -> Option<SavedState> {
+        // References to the worlds, not copies (see [`Physics`]).
+        let p = world.get_resource::<Physics>()?.clone();
+        let groups = world
+            .get_resource::<groups::PhysicsGroups>()
+            .map(groups::Saved::of);
+        Some(SavedState::Later(Box::new(move || {
+            let mut bytes = physics_bytes(&p)?;
+            if let Some(g) = groups {
+                bytes.extend(g.bytes()?);
+            }
+            Some(bytes)
+        })))
     }
 
     fn load(&self, world: &mut World, bytes: &[u8]) -> Result<()> {
@@ -507,15 +528,17 @@ pub(crate) fn run_step(
         Physics::D2(s) => rest_switched_off(world, s.entities.keys().copied(), ids),
     }
     let errors = match physics {
-        Physics::D3(s) => dims::d3::sync(s, world, ids, &step.dir, track),
-        Physics::D2(s) => dims::d2::sync(s, world, ids, &step.dir, track),
+        Physics::D3(s) => dims::d3::sync(Arc::make_mut(s), world, ids, &step.dir, track),
+        Physics::D2(s) => dims::d2::sync(Arc::make_mut(s), world, ids, &step.dir, track),
     };
     match physics {
         Physics::D3(s) => {
+            let s = Arc::make_mut(s);
             dims::d3::sync_joints(s, joints, track);
             s.extra.pushes = pushes;
         }
         Physics::D2(s) => {
+            let s = Arc::make_mut(s);
             dims::d2::sync_joints(s, joints, track);
             s.extra.pushes = pushes;
         }
@@ -538,14 +561,14 @@ pub(crate) fn run_step(
     let (dt, g, tick) = (step.dt, step.gravity, step.tick);
     // Characters whose `Collider` changed take the new shape in place (decision 0358).
     match physics {
-        Physics::D3(s) => dims::d3::follow_shapes(s, world, ids, &step.dir, track, tick),
-        Physics::D2(s) => dims::d2::follow_shapes(s, world, ids, &step.dir, track, tick),
+        Physics::D3(s) => dims::d3::follow_shapes(Arc::make_mut(s), world, ids, &step.dir, track, tick),
+        Physics::D2(s) => dims::d2::follow_shapes(Arc::make_mut(s), world, ids, &step.dir, track, tick),
     }
     // The actions are lent out of the world for the step, which borrows the world mutably
     // and reads no `ActionState` of its own; copying them cost an allocation per action name.
     let mut run = |world: &mut World, actions: &ActionState| match physics {
-        Physics::D3(s) => dims::d3::tick(s, world, ids, actions, dt, g, tick),
-        Physics::D2(s) => dims::d2::tick(s, world, ids, actions, dt, g, tick),
+        Physics::D3(s) => dims::d3::tick(Arc::make_mut(s), world, ids, actions, dt, g, tick),
+        Physics::D2(s) => dims::d2::tick(Arc::make_mut(s), world, ids, actions, dt, g, tick),
     };
     if world.contains_resource::<ActionState>() {
         world.resource_scope(|world, actions: Mut<ActionState>| run(world, &actions));
@@ -572,15 +595,16 @@ pub(crate) fn physics_take(bytes: &[u8]) -> std::result::Result<(Physics, &[u8])
     if rest.is_empty() {
         return Ok((p, rest));
     }
+    // The only reference, so this changes the worlds in place.
     let rest = match &mut p {
         Physics::D3(s) => {
             let (extra, rest) = postcard::take_from_bytes(rest)?;
-            s.extra = extra;
+            Arc::make_mut(s).extra = extra;
             rest
         }
         Physics::D2(s) => {
             let (extra, rest) = postcard::take_from_bytes(rest)?;
-            s.extra = extra;
+            Arc::make_mut(s).extra = extra;
             rest
         }
     };
@@ -601,8 +625,8 @@ fn place_moved(world: &mut World) {
     };
     let ids = scene_ids(world);
     match &mut physics {
-        Physics::D3(s) => dims::d3::place_moved(s, world, &ids),
-        Physics::D2(s) => dims::d2::place_moved(s, world, &ids),
+        Physics::D3(s) => dims::d3::place_moved(Arc::make_mut(s), world, &ids),
+        Physics::D2(s) => dims::d2::place_moved(Arc::make_mut(s), world, &ids),
     }
     world.insert_resource(physics);
 }

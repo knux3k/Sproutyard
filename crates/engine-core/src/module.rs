@@ -7,6 +7,7 @@
 
 use crate::error::Result;
 use crate::registry::Registry;
+use crate::sim::SavedState;
 use bevy_ecs::prelude::*;
 use serde::Serialize;
 use std::collections::{BTreeMap, VecDeque};
@@ -58,6 +59,13 @@ pub trait Module: Send + Sync + 'static {
     /// Runtime state that components do not capture (for snapshots).
     fn save(&self, _world: &World) -> Option<Vec<u8>> {
         None
+    }
+    /// [`Module::save`] for a save whose bytes are made on another thread while the game goes
+    /// on (autosaves, a joining player's snapshot; decision 1006). Called on the thread that
+    /// ticks, so it should only take hold of the state; the bytes must come out as
+    /// [`Module::save`] would give them now. Default: [`Module::save`], on the spot.
+    fn save_later(&self, world: &World) -> Option<SavedState> {
+        self.save(world).map(SavedState::Bytes)
     }
     /// Restores what [`Module::save`] produced. Called after [`Module::init`].
     fn load(&self, _world: &mut World, _bytes: &[u8]) -> Result<()> {

@@ -382,3 +382,41 @@ fn plans_read_what_the_text_path_reads() {
     });
     assert!(made > 50, "{made} made");
 }
+
+#[derive(bevy_ecs::component::Component, bevy_reflect::Reflect, Debug, Clone, PartialEq)]
+struct Notes {
+    title: engine_core::shared_text::SharedText,
+    lines: Vec<engine_core::shared_text::SharedText>,
+}
+
+/// Shared text (decision 1006) is a string to a script, both ways, without the text path.
+#[test]
+fn shared_text_is_a_string_to_a_script() {
+    let mut registry = registry();
+    registry.register_component::<Notes>();
+    assert!(registry.problems().is_empty(), "{:?}", registry.problems());
+    let mut notes = Notes {
+        title: "t".into(),
+        lines: vec!["a".into(), "ж".into()],
+    };
+    with_js(|ctx| {
+        let js = convert::to_js(&ctx, &registry, &notes).unwrap();
+        assert_eq!(
+            js.get::<Object>()
+                .unwrap()
+                .get::<_, Vec<String>>("lines")
+                .unwrap(),
+            ["a", "ж"]
+        );
+        let plain = plain(&ctx);
+        let js: Value = ctx.json_parse(r#"{"title":"b"}"#).unwrap();
+        convert::patch(&mut notes, &js, &plain, &registry).expect("needs no text path");
+    });
+    assert_eq!((&*notes.title, &*notes.lines[0]), ("b", "a"));
+    let entry = registry.get("Notes").unwrap();
+    assert!(
+        registry
+            .from_json(entry, &json!({ "title": "b", "lines": [1] }))
+            .is_err()
+    );
+}

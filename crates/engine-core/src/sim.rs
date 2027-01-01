@@ -27,18 +27,45 @@ pub struct StateCapture {
     pub tick: u64,
     /// The random generator's state.
     pub rng: u64,
-    /// Each module's own saved bytes, by module name.
-    pub modules: std::collections::BTreeMap<&'static str, Vec<u8>>,
+    /// Each module's own saved state, by module name.
+    pub modules: std::collections::BTreeMap<&'static str, SavedState>,
+}
+
+/// One module's saved state ([`crate::Module::save_later`], decision 1006).
+pub enum SavedState {
+    /// The bytes, already made.
+    Bytes(Vec<u8>),
+    /// Makes the bytes, on whichever thread builds the save; `None` leaves the module out, as
+    /// [`crate::Module::save`]'s does. In C terms a function pointer with the context it owns.
+    Later(Box<dyn FnOnce() -> Option<Vec<u8>> + Send>),
+}
+
+/// Makes every module's bytes. Before the scene text: it lets go of state the game still
+/// uses, which a tick would otherwise have to copy before changing it.
+pub fn module_bytes(
+    modules: std::collections::BTreeMap<&'static str, SavedState>,
+) -> std::collections::BTreeMap<&'static str, Vec<u8>> {
+    modules
+        .into_iter()
+        .filter_map(|(name, state)| {
+            let bytes = match state {
+                SavedState::Bytes(b) => Some(b),
+                SavedState::Later(make) => make(),
+            };
+            bytes.map(|b| (name, b))
+        })
+        .collect()
 }
 
 impl StateCapture {
     /// The same snapshot [`Sim::save_state`] would have given at capture time.
     pub fn into_snapshot(self, registry: &Registry) -> SimSnapshot {
+        let modules = module_bytes(self.modules);
         SimSnapshot {
             scene: self.capture.into_scene(registry).to_text(),
             tick: self.tick,
             rng: self.rng,
-            modules: self.modules,
+            modules,
         }
     }
 }
@@ -347,7 +374,7 @@ impl Sim {
             .iter()
             .filter_map(|m| m.save(&self.world).map(|b| (m.name(), b)))
             .collect();
-        self.note_folder(&mut modules);
+        modules.extend(self.folder_note().map(|b| (SCENE_FOLDER, b)));
         SimSnapshot {
             scene: self.snapshot().to_text(),
             tick: self.tick(),
@@ -403,14 +430,14 @@ impl Sim {
         self.rebuild_schedule();
     }
 
-    /// Adds the scene folder to snapshot bytes when it is not the start folder (decision
+    /// The scene folder for a snapshot's bytes, when it is not the start folder (decision
     /// 0888): its words relative to the start folder, joined by `/` so a save moves between
     /// systems. A folder on another root is written whole.
-    fn note_folder(&self, modules: &mut std::collections::BTreeMap<&'static str, Vec<u8>>) {
+    fn folder_note(&self) -> Option<Vec<u8>> {
         let start = engine_host::files::normalize(&self.start_dir);
         let dir = engine_host::files::normalize(&self.scene_dir);
         if start == dir {
-            return;
+            return None;
         }
         let a: Vec<_> = start.components().collect();
         let b: Vec<_> = dir.components().collect();
@@ -424,7 +451,7 @@ impl Sim {
                 .map(|c| c.as_os_str().to_string_lossy().into_owned());
             up.chain(down).collect::<Vec<_>>().join("/")
         };
-        modules.insert(SCENE_FOLDER, rel.into_bytes());
+        Some(rel.into_bytes())
     }
 
     /// A rollback checkpoint of the current state (decision 0567): what [`Sim::capture_state`]
@@ -978,12 +1005,12 @@ impl Sim {
     /// and resource copies, tick, RNG, module bytes) so the slow part, scene text, can be
     /// built elsewhere with [`StateCapture::into_snapshot`]. Used by saves (decision 0076).
     pub fn capture_state(&mut self) -> StateCapture {
-        let mut modules: std::collections::BTreeMap<&'static str, Vec<u8>> = self
+        let mut modules: std::collections::BTreeMap<&'static str, SavedState> = self
             .modules
             .iter()
-            .filter_map(|m| m.save(&self.world).map(|b| (m.name(), b)))
+            .filter_map(|m| m.save_later(&self.world).map(|b| (m.name(), b)))
             .collect();
-        self.note_folder(&mut modules);
+        modules.extend(self.folder_note().map(|b| (SCENE_FOLDER, SavedState::Bytes(b))));
         StateCapture {
             capture: self.capture(),
             tick: self.tick(),

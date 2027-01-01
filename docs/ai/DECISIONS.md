@@ -150,3 +150,4 @@ Numbers (decision 0330):
 | 1002 | Draw hooks and other view-only work get the eye of the camera the frame is drawn from (`extract_for`); without a name, the window's camera, not the lowest id | accepted |
 | 1003 | Scatter saves changed cells in at most 64 parts per scatter (older one-cell parts still load); `Registry::add_parts_first` | accepted |
 | 1004 | A load hands its parsed scene to the world instead of writing it to text and parsing it again; the public text paths stay | accepted |
+| 1006 | A save holds a reference to the physics state and its bytes are made on the save's thread (`Module::save_later`, copy on write); fluid state lists hold `SharedText`, a string that copies by reference | accepted |
