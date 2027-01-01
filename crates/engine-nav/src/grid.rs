@@ -1106,4 +1106,22 @@ mod tests {
         }
         assert!(max / g.min_step < 1.8, "ratio {}", max / g.min_step);
     }
+
+    /// The clamp keeps a point a millimetre inside a flat grid on all four sides, and the
+    /// plain estimate is the side steps left over plus the diagonal ones.
+    #[test]
+    fn a_flat_grid_clamps_points_inside_and_estimates_by_octiles() {
+        let g = Grid::flat(8, 4, 2.0, 0.5);
+        assert_eq!(g.clamp([100.0, 5.0, 100.0]), [7.999, 5.0, 3.999]);
+        assert_eq!(g.clamp([-100.0, 5.0, -100.0]), [-7.999, 5.0, -3.999]);
+        assert_eq!(g.clamp([1.0, 0.0, -1.0]), [1.0, 0.0, -1.0]);
+        // Five across and two down: two diagonals and three sides.
+        let (a, b) = (g.index(0, 1, 1), g.index(0, 6, 3));
+        let Shape::Flat { side_mm, diag_mm, .. } = g.shape else {
+            panic!("a flat grid");
+        };
+        let want = 3 * side_mm as u64 + 2 * diag_mm as u64;
+        assert_eq!(g.estimate_plain(a, b), want);
+        assert_eq!(g.estimate_plain(b, a), want);
+    }
 }
