@@ -2699,32 +2699,39 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             },
         )?,
     )?;
-    let b = Arc::clone(bridge);
-    h.set(
-        "body_parts",
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'_>, index: f64, parts: Vec<f64>| -> rquickjs::Result<f64> {
-                try_world(&ctx, &b, |world, _| {
-                    let mut bytes = Vec::with_capacity(parts.len());
-                    for (i, &v) in parts.iter().enumerate() {
-                        if !(0.0..=255.0).contains(&v) {
-                            return Err(throw(
-                                &ctx,
-                                format!("script.bad_value: part {i} is {v}; a part is a byte, 0 to 255"),
-                            ));
+    for (name, mid) in [("body_parts", false), ("body_mid_parts", true)] {
+        let b = Arc::clone(bridge);
+        h.set(
+            name,
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'_>, index: f64, parts: Vec<f64>| -> rquickjs::Result<f64> {
+                    try_world(&ctx, &b, |world, _| {
+                        let mut bytes = Vec::with_capacity(parts.len());
+                        for (i, &v) in parts.iter().enumerate() {
+                            if !(0.0..=255.0).contains(&v) {
+                                return Err(throw(
+                                    &ctx,
+                                    format!("script.bad_value: part {i} is {v}; a part is a byte, 0 to 255"),
+                                ));
+                            }
+                            bytes.push(v.round() as u8);
                         }
-                        bytes.push(v.round() as u8);
-                    }
-                    world
-                        .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)
-                        .set_parts(index.max(0.0) as u32, &bytes)
-                        .map(|()| 1.0)
-                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
-                })
-            },
-        )?,
-    )?;
+                        let index = index.max(0.0) as u32;
+                        let mut table =
+                            world.get_resource_or_insert_with(engine_core::spatial::BodyTable::default);
+                        let set = if mid {
+                            table.set_mid_parts(index, &bytes)
+                        } else {
+                            table.set_parts(index, &bytes)
+                        };
+                        set.map(|()| 1.0)
+                            .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                    })
+                },
+            )?,
+        )?;
+    }
     let b = Arc::clone(bridge);
     h.set(
         "body_set",

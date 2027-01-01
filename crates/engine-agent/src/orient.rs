@@ -614,7 +614,7 @@ fn find(agent: &mut Agent, input: FindInput) -> Result<FindOutput, Errors> {
 mod describe {
     use super::*;
     use engine_editor::pick::{Pickable, Shape, corners, pickables, ray_box, screen_ray};
-    use engine_render::extract::{UiLook, extract};
+    use engine_render::extract::{UiLook, extract_for};
     use glam::{Vec2, Vec3, Vec4};
 
     #[derive(Deserialize, JsonSchema)]
@@ -743,10 +743,10 @@ mod describe {
             } else {
                 Vec::new()
             };
-            let frame = extract(&sim.world);
+            let frame = extract_for(&sim.world, input.camera);
             let cam = match input.camera {
-                Some(id) => frame.cameras.iter().find(|c| c.entity == id),
-                None => frame.cameras.first(),
+                Some(id) => frame.camera(id),
+                None => frame.window_camera(),
             }
             .ok_or_else(|| -> Errors {
                 Diagnostic::error(codes::NO_ENTITY, "the scene has no such camera")

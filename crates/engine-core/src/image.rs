@@ -431,4 +431,75 @@ mod tests {
         }
         assert!(f32_to_f16(f32::NAN) & 0x7fff > 0x7c00);
     }
+
+    #[test]
+    fn each_float_layout_has_its_format() {
+        for (bits, channels, want) in [
+            (16, 1, ImageFormat::R16Float),
+            (16, 2, ImageFormat::Rg16Float),
+            (16, 4, ImageFormat::Rgba16Float),
+            (32, 1, ImageFormat::R32Float),
+            (32, 2, ImageFormat::Rg32Float),
+            (32, 4, ImageFormat::Rgba32Float),
+        ] {
+            assert_eq!(ImageFormat::float(bits, channels), Some(want));
+        }
+        assert_eq!(ImageFormat::float(8, 4), None);
+    }
+
+    #[test]
+    fn the_largest_side_is_allowed_and_a_half_rounds_to_nearest() {
+        assert!(img(MAX_SIDE, 1).validate().is_ok());
+        assert!(img(1, MAX_SIDE).validate().is_ok());
+        assert!(img(MAX_SIDE + 1, 1).validate().is_err());
+        assert!(img(1, MAX_SIDE + 1).validate().is_err());
+        // 2^-24 is the smallest half: 1.75 of it is nearer to 2 than to 1.
+        assert_eq!(f32_to_f16(1.75 * 2f32.powi(-24)), 2);
+    }
+
+    #[test]
+    fn a_module_cannot_store_a_bad_image() {
+        let mut world = bevy_ecs::world::World::new();
+        assert!(GameImages::set_in(&mut world, "bad", img(0, 1)).is_err());
+        GameImages::set_in(&mut world, "good", img(2, 2)).unwrap();
+        assert!(world.resource::<GameImages>().get("good").is_some());
+        assert!(world.resource::<GameImages>().get("bad").is_none());
+    }
+
+    #[test]
+    fn layers_and_bytes_are_allowed_up_to_their_limits() {
+        let one = |layers| ImageLayout {
+            layers,
+            ..ImageLayout::default()
+        };
+        let mut g = img(1, 1);
+        assert!(g.validate_layout(&one(0)).unwrap_err().contains("layers"));
+        assert!(
+            g.validate_layout(&one(MAX_LAYERS + 1))
+                .unwrap_err()
+                .contains("may have")
+        );
+        g.rgba = vec![0; 4 * MAX_LAYERS as usize];
+        assert!(g.validate_layout(&one(MAX_LAYERS)).is_ok());
+        // Exactly the byte limit gets past the limit and fails only for its missing bytes.
+        let full = GameImage {
+            width: MAX_SIDE,
+            height: MAX_SIDE,
+            ..GameImage::default()
+        };
+        let layout = ImageLayout {
+            format: ImageFormat::Rgba32Float,
+            layers: 4,
+            levels: false,
+        };
+        assert!(full.validate_layout(&layout).unwrap_err().contains("needs"));
+    }
+
+    #[test]
+    fn the_smallest_halves_round_to_even() {
+        let unit = 2f32.powi(-24);
+        for (v, want) in [(0.5, 0), (0.75, 1), (1.5, 2), (2.5, 2)] {
+            assert_eq!(f32_to_f16(v * unit), want, "{v} units");
+        }
+    }
 }

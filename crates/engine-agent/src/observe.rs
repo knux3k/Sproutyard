@@ -6,7 +6,7 @@ use crate::session::{LogEntry, Session};
 use crate::{Agent, Op, codes, op, page, sha256_hex};
 use engine_core::scene::Scene;
 use engine_core::{Diagnostic, Errors, Sim};
-use engine_render::{DebugView, FrameData, Gpu, Offscreen, assets::encode_png, extract};
+use engine_render::{DebugView, FrameData, Gpu, Offscreen, assets::encode_png, extract, extract_for};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -896,7 +896,7 @@ pub(crate) fn render_kept(
         off.render(gpu, &frame, camera).map_err(|e| e.with_file(scene))?;
         off.read_pixels(gpu)
     };
-    with_kept(agent, sim, scene, (size, msaa), kept, draw)
+    with_kept(agent, sim, scene, camera, (size, msaa), kept, draw)
 }
 
 /// Runs `draw` with the offscreen renderer in `kept` (as [`render_kept`] reuses it) and the
@@ -906,6 +906,8 @@ pub(crate) fn with_kept<T>(
     agent: &mut Agent,
     sim: &Sim,
     scene: &str,
+    // The camera `draw` renders from, which draw hooks need to know (decision 1002).
+    camera: Option<u64>,
     ((w, h), msaa): ((u32, u32), u32),
     kept: &mut Option<Offscreen>,
     draw: impl FnOnce(&Gpu, &mut Offscreen, FrameData) -> Result<T, Errors>,
@@ -928,7 +930,7 @@ pub(crate) fn with_kept<T>(
         Some(o) if o.sample_count() == msaa => o.resized(gpu, w, h),
         _ => Offscreen::new(gpu, w, h, msaa, base),
     };
-    let out = draw(gpu, &mut off, extract(&sim.world));
+    let out = draw(gpu, &mut off, extract_for(&sim.world, camera));
     *kept = Some(off);
     Ok((out?, start.elapsed().as_secs_f64() * 1000.0, gpu.describe()))
 }
@@ -1047,6 +1049,7 @@ pub(crate) fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<Sc
                 agent,
                 sim,
                 scene,
+                input.camera,
                 (size, msaa),
                 &mut kept,
                 |gpu, off, mut frame| {

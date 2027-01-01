@@ -105,23 +105,31 @@ fn frame(agent: &mut Agent, input: FrameInput) -> Result<FrameOutput, Errors> {
     let camera = input.camera;
     let out = with_world(agent, &input.target, |agent, sim, scene| {
         let tick = sim.tick();
-        let (drawn, _, _) = with_kept(agent, sim, scene, (size, msaa), &mut kept, |gpu, off, f| {
-            if fresh {
-                off.render(gpu, &f, camera)?;
-            }
-            let timing = off.renderer.set_pass_timing(true);
-            let stats = off.render(gpu, &f, camera);
-            off.renderer.set_pass_timing(false);
-            let stats = stats?;
-            Ok(Drawn {
-                stats,
-                textures: off.renderer.textures(),
-                timing,
-                passes: std::mem::take(&mut off.last_passes),
-                record_ms: off.last_timing.record_ms,
-                gpu_wait_ms: off.last_timing.gpu_wait_ms,
-            })
-        })
+        let (drawn, _, _) = with_kept(
+            agent,
+            sim,
+            scene,
+            camera,
+            (size, msaa),
+            &mut kept,
+            |gpu, off, f| {
+                if fresh {
+                    off.render(gpu, &f, camera)?;
+                }
+                let timing = off.renderer.set_pass_timing(true);
+                let stats = off.render(gpu, &f, camera);
+                off.renderer.set_pass_timing(false);
+                let stats = stats?;
+                Ok(Drawn {
+                    stats,
+                    textures: off.renderer.textures(),
+                    timing,
+                    passes: std::mem::take(&mut off.last_passes),
+                    record_ms: off.last_timing.record_ms,
+                    gpu_wait_ms: off.last_timing.gpu_wait_ms,
+                })
+            },
+        )
         .map_err(|e| e.with_file(scene))?;
         Ok((tick, drawn))
     });

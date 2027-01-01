@@ -2,7 +2,10 @@
 //! `observe_screenshot` through the agent. Needs a GPU; skips without one unless
 //! SPROUTYARD_REQUIRE_GPU=1.
 
-use engine_agent::Agent;
+use bevy_ecs::world::World;
+use engine_agent::{Agent, EngineBuilder};
+use engine_core::module::Module;
+use engine_core::spatial::{BulkDraw, BulkDrawHooks};
 use serde_json::{Value, json};
 
 fn cube(id: u64, x: f64, z: f64) -> Value {
@@ -197,4 +200,56 @@ fn every_debug_view_draws_and_leaves_the_session_lit() {
     );
     let distinct: std::collections::BTreeSet<String> = hashes.iter().map(|h| h.to_string()).collect();
     assert!(distinct.len() >= 9, "views look different: {hashes:?}");
+}
+
+/// A module whose draw hook adds one cube, but only for an eye beyond z = 11.
+struct FarEyeCube;
+
+impl Module for FarEyeCube {
+    fn name(&self) -> &'static str {
+        "far-eye-cube"
+    }
+
+    fn init(&self, world: &mut World) -> engine_core::Result<()> {
+        BulkDrawHooks::add(world, |_, ctx, out| {
+            if ctx.eye.is_some_and(|e| e[2] > 11.0) {
+                out.push(BulkDraw {
+                    asset: "primitive:cube".into(),
+                    transforms: vec![[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 2.0, 0.0]],
+                    ..BulkDraw::default()
+                });
+            }
+        });
+        Ok(())
+    }
+}
+
+/// A tool drawing from a named camera gives the draw hooks that camera's eye (decision
+/// 1002), not the first camera's.
+#[test]
+fn a_named_camera_is_the_eye_of_the_draw_hooks() {
+    let (dir, _) = project();
+    let mut scene = counted_scene();
+    let mut second = scene["entities"][0].clone();
+    second["id"] = json!(8);
+    second["name"] = json!("far camera");
+    second["components"]["Transform"]["translation"]["z"] = json!(12.0);
+    scene["entities"].as_array_mut().unwrap().push(second);
+    std::fs::write(
+        dir.path().join("two.scene.json"),
+        serde_json::to_string(&scene).unwrap(),
+    )
+    .unwrap();
+    let engine = EngineBuilder::standard().module(FarEyeCube).build().unwrap();
+    let mut agent = Agent::with_engine(dir.path(), false, engine);
+    let far = agent.call("observe_frame", json!({ "scene": "two.scene.json", "camera": 8 }));
+    if no_gpu(&far) {
+        return;
+    }
+    let near = agent
+        .call("observe_frame", json!({ "scene": "two.scene.json", "camera": 1 }))
+        .unwrap();
+    // The four cubes of the scene are 48 triangles; the hook's cube adds 12.
+    assert_eq!(near["triangles"], 48, "{near}");
+    assert_eq!(far.unwrap()["triangles"], 60);
 }

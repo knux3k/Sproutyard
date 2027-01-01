@@ -17,7 +17,36 @@ use std::sync::mpsc;
 use wgpu::util::DeviceExt;
 
 /// Models by asset name: uploaded, or the reason they failed to load.
-pub(crate) type ModelCache = BTreeMap<String, Result<GpuModel, String>>;
+type Models = BTreeMap<String, Result<GpuModel, String>>;
+
+/// The models by asset name. `changes` counts every borrow that could have changed them
+/// (insert, remove, trim, clear, a shape added in place), so work that only follows from their
+/// contents can be skipped without a lookup per name (decision 1000).
+#[derive(Default)]
+pub(crate) struct ModelCache {
+    map: Models,
+    changes: u64,
+}
+
+impl ModelCache {
+    pub(super) fn changes(&self) -> u64 {
+        self.changes
+    }
+}
+
+impl std::ops::Deref for ModelCache {
+    type Target = Models;
+    fn deref(&self) -> &Models {
+        &self.map
+    }
+}
+
+impl std::ops::DerefMut for ModelCache {
+    fn deref_mut(&mut self) -> &mut Models {
+        self.changes += 1;
+        &mut self.map
+    }
+}
 
 /// Per-material uniform (group 2, binding 0).
 #[repr(C)]
@@ -593,7 +622,7 @@ impl Renderer {
     /// Loads a model now, or (streaming) asks the background thread for it.
     pub(super) fn ensure_model(&mut self, asset: &str, stream: bool) {
         // Game meshes are uploaded by `sync_game_meshes`, never loaded from files.
-        if self.models.contains_key(asset) || engine_core::mesh::mesh_name(asset).is_some() {
+        if engine_core::mesh::mesh_name(asset).is_some() || self.models.contains_key(asset) {
             return;
         }
         // Built-in shapes are cheap; only files go to the background.

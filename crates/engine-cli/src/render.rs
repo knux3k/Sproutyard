@@ -4,7 +4,7 @@
 use engine_agent::{Engine, engine};
 use engine_core::{Diagnostic, Errors, Sim};
 use engine_render::window::{Present, WindowHooks, WindowOptions, run_windowed};
-use engine_render::{Gpu, Offscreen, extract};
+use engine_render::{Gpu, Offscreen, extract, extract_for};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -118,7 +118,7 @@ pub fn bench(o: BenchOptions) -> Result<Value, Errors> {
     for _ in 0..warmup {
         sim.step();
         offscreen
-            .render_eyes(&gpu, &extract(&sim.world), camera, eyes, IPD_M)
+            .render_eyes(&gpu, &extract_for(&sim.world, camera), camera, eyes, IPD_M)
             .map_err(|e| e.with_file(path))?;
     }
     if trace.is_some() {
@@ -141,7 +141,7 @@ pub fn bench(o: BenchOptions) -> Result<Value, Errors> {
         let start = Instant::now();
         sim.step();
         let stepped = Instant::now();
-        let mut frame = extract(&sim.world);
+        let mut frame = extract_for(&sim.world, camera);
         if headset {
             let turn = glam::Mat4::from_rotation_y(head_yaw(i));
             for c in &mut frame.cameras {

@@ -261,6 +261,7 @@ impl Module for AnimModule {
         r.register_component::<engine_core::spatial::CrowdFarMesh>();
         r.register_component::<engine_core::spatial::CrowdLooks>();
         r.register_component::<engine_core::spatial::CrowdParts>();
+        r.register_component::<engine_core::spatial::CrowdMidParts>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
