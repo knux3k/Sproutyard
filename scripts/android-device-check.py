@@ -3,23 +3,69 @@
 
 Usage: android-device-check.py <package folder> <desktop run json> <ticks>
 
-Installs the package's APK with adb, asks the app for a device check (`files/check.json`, read
+Installs the package's APK with adb (an app bundle through bundletool, named by
+SPROUTYARD_BUNDLETOOL, as Google Play would send it: decision 0991), asks the app for a device check (`files/check.json`, read
 by engine_cli::phone) and starts it. Once its window run has started (`files/check-phase.json`)
 it sends the app to the home screen and back once, then waits for `files/check-result.json`.
 Then checks that the headless hash on the device equals the desktop's (`sproutyard --json run
 <entry> --headless --ticks <ticks> --seed 0`), that the windowed run played every tick, and that
-it was suspended and went on at least once. Prints the result and, on failure, the device log.
+it was suspended and went on at least once. Then starts the app once more, which a process left
+over from the closed game would break (decision 0992). Prints the result and, on failure, the device log.
 """
 
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 
 def adb(*args, input=None, check=True):
     return subprocess.run(["adb", *args], input=input, capture_output=True, check=check, timeout=300)
+
+
+def install(app, app_id):
+    """Installs an APK, or the APKs that bundletool makes from a bundle for this device."""
+    # An app signed with another key (the last package's) would block the install.
+    adb("uninstall", app_id, check=False)
+    if app.suffix == ".apk":
+        adb("install", "-r", str(app))
+        return
+    tool = ["java", "-jar", os.environ["SPROUTYARD_BUNDLETOOL"]]
+    with tempfile.TemporaryDirectory() as tmp:
+        apks, key = str(Path(tmp) / "app.apks"), str(Path(tmp) / "test.keystore")
+        # Google Play signs the APKs it sends out. Here a throwaway key does: without one,
+        # bundletool leaves them unsigned and the device refuses them.
+        subprocess.run(["keytool", "-genkeypair", "-keystore", key, "-storepass", "android", "-keypass", "android", "-alias", "test", "-keyalg", "RSA", "-dname", "CN=Test"], check=True, timeout=60)
+        sign = [f"--ks={key}", "--ks-pass=pass:android", "--ks-key-alias=test"]
+        subprocess.run([*tool, "build-apks", f"--bundle={app}", f"--output={apks}", "--connected-device", *sign], check=True, timeout=600)
+        subprocess.run([*tool, "install-apks", f"--apks={apks}"], check=True, timeout=600)
+
+
+def ask_check(app_id, ticks):
+    """Leaves a request for a device check in the app's folder and clears the last one's files."""
+    request = json.dumps({"ticks": ticks}).encode()
+    adb("shell", f"run-as {app_id} sh -c 'mkdir -p files && rm -f files/check-result.json files/check-phase.json files/error.txt && cat > files/check.json'", input=request)
+
+
+def starts_again(app_id, activity):
+    """True when the closed game starts and plays once more."""
+    ask_check(app_id, 30)
+    adb("shell", "am", "start", "-n", activity)
+    deadline = time.monotonic() + 5 * 60
+    while time.monotonic() < deadline:
+        time.sleep(5)
+        result = app_file(app_id, "check-result.json")
+        if result:
+            return json.loads(result).get("ok") is True
+        error = app_file(app_id, "error.txt")
+        if error or crashed(app_id):
+            print("second start:", error)
+            return False
+    print("second start: no result")
+    return False
 
 
 def app_file(app_id, name):
@@ -34,10 +80,22 @@ def crashed(app_id):
     return app_id in log
 
 
-def alive(app_id):
-    """True while the app's process exists (a process Android killed leaves no crash log)."""
+def pid_of(app_id):
+    """The app's process id, or "" without one (a process Android killed leaves no crash log)."""
     r = adb("shell", "pidof", app_id, check=False)
-    return r.returncode == 0 and bool(r.stdout.strip())
+    # adb's own error: without it a lost device reads like an app that ended.
+    if r.stderr.strip():
+        print("pidof:", r.stderr.decode(errors="replace").strip())
+    return r.stdout.decode().strip() if r.returncode == 0 else ""
+
+
+def device_state():
+    """Whether the device still answers, and since when it runs: a restart ends every app."""
+    out = []
+    for args in (["get-state"], ["shell", "uptime"], ["shell", "getprop", "sys.boot.reason"], ["shell", "head", "-3", "/proc/meminfo"]):
+        r = adb(*args, check=False)
+        out.append(f"{' '.join(args)}: {(r.stdout + r.stderr).decode(errors='replace').strip()}")
+    return "\n".join(out)
 
 
 def stops():
@@ -46,16 +104,16 @@ def stops():
     return sum("wm_on_stop_called" in l and "NativeActivity" in l for l in log.splitlines())
 
 
-def app_log(app_id):
-    """The device log lines about the app and the system's events about its process: why it
+def app_log(app_id, log):
+    """From `log` (the file `adb logcat` writes to on this side, so that it outlives a device
+    that stops answering), the device log lines about the app and the system's events about its process: why it
     started, was suspended, was killed or stopped answering. The last 300 lines of the whole log
     are mostly the emulator's own noise (a hang found in CI showed nothing of the app)."""
-    lines = adb("logcat", "-d", "-b", "main,system,events", "-v", "threadtime", check=False)
-    text = lines.stdout.decode(errors="replace").splitlines()
+    text = log.read_text(errors="replace").splitlines()
     own = [l for l in text if app_id in l or "sproutyard" in l.lower() or "NativeActivity" in l]
-    rest = [l for l in text if " am_" in l or "ANR" in l]
+    rest = [l for l in text if " am_" in l or "ANR" in l or "lowmemorykiller" in l]
     # The app's own lines apart: the system's events pushed them out of one shared tail.
-    return "\n".join(["-- the app", *own[-200:], "-- system events", *rest[-100:]])
+    return "\n".join(["-- the app", *own[-200:], "-- system events", *rest[-100:], "-- the log's end", *text[-80:]])
 
 
 def stacks(app_id):
@@ -70,16 +128,32 @@ def stacks(app_id):
 
 
 def main():
+    # Each line at once: the times in CI's log then say when it happened.
+    sys.stdout.reconfigure(line_buffering=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        log = Path(tmp) / "device.log"
+        with log.open("wb") as out:
+            reader = subprocess.Popen(["adb", "logcat", "-b", "main,system,events,crash", "-v", "threadtime"], stdout=out, stderr=subprocess.STDOUT)
+            try:
+                check_device(log)
+            finally:
+                reader.kill()
+                reader.wait()
+
+
+def check_device(log):
     package, desktop, ticks = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])
     manifest = json.loads((package / "game.package.json").read_text())
     app_id = manifest["android_id"]
     want_hash = json.loads(desktop.read_text())["state_hash"]
-    adb("install", "-r", str(package / manifest["binary"]))
-    request = json.dumps({"ticks": ticks}).encode()
-    adb("shell", f"run-as {app_id} sh -c 'mkdir -p files && rm -f files/check-result.json files/check-phase.json files/error.txt && cat > files/check.json'", input=request)
+    install(package / manifest["binary"], app_id)
+    page = adb("shell", "getconf", "PAGE_SIZE", check=False).stdout.decode().strip()
+    sdk = adb("shell", "getprop", "ro.build.version.sdk", check=False).stdout.decode().strip()
+    print(f"device: Android API {sdk}, memory pages of {page} bytes")
+    ask_check(app_id, ticks)
     activity = f"{app_id}/android.app.NativeActivity"
     adb("logcat", "-b", "crash", "-c", check=False)
-    adb("shell", "am", "start", "-W", "-n", activity)
+    print(adb("shell", "am", "start", "-W", "-n", activity).stdout.decode(errors="replace"))
     # Wait for the window phase, let the window draw for a while (a software GPU starts slowly),
     # then send the app to the home screen and back once: the game must drop its window and
     # go on with a new one. Then wait for the result.
@@ -88,6 +162,7 @@ def main():
     sent_home = False
     window_since = None
     gone = 0
+    first_pid = ""
     while time.monotonic() < deadline:
         time.sleep(5)
         result = app_file(app_id, "check-result.json")
@@ -95,7 +170,13 @@ def main():
             break
         # Two looks in a row without the process: it was killed (not a slow run), so stop
         # waiting out the 25 minutes and print its log.
-        gone = 0 if alive(app_id) else gone + 1
+        pid = pid_of(app_id)
+        first_pid = first_pid or pid
+        if pid and pid != first_pid:
+            # A new process has no check to run: it plays the game and never writes a result.
+            print(f"the app's process {first_pid} ended and {pid} took its place")
+            break
+        gone = 0 if pid else gone + 1
         if gone >= 2:
             print("the app's process is gone without a result or a crash log")
             break
@@ -119,8 +200,9 @@ def main():
     if not result:
         print("no check result; sent home and back:", sent_home)
         print("error.txt:", app_file(app_id, "error.txt"))
+        print(device_state())
         print(adb("logcat", "-d", "-b", "crash", check=False).stdout.decode(errors="replace"))
-        print(app_log(app_id))
+        print(app_log(app_id, log))
         print("-- threads", stacks(app_id), sep="\n")
         sys.exit(1)
     r = json.loads(result)
@@ -136,10 +218,12 @@ def main():
         problems.append(f"the windowed run played {windowed.get('ticks')} of {ticks} ticks")
     if (frames.get("suspends") or 0) < 1:
         problems.append("the windowed run was never suspended and resumed")
+    if not problems and not starts_again(app_id, activity):
+        problems.append("the game did not start again after it closed")
     if problems:
         print("\n".join(problems))
         print(adb("logcat", "-d", "-b", "crash", check=False).stdout.decode(errors="replace"))
-        print(app_log(app_id))
+        print(app_log(app_id, log))
         sys.exit(1)
     print(f"device check passed: hash {want_hash}, {ticks} ticks in the window, {frames.get('suspends')} suspends")
 

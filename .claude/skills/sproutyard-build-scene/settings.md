@@ -14,7 +14,7 @@ hash, and no system or script reads them.
    (0.75 to 2), `a11y.caption_background` (0 to 1; page `access.md`), `volume.<bus>` (0 to 1; `master`,
    `music`, `effects`, `voice` or any `AudioMix` bus), `audio.direction` (auto, pan, head:
    sound round the head, page `head-sound.md` of the VR skill), `audio.buffer` (auto, 64 to
-   2048 frames: the sound device's buffer).
+   2048 frames: the sound device's buffer), `xr.eye_gaze` (false; page `gaze.md` of the VR skill).
    Input options (decision 0689), applied where devices become actions, so recordings
    and hashes do not depend on them: `input.toggle` (action names, commas, or `*`: a tap
    holds until the next tap), `input.press_for_hold` (a `hold_ticks` binding counts on the

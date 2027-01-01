@@ -53,7 +53,7 @@ clipboard = ["dep:arboard"]
 [dev-dependencies]
 png = "0.18.1"
 # The phone block encoders, so a test draws ASTC and ETC2 textures (decision 0593).
-engine-assets = { path = "../engine-assets", features = ["phone-blocks"] }
+engine-assets = { path = "../engine-assets", features = ["phone-blocks", "step"] }
 # Clouds and rain read a weather field (REN-14): the tests run the real module.
 engine-weather = { path = "../engine-weather" }
 # Same sine and cosine on every platform, so generated test models match byte for byte.

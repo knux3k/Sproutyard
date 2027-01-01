@@ -1,0 +1,48 @@
+{
+  "files": [
+    {
+      "path": "heights1.png"
+    },
+    {
+      "path": "heights2.png"
+    },
+    {
+      "path": "heights3.png"
+    },
+    {
+      "path": "heights4.png"
+    },
+    {
+      "path": "heights5.png"
+    },
+    {
+      "path": "heights6.png"
+    },
+    {
+      "path": "splat1.png"
+    },
+    {
+      "path": "splat2.png"
+    },
+    {
+      "path": "splat3.png"
+    },
+    {
+      "path": "splat4.png"
+    },
+    {
+      "path": "splat5.png"
+    },
+    {
+      "path": "splat6.png"
+    }
+  ],
+  "format": "marionette.pool_asset/1",
+  "license": "CC0-1.0",
+  "name": "Paper Boats ground",
+  "source": {
+    "author": "Marionette Contributors",
+    "origin": "made",
+    "tool": "tools/ground.py"
+  }
+}

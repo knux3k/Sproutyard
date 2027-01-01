@@ -56,6 +56,18 @@ entry scene headless (hash equal to the desktop's) and then in the window, sent 
 writing `files/check-result.json`. The skill page `android.md` of `sproutyard-package-game`
 has the `adb` commands.
 
+### Google Play
+
+`--target google-play` (decision 0991, `crates/engine-package/src/play.rs`) builds the same app as
+`android` and writes it as `<game>.aab` with Google's `bundletool`, signed with `jarsigner`, plus
+`PLAY-CHECKLIST.md`. A build stops when it breaks a rule of the store: a target SDK under 36, or a
+library that devices with 16 KB memory pages cannot load (checked for APKs too). What the game's
+owner must still give is listed, not refused: `play_problems` in `game.package.json` and
+`warnings` of `package_build`. The rules and the day they were read are constants in `play.rs`;
+read them again about once a year (Play moves the target SDK each August). Licences and credits
+are inside the app (`assets/licenses/`, `assets/CREDITS.txt`), in APKs too. `--target all` leaves
+it out.
+
 ## What a package holds
 
 - The binary, named after the game (`marionette.json` `name`). With no arguments it reads
@@ -70,7 +82,8 @@ has the `adb` commands.
 - `game.package.json`: entry, title, window, target, features, newest glibc needed, every
   file's size and SHA-256.
 - `licenses/`: the engine's MIT and Apache-2.0 files, and `THIRD-PARTY.txt` listing every
-  linked crate with its license and license files (identical texts once).
+  linked crate with its license and license files (identical texts once), then
+  `crates/engine-package/notices/BUNDLED.txt`: what no crate folder shows (decision 0981).
 - Saves (autosave, F5, F9) go to `%APPDATA%\<game>\saves` on Windows and
   `$XDG_DATA_HOME/<game>/saves` (default `~/.local/share`) on Linux, never the game folder.
 - `README.txt` for the player, with Steam Deck and Steam Frame steps on those targets.
@@ -154,6 +167,8 @@ those.
   `scripts/package-sysroots.sh target/sysroots` and export the two variables it prints
   (`SPROUTYARD_SYSROOT_X86_64`, `SPROUTYARD_SYSROOT_AARCH64`). The sysroots hold the ALSA
   and udev (gamepad) libraries of Ubuntu 20.04 (glibc 2.31) so the binary never links the build machine's newer one.
+- `google-play` also needs SDK platform 36 or newer and `SPROUTYARD_BUNDLETOOL` naming
+  `bundletool-all-<version>.jar`.
 - Android target: the Android SDK (`ANDROID_HOME`) with build-tools and a platform, the NDK
   r26+ (`ANDROID_NDK_HOME` or under the SDK), Java, libclang, and
   `rustup target add aarch64-linux-android x86_64-linux-android`. GitHub's Ubuntu runners have

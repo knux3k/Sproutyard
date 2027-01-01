@@ -191,6 +191,47 @@ fn crowd_point(in: VsIn, c: CrowdIn, s: CrowdSkin) -> CrowdPoint {
 
 @vertex
 fn vs_crowd(in: VsIn, c: CrowdIn, s: CrowdSkin) -> VsOut {
+    return crowd_vertex(in, c, s);
+}
+
+// Part instances of bodies drawn as parts (decision 0848): each is the index of its copy in
+// the frame's crowd instances, read here from storage, so the CPU writes 4 bytes per part
+// instead of the whole copy. Only the parts pipelines' group 3 has this binding.
+@group(3) @binding(5) var<storage, read> crowd_copies: array<u32>;
+
+struct PartIn {
+    @location(3) copy: u32,
+};
+
+// Words of one crowd instance (`CrowdInstance`, 76 bytes).
+const COPY_WORDS: u32 = 19u;
+
+// Copy `k` of the frame's crowd instances, decoded as the vertex stage reads its attributes:
+// tint as 8-bit unorm, up as 16-bit snorm.
+fn crowd_copy(k: u32) -> CrowdIn {
+    let b = k * COPY_WORDS;
+    var c: CrowdIn;
+    c.place = bitcast<vec4<f32>>(vec4<u32>(crowd_copies[b], crowd_copies[b + 1u], crowd_copies[b + 2u], crowd_copies[b + 3u]));
+    c.motion = bitcast<vec4<f32>>(vec4<u32>(crowd_copies[b + 4u], crowd_copies[b + 5u], crowd_copies[b + 6u], crowd_copies[b + 7u]));
+    c.frames = vec4<u32>(crowd_copies[b + 8u], crowd_copies[b + 9u], crowd_copies[b + 10u], crowd_copies[b + 11u]);
+    c.tint = unpack4x8unorm(crowd_copies[b + 12u]);
+    c.up = vec4<f32>(unpack2x16snorm(crowd_copies[b + 13u]), unpack2x16snorm(crowd_copies[b + 14u]));
+    c.look = vec4<u32>(crowd_copies[b + 15u], crowd_copies[b + 16u], crowd_copies[b + 17u], crowd_copies[b + 18u]);
+    return c;
+}
+
+@vertex
+fn vs_part(in: VsIn, p: PartIn, s: CrowdSkin) -> VsOut {
+    return crowd_vertex(in, crowd_copy(p.copy), s);
+}
+
+@vertex
+fn vs_part_shadow(in: VsIn, p: PartIn, s: CrowdSkin) -> @builtin(position) vec4<f32> {
+    let w = crowd_point(in, crowd_copy(p.copy), s);
+    return view.view_proj * vec4<f32>(w.world, 1.0);
+}
+
+fn crowd_vertex(in: VsIn, c: CrowdIn, s: CrowdSkin) -> VsOut {
     let p = crowd_point(in, c, s);
     var out: VsOut;
     out.clip = view.view_proj * vec4<f32>(p.world, 1.0);

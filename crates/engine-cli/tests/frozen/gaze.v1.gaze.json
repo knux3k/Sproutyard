@@ -1,0 +1,11 @@
+{
+  "format": "sproutyard.gaze",
+  "version": 1,
+  "gaze": [
+    {"tick": 10, "status": "tracked", "origin": [0.0, 1.6, 0.0], "direction": [0.0, 0.0, -1.0]},
+    {"tick": 90, "status": "lost"},
+    {"tick": 96, "status": "off"},
+    {"tick": 100, "status": "not_given"},
+    {"tick": 110, "status": "not_offered"}
+  ]
+}

@@ -39,6 +39,7 @@ pub mod face;
 mod files;
 pub mod licenses;
 pub mod pack;
+pub mod play;
 pub mod web;
 pub mod zip;
 
@@ -141,7 +142,7 @@ pub const TARGETS: &[Target] = &[
         triple: "x86_64-pc-windows-msvc",
         linux: false,
         window: "1280x720",
-        summary: "Windows 10 or 11 on x86-64; build on a Windows machine",
+        summary: "Windows 10 or 11 on x86-64",
         server: false,
     },
     Target {
@@ -149,7 +150,7 @@ pub const TARGETS: &[Target] = &[
         triple: "x86_64-unknown-linux-gnu",
         linux: true,
         window: "1280x720",
-        summary: "Linux on x86-64 with glibc 2.31 or newer and a Vulkan driver",
+        summary: "Linux x86-64, glibc 2.31 or newer, a Vulkan driver",
         server: false,
     },
     Target {
@@ -157,7 +158,7 @@ pub const TARGETS: &[Target] = &[
         triple: "x86_64-unknown-linux-gnu",
         linux: true,
         window: "1280x800",
-        summary: "Steam Deck (SteamOS, x86-64); runs in Steam Linux Runtime 3.0 (sniper)",
+        summary: "Steam Deck (SteamOS x86-64, sniper runtime)",
         server: false,
     },
     Target {
@@ -173,7 +174,7 @@ pub const TARGETS: &[Target] = &[
         triple: "x86_64-unknown-linux-gnu",
         linux: true,
         window: "none",
-        summary: "Dedicated server, Linux x86-64, glibc 2.31 or newer; no window or device; serves server.json",
+        summary: "Dedicated server for Linux x86-64: no window or device; serves server.json",
         server: true,
     },
     Target {
@@ -192,6 +193,14 @@ pub const TARGETS: &[Target] = &[
         summary: "Android 8+ phones and headsets (APK)",
         server: false,
     },
+    Target {
+        name: "google-play",
+        triple: android::TRIPLE,
+        linux: false,
+        window: "screen",
+        summary: "Google Play upload (AAB)",
+        server: false,
+    },
 ];
 
 impl Target {
@@ -200,9 +209,15 @@ impl Target {
         self.triple == web::TRIPLE
     }
 
-    /// The `android` target: an APK, not a binary (decision 0592).
+    /// An Android app, not a binary (decision 0592): the `android` target's APK or the
+    /// `google-play` target's bundle.
     pub fn is_android(&self) -> bool {
         self.triple == android::TRIPLE
+    }
+
+    /// The `google-play` target: the app as a bundle for the store (decision 0991).
+    pub fn is_play(&self) -> bool {
+        self.name == "google-play"
     }
 
     /// The GPU block formats prepared textures are stored in for this target (decision 0593):
@@ -283,6 +298,9 @@ pub enum Builder {
 pub fn can_build(target: &Target) -> Result<Builder, Errors> {
     if target.is_web() {
         return web::can_build().map(|()| Builder::WasmBindgen);
+    }
+    if target.is_play() {
+        return play::can_build().map(|()| Builder::Android);
     }
     if target.is_android() {
         return android::can_build().map(|()| Builder::Android);
@@ -416,6 +434,9 @@ pub struct GameSettings {
     // of listings when unset: their output has a byte budget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub android_id: Option<String>,
+    // Address of the game's privacy policy, for the `google-play` target (decision 0991).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub privacy_url: Option<String>,
     // The game handles Escape itself (decision 0915): the window stays open on Escape and the
     // game sees `key:Escape`, as with `run --keep-escape`; it quits with `WindowControl.close`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -990,7 +1011,10 @@ fn assemble(
         smoke,
         crates,
         credited: credits.assets.len(),
-        warnings: warnings(game, target),
+        warnings: warnings(game, target)
+            .into_iter()
+            .chain(play_warnings(&manifest))
+            .collect(),
         pack: packed,
     })
 }
@@ -998,6 +1022,22 @@ fn assemble(
 /// Whether the game plays in VR (its default binary has the `xr` feature).
 pub fn is_vr(game: &Game) -> bool {
     game.vr
+}
+
+/// What Google Play would refuse, as `play_problems` of a `google-play` package's manifest says.
+fn play_warnings(manifest: &Value) -> Vec<String> {
+    manifest["play_problems"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            Some(format!(
+                "google play: {}; {}",
+                p["what"].as_str()?,
+                p["fix"].as_str()?
+            ))
+        })
+        .collect()
 }
 
 fn warnings(game: &Game, target: &Target) -> Vec<String> {
@@ -1248,7 +1288,7 @@ fn fill_android(
     dir: &Path,
 ) -> Result<(Value, usize, Option<pack::PackStats>), Errors> {
     let title = game.settings.title.as_deref().unwrap_or(&game.name);
-    let apk = android::apk_name(game);
+    let app = android::app_name(game, target);
     let base = |files: Value| {
         json!({
             "format": FORMAT,
@@ -1282,25 +1322,37 @@ fn fill_android(
                     map.insert(key.into(), json!(f));
                 }
             }
+            // As in a desktop package: Back is Escape to the player (decision 0992).
+            if game.settings.keep_escape {
+                map.insert("keep_escape".into(), json!(true));
+            }
+            if game.settings.title_card == Some(false) {
+                map.insert("title_card".into(), json!(false));
+            }
         }
         serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
     };
-    let made = android::fill(opts, game, target, built, dir, inner)?;
+    // First, because the app carries them too.
     let crates = licenses::write(opts, game, target, &dir.join("licenses"))?;
     credits::write(credits, title, crates, dir)?;
-    std::fs::write(
-        dir.join("README.txt"),
-        android::readme(title, target, &apk, made.debug_signed),
-    )
-    .map_err(|e| io(&dir.join("README.txt"), e))?;
+    let made = android::fill(opts, game, target, built, dir, inner)?;
+    let readme = if target.is_play() {
+        play::readme(title, &app)
+    } else {
+        android::readme(title, target, &app, made.debug_signed)
+    };
+    std::fs::write(dir.join("README.txt"), readme).map_err(|e| io(&dir.join("README.txt"), e))?;
     let mut manifest = base(json!(files::list(dir)?));
     if let Some(map) = manifest.as_object_mut() {
-        map.insert("binary".into(), json!(apk));
+        map.insert("binary".into(), json!(app));
         map.insert("android_id".into(), json!(made.app_id));
         map.insert("abis".into(), json!(made.abis));
         map.insert("min_sdk".into(), json!(android::MIN_SDK));
         map.insert("target_sdk".into(), json!(made.target_sdk));
         map.insert("debug_signed".into(), json!(made.debug_signed));
+        if target.is_play() {
+            map.insert("play_problems".into(), json!(made.problems));
+        }
         if let Some(v) = &game.settings.version_name {
             map.insert("version_name".into(), json!(v));
         }

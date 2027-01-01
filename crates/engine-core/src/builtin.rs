@@ -119,6 +119,7 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<MoveIntent>();
     registry.register_component::<crate::jobdata::JobData>();
     registry.register_component::<crate::jobdata::JobDraw>();
+    registry.register_component::<crate::jobdata::JobImages>();
     registry.register_resource::<FixedStep>();
     registry.set_check("FixedStep", check_fixed_step);
     // Data read by renderers (see `spatial`).
@@ -148,6 +149,9 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<spatial::WorldTiling>();
     registry.set_check("WorldTiling", spatial::check_world_tiling);
     registry.register_component::<crate::shader::ShaderMaterial>();
+    // Material maps (AST-20, decision 0795): materials by name, shared by many models.
+    registry.register_component::<crate::shader::MaterialMap>();
+    registry.set_check("MaterialMap", crate::shader::check_material_map);
     registry.register_component::<spatial::ModelPlacement>();
     registry.register_component::<spatial::Sprite>();
     registry.register_component::<spatial::SpriteRegion>();

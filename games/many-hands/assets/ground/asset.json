@@ -1,0 +1,18 @@
+{
+  "files": [
+    {
+      "path": "heights.png"
+    },
+    {
+      "path": "splat.png"
+    }
+  ],
+  "format": "marionette.pool_asset/1",
+  "license": "CC0-1.0",
+  "name": "Many Hands ground",
+  "source": {
+    "author": "Marionette Contributors",
+    "origin": "made",
+    "tool": "tools/ground.py"
+  }
+}

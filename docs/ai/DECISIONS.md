@@ -42,6 +42,8 @@ Numbers (decision 0330):
 | 0811 | A host that holds no slot (`host_plays`), so a server's eight slots all go to players; a full session refuses a hello | accepted |
 | 0820 | Crowds of individuals planned as NAV-8, NAV-9 and ANI-12 (`roadmap/crowd-lives.md`, numbers 0821 to 0829): own targets by capped searches, a shared nearby lookup, per-copy looks; rows keep their index, and a game tells a reused slot by an id it writes into the row | accepted |
 | 0800 | A closed water cycle planned as WLD-22 to WLD-25, PHY-19 and PHY-20 (`roadmap/water-cycle.md`, numbers 0801 to 0809): warmth a game holds, counted water in the air with rain into fluid, high ground and snow, ground water, ground carried by running water; all in the engine, rates from the game | accepted |
+| 0849 | A part library's atlas (colour, surface, normal, glow; factors baked in; cells with borders, six mip levels) and up to four material slots by way of drawing, one multi-draw each; file format `sproutyard.parts 2` (ANI-14) | accepted |
+| 0848 | A part instance is the 4-byte index of its copy, read by the parts pipelines from the crowd instances in storage; the CPU still sorts by mesh in copy order (ANI-14) | accepted |
 | 0847 | Place groups, cut limbs and worn layers in a part library (ANI-14): groups of two or four places, byte 255 nothing with `past` lists and a hole check, `@under`/`@over` worn parts fitted to the surface, `covers` | accepted |
 | 0863 | A fluid field can step in bands, one each tick (`FluidBands`): peak a quarter to a third, water exact, results differ | accepted |
 | 0861 | The fluid body pass skips when the world has no fluid field and no `FluidVolume` (same bytes; with 200 resting bodies the module's extra cost over physics alone fell from 44 % to 0.6 % of instructions) | accepted |
@@ -101,8 +103,16 @@ Numbers (decision 0330):
 | 0919 | A new world comes in a few milliseconds a frame: `Renderer::prepare_step` (4 ms `STEP_BUDGET`, one unit always) uploads and builds behind the card, pipelines on one owned worker thread in the usual order, a `Ready` frame draws the world under the card; held save loads and F9 read and migrate the slot on the build thread (`Sim::begin_restore_read`, `RestoreFor`) and answer at the same tick | accepted |
 | 0940 | A packaged game opens on a skippable "Made with Sproutyard" card (window, or a headset quad layer); no tick under it, it holds while first models stream in; `package.title_card: false` turns it off | accepted |
 | 0917 | `CloseNotice { wait_ms }`: a scene that has it hears the window's close (and a headset runtime ending the session) as the recorded action `window.close`, saves and closes itself with `WindowControl.close`; the window closes anyway after the wait (100 ms to 10 s) or a second ask; without it, closing is at once as before | accepted |
+| 0980 | The web build carries terrain and water; `games/many-hands`, a time-loop garden for a browser, proves both, with touch drawing and days replayed from recorded samples | accepted |
+| 0981 | `THIRD-PARTY.txt` also carries notices no crate folder has at its top: C code inside crates, crates published without a license text, the Rust standard library, and where MPL sources are | accepted |
+| 0982 | `games/paper-boats` proves three fluids in one field, bodies carried by them, and a meeting turned into ground, in a page | accepted |
+| 0985 | A fluid type may `glow`: drawn opaque with a dark crust and bright cracks that move with its flow, its share packed in the alpha of the surface's vertex colours | accepted |
+| 0986 | `JobImages` shows arrays of an entity's `JobData` as `game:<name>` images, built at render time from what a job last wrote | accepted |
+| 0987 | `games/fluid-lab` proves a whole particle fluid in one job, drawn from job images, in a page | accepted |
 | 0983 | A ground edit lists the ground its vertices shape, one cell past them on each side, so water, paths and plants beside a hole read it again; state hashes of runs that edit ground beside water or paths change | accepted |
 | 0984 | Game meshes and images take their versions from one count per process, so a renderer never mistakes the next scene's mesh for the last one's | accepted |
+| 0991 | `google-play` package target: an app bundle made by bundletool, refused below target SDK 36 or without 16 KB page support, with a checklist of what the owner must still give; licences go into Android apps | accepted |
+| 0992 | Back is Escape on Android, `keep_escape` counts there, made games with menus keep Escape, and a closed game ends its process so it can start again | accepted |
 | 0869 | A coarse fluid field reads streamed ground finely: `GroundAccess::coarse_heights` blends the coarse heights for readers as coarse as the step | accepted |
 | 0920 | Places built on water planned as PHY-21 to PHY-25, NAV-11, NAV-12, ANI-19 and WLD-29 (`roadmap/water-towns.md`, numbers 0921 to 0929), later: long waves through one signed flow a face, a surge lean given by the game, hulls apart from colliders, ropes with strain, routes over platforms joined by bridges; what today's step does, measured | accepted |
 | 0970 | A game keeps ticking while its window is minimized or covered; `WindowBackground { pause }` makes it stop | accepted |
@@ -115,10 +125,12 @@ Numbers (decision 0330):
 | 0856 | engine-sdk exports, by `audio`, the sound request, play and stop calls and the sound components | accepted |
 | 0857 | Scatter: many copies planted in one call with a spacing check, a cheap "is this spot taken", and searches that follow their radius | accepted |
 | 0858 | Scatter: drawn as one bulk draw per model (closed at 2048 copies), not per square | accepted |
+| 0857 | Scatter: many copies planted or taken out in one call, with a spacing check, a cheap "is this spot taken", and searches that follow their radius | accepted |
 | 0774 | Material caches evict what recent frames did not draw instead of growing or emptying; a player's game, a web page and a network match keep no input recording unless asked | accepted |
 | 0775 | Reliable streams have an identity, so a player can leave, crash and come back at one address; a host drops inputs no honest client sends; frames of any size arrive; Steam sends parts as its buffer drains; the HTTP platform remembers what the server has not confirmed | accepted |
 | 0777 | Crowd fields finish while obstacles move; `OnStart` sounds start in later scenes and for spawned entities; displaced fluid is saved; prefabs and cells hold declared components; the start-up sweep removes only what the engine made | accepted |
 | 0778 | Unity YAML, PSD and glTF node graphs are bounded; wrapped quoted strings read right; import `scale`/`up_axis` reach node placements; URP smoothness; importing again renews an asset whose files changed | accepted |
+| 0990 | Eye gaze reaches only the game's one function (`EngineBuilder::eye_gaze`), each headset frame: it shows shader values and presses ordinary actions; never in state, recordings, saves, logs or the network; off until the player's `xr.eye_gaze`; scripted by `xr --gaze` | accepted |
 | 0950 | A crowd row has a pace, times its kind's speed: state only where it is not 1, set by one cheap call; routes do not read it | accepted |
 | 0951 | Walking areas read water depth in bands (`NavWater`), settling so waves change nothing; `NavDeck` stands in for the ground under a bridge | accepted |
 | 0952 | A navigation save notes the obstacles, cost boxes, links and marks that changed since the last step, so a loaded world tells routes of them as the one that ran on | accepted |
@@ -132,3 +144,4 @@ Numbers (decision 0330):
 | 0965 | Under `FluidSettle` a fine tile where next to nothing flows stands still, its state saved; films under 1 mm do not count toward its level | accepted |
 | 0966 | Drawn fluid chunks and fine tiles of a flat field share the heights of their rims, held or not; a tile hangs a skirt only where it cannot meet the coarse water | accepted |
 | 0967 | A body a stream drags along its bed stays awake however slowly it goes (over 5 mm/s); corrects 0895 | accepted |
+| 0996 | Release 0.9.1: version bump, dated changelog section, the owner tags a green main commit and publishes the draft | accepted |

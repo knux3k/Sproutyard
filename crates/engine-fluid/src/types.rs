@@ -6,7 +6,7 @@
 //!   {"name": "water", "density": 1000, "viscosity": 0.05, "rest_depth": 0.0005,
 //!    "color": [0.15, 0.35, 0.6, 0.8]},
 //!   {"name": "silt", "density": 1600, "dissolves_in": ["water"]},
-//!   {"name": "lava", "density": 2600, "viscosity": 0.9, "meet": {"water": "lava_cools"}}
+//!   {"name": "lava", "density": 2600, "viscosity": 0.9, "glow": 3, "meet": {"water": "lava_cools"}}
 //! ]}
 //! ```
 //!
@@ -30,6 +30,8 @@ pub const MAX_TYPES: usize = 64;
 pub const MAX_SOLUTES: usize = 2;
 /// Carriers one type may list.
 pub const MAX_CARRIERS: usize = 4;
+/// Strongest light a type gives off, as a multiple of its colour.
+pub const MAX_GLOW: f32 = 16.0;
 /// Longest meeting event name.
 const MAX_EVENT: usize = 64;
 
@@ -51,6 +53,11 @@ pub struct FluidType {
     /// Linear RGBA for drawing.
     #[serde(default = "default_color")]
     pub color: [f32; 4],
+    /// Light it gives off when drawn, 0 (none) to 16, as a multiple of its colour: lava, 2
+    /// to 4. A glowing type is drawn opaque, with a dark crust and bright cracks that move
+    /// with its flow (decision 0985).
+    #[serde(default)]
+    pub glow: f32,
     /// Carrier types this type dissolves in, first choice first.
     #[serde(default)]
     pub dissolves_in: Vec<String>,
@@ -110,6 +117,7 @@ impl Types {
                 viscosity: 0.05,
                 rest_depth: 0.0005,
                 color: default_color(),
+                glow: 0.0,
                 dissolves_in: Vec::new(),
                 meet: BTreeMap::new(),
                 phase: Phase::Liquid,
@@ -118,6 +126,11 @@ impl Types {
             }],
             gases: Vec::new(),
         }
+    }
+
+    /// The strongest `glow` of the liquids, 0 when none glows.
+    pub fn glow(&self) -> f32 {
+        self.list.iter().fold(0.0, |m, t| m.max(t.glow))
     }
 
     /// Parses and checks a types file. The error names what is wrong, not the file (the
@@ -154,6 +167,9 @@ impl Types {
             }
             if !(0.0..=100.0).contains(&t.rest_depth) {
                 return Err(format!("type `{}`: rest_depth must be 0 to 100 metres", t.name));
+            }
+            if !(0.0..=MAX_GLOW).contains(&t.glow) {
+                return Err(format!("type `{}`: glow must be 0 to {MAX_GLOW}", t.name));
             }
         }
         for t in file.types.iter().filter(|t| t.phase == Phase::Gas) {
@@ -416,7 +432,8 @@ mod tests {
 
     #[test]
     fn refuses_unknown_keys_and_bad_values() {
-        assert!(Types::parse(r#"{"format":1,"types":[{"name":"w","density":1,"glow":1}]}"#).is_err());
+        assert!(Types::parse(r#"{"format":1,"types":[{"name":"w","density":1,"shine":1}]}"#).is_err());
+        assert!(Types::parse(r#"{"format":1,"types":[{"name":"w","density":1,"glow":17}]}"#).is_err());
         assert!(Types::parse(r#"{"format":2,"types":[{"name":"w","density":1}]}"#).is_err());
         assert!(Types::parse(r#"{"format":1,"types":[{"name":"w","density":0}]}"#).is_err());
         assert!(

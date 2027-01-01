@@ -2242,9 +2242,78 @@
       "long_ticks": 18000,
       "frame_budget_ms": 11.1,
       "memory_growth_mib": 64
+    },
+    {
+      "name": "proof-many-hands",
+      "description": "Browser proof game Many Hands (time loop, ground edited in play, running water): played with random input, headless.",
+      "kind": "sim",
+      "scene": "games/many-hands/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 8.0
+    },
+    {
+      "name": "proof-many-hands-render",
+      "description": "Browser proof game Many Hands (time loop, ground edited in play, running water): played with random input and rendered every tick.",
+      "kind": "render",
+      "scene": "games/many-hands/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1,
+      "memory_growth_mib": 64
+    },
+    {
+      "name": "proof-paper-boats",
+      "description": "Browser proof game Paper Boats (three fluids, bodies carried by water, lava to stone): played with random input, headless.",
+      "kind": "sim",
+      "scene": "games/paper-boats/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 20.0
+    },
+    {
+      "name": "proof-paper-boats-render",
+      "description": "Browser proof game Paper Boats (three fluids, bodies carried by water, lava to stone): played with random input and rendered every tick.",
+      "kind": "render",
+      "scene": "games/paper-boats/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1,
+      "memory_growth_mib": 64
+    },
+    {
+      "name": "proof-fluid-lab",
+      "description": "Browser proof game Fluid Lab (a tank of particles in one job, shown as job images): played with random input, headless.",
+      "kind": "sim",
+      "scene": "games/fluid-lab/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 20.0,
+      "memory_growth_mib": 48
+    },
+    {
+      "name": "proof-fluid-lab-render",
+      "description": "Browser proof game Fluid Lab (a tank of particles in one job, shown as job images): played with random input and rendered every tick.",
+      "kind": "render",
+      "scene": "games/fluid-lab/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1,
+      "memory_growth_mib": 64
     }
   ],
   "exempt": {
+    "games/paper-boats/scenes/level2.scene.json": "a level of Paper Boats, reached through a scene change in its modes; playthroughs/level2.test.json plays it",
+    "games/paper-boats/scenes/level3.scene.json": "a level of Paper Boats, reached through a scene change in its modes; playthroughs/level3.test.json plays it",
+    "games/paper-boats/scenes/level4.scene.json": "a level of Paper Boats, reached through a scene change in its modes; playthroughs/level4.test.json plays it",
+    "games/paper-boats/scenes/level5.scene.json": "a level of Paper Boats, reached through a scene change in its modes; playthroughs/level5.test.json plays it",
+    "games/paper-boats/scenes/level6.scene.json": "a level of Paper Boats, reached through a scene change in its modes; playthroughs/level6.test.json plays it",
     "examples/levels/crowd.scene.json": "added and removed by the scene-add-cycle mode (decision 0349); not a scene to run alone",
     "examples/levels/hud.scene.json": "the HUD the levels mode adds to each level (decision 0349); not a scene to run alone",
     "examples/levels/level2.scene.json": "the second level, reached through a scene change in the levels mode (decision 0348)",

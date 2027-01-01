@@ -15,6 +15,8 @@ serde_json.workspace = true
 sha2.workspace = true
 # Deterministic tangent for pointer rays (decision 0512).
 libm = "0.2"
+# Job arrays as picture bytes in one copy (decision 0986).
+bytemuck = "1.25"
 
 [lints]
 workspace = true

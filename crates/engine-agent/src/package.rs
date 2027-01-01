@@ -67,7 +67,7 @@ pub struct TargetsOutput {
     pub targets: Vec<TargetRow>,
     /// With `game`: what a package would hold.
     pub game: Option<pkg::Game>,
-    /// With `game`: assets `CREDITS.txt` would name, each by its license record.
+    /// With `game`: number of assets `CREDITS.txt` names.
     pub credited: Option<usize>,
     /// With `game`: assets with no license record, as `path: why`; `package_build` refuses
     /// the game until this is empty (decision 0621).
@@ -87,7 +87,7 @@ fn targets(agent: &mut Agent, input: TargetsInput) -> Result<TargetsOutput, Erro
     };
     // Targets with one triple fail for one reason: the first row says it, the others point at it
     // (keeps the listing under the 2 KB read budget as targets are added).
-    let mut seen: Vec<(String, &'static str)> = Vec::new();
+    let mut seen: Vec<(&pkg::Target, String)> = Vec::new();
     let targets = pkg::TARGETS
         .iter()
         .map(|t| {
@@ -98,12 +98,15 @@ fn targets(agent: &mut Agent, input: TargetsInput) -> Result<TargetsOutput, Erro
                         .map(|d| format!("{} Fix: {}", d.message, d.fix.clone().unwrap_or_default()))
                         .collect::<Vec<_>>()
                         .join("; ");
-                // The message names the target; compare without it.
-                let key = format!("{}|{}", t.triple, text.replace(t.name, ""));
-                match seen.iter().find(|(k, _)| *k == key) {
-                    Some((_, first)) => format!("as `{first}`"),
+                // A message may name its own target; compare as if it named the first row's.
+                let first = seen.iter().find(|(f, first_text)| {
+                    f.triple == t.triple && text.replace(t.name, f.name) == *first_text
+                });
+                match first {
+                    Some((f, _)) => format!("as `{}`", f.name),
                     None => {
-                        seen.push((key, t.name));
+                        // Two owners: this row prints the text, `seen` compares later rows with it.
+                        seen.push((t, text.clone()));
                         text
                     }
                 }

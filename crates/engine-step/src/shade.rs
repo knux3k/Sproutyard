@@ -13,6 +13,7 @@ use crate::mesh::LocalMesh;
 use crate::model::{P3, add, dot, unit};
 
 /// A drawable mesh in the solid's own coordinates.
+#[derive(Clone)]
 pub struct Shaded {
     pub positions: Vec<P3>,
     pub normals: Vec<P3>,
