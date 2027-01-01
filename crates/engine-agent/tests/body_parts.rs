@@ -749,6 +749,181 @@ fn parts_of_different_materials_draw_from_one_atlas_as_whole_models_do() {
     assert!(sum(&lit) > sum(&got), "the glowing tops add light");
 }
 
+/// [`parts_scene`] with its copies past `near`, so they draw at mid, from middle library
+/// `mid` when there is one.
+fn mid_scene(dir: &Path, bake: &str, parts: bool, near: f64, mid: Option<&str>) -> PathBuf {
+    let path = scene_of(dir, parts, bake);
+    let mut doc: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let crowd = &mut doc["entities"][2]["components"];
+    crowd["CrowdDraw"]["near"] = json!(near);
+    if let Some(m) = mid {
+        crowd["CrowdMidParts"] = json!({ "library": m });
+    }
+    let path = dir.join(format!("mid-{bake}-{near}-{}.scene.json", mid.is_some()));
+    std::fs::write(&path, doc.to_string()).unwrap();
+    path
+}
+
+/// [`every_body`] with a row for the middle library too.
+fn both_rows(bytes: &'static [u8], mid: &'static [u8]) -> impl Fn(&mut bevy_ecs::world::World) {
+    move |w| {
+        every_body(bytes)(w);
+        let mut table = w.resource_mut::<engine_core::spatial::BodyTable>();
+        for i in 1..=30 {
+            table.set_mid_parts(i, mid).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_middle_library_draws_between_near_and_mid_and_keeps_limbs_ended() {
+    let Some(gpu) = gpu() else { return };
+    let dir = project("middle");
+    let a = dir.join("assets");
+    let stump = || Tube {
+        ys: vec![(0.0, 0), (1.0, 1)],
+        r: 0.2,
+        closed: true,
+    };
+    let body = || Tube {
+        ys: vec![(0.0, 0), (1.0, 1), (2.0, 2)],
+        r: 0.2,
+        closed: true,
+    };
+    let sleeve = || Tube {
+        ys: vec![(0.1, 0), (0.9, 1)],
+        r: 0.25,
+        closed: false,
+    };
+    // A piece the simplifier would take, were it to run: eight straight rings of 24 triangles
+    // and a top of 12.
+    let fine = Tube {
+        ys: (0..9).map(|i| (i as f32 * 0.25, (i / 4) as u16)).collect(),
+        r: 0.2,
+        closed: true,
+    };
+    write_gltf(&a.join("parts/low"), "none_a", &[("p", stump())], false);
+    write_gltf(&a, "coated", &[("body", body()), ("sleeve", sleeve())], true);
+    write_gltf(&a, "stump", &[("body", stump())], true);
+    // The middle library: the whole creature is one place, with a stump of its own.
+    write_gltf(&a, "surface-mid", &[("all", body())], false);
+    std::fs::create_dir_all(a.join("parts-mid/all")).unwrap();
+    write_gltf(&a.join("parts-mid/all"), "fine", &[("p", fine)], false);
+    write_gltf(&a.join("parts-mid/all"), "stump", &[("p", stump())], false);
+    std::fs::create_dir_all(a.join("parts-mid/@over/all")).unwrap();
+    write_gltf(
+        &a.join("parts-mid/@over/all"),
+        "sleeve",
+        &[("p", sleeve())],
+        false,
+    );
+    let mut agent = Agent::new(dir.clone(), false);
+    call(
+        &mut agent,
+        "anim_bake_crowd",
+        json!({ "asset": "assets/creature.gltf",
+        "channels": [{ "name": "girth", "kind": "girth", "bones": ["root"], "min": 0.5, "max": 2.0 }] }),
+    );
+    for m in ["stump", "coated"] {
+        call(
+            &mut agent,
+            "anim_bake_crowd",
+            json!({ "asset": format!("assets/{m}.gltf") }),
+        );
+    }
+    // `large` past every part: none is large, yet the cap and the middle pieces must draw.
+    for tag in ["", "-mid"] {
+        call(
+            &mut agent,
+            "anim_bake_parts",
+            json!({ "bake": "assets/creature.crowd", "surface": format!("assets/surface{tag}.gltf"),
+                "parts": format!("assets/parts{tag}"), "out": format!("assets/parts{tag}.parts"), "large": 10.0 }),
+        );
+    }
+    let library = Some("assets/parts-mid.parts");
+    let same = |a: &[u8], b: &[u8]| {
+        engine_render::compare::diff(a, b, engine_render::compare::REFERENCE_THRESHOLD).over_threshold < 0.002
+    };
+    let whole = render_parts(&gpu, &mid_scene(&dir, "creature", false, 0.1, None), |_| {});
+    let short = render_parts(&gpu, &mid_scene(&dir, "stump", false, 0.1, None), |_| {});
+    let coated = render_parts(&gpu, &mid_scene(&dir, "coated", false, 0.1, None), |_| {});
+    let nothing = render_parts(
+        &gpu,
+        &mid_scene(&dir, "creature", true, 0.1, library),
+        both_rows(&[255, 255], &[0]),
+    );
+    assert_eq!(nothing.1.instances, 0, "every place ended: {:?}", nothing.1);
+    assert!(!same(&whole.0, &short.0) && !same(&short.0, &nothing.0));
+    // Full bytes, middle row, the model it must look like and the parts drawn for 30 copies.
+    type Case<'a> = (&'static [u8], &'static [u8], &'a [u8], u32);
+    let cases: [Case; 7] = [
+        // No choices at all: the middle surface.
+        (&[], &[], &whole.0, 30),
+        (&[0, 0], &[0], &whole.0, 30),
+        // A worn part of the middle library, in the row's block for the over layer.
+        (&[0, 0], &[0, 0, 1], &coated.0, 60),
+        // Parts and no middle row: the full library, as without a middle one.
+        (&[0, 0], &[], &whole.0, 60),
+        // The top ended: the middle row's own stump, or the full library's cap.
+        (&[1, 255], &[2], &short.0, 30),
+        (&[1, 255], &[0], &short.0, 30),
+        (&[1, 255], &[], &short.0, 30),
+    ];
+    for (bytes, mid, want, instances) in cases {
+        let (px, stats) = render_parts(
+            &gpu,
+            &mid_scene(&dir, "creature", true, 0.1, library),
+            both_rows(bytes, mid),
+        );
+        assert!(same(want, &px), "{bytes:?} {mid:?}: not the whole model's image");
+        assert_eq!(stats.instances, instances, "{bytes:?} {mid:?}: {stats:?}");
+        assert_eq!(
+            stats.draw_calls, short.1.draw_calls,
+            "{bytes:?} {mid:?}: {stats:?}"
+        );
+    }
+    let row = both_rows(&[0, 0], &[1]);
+    let (_, stats) = render_parts(&gpu, &mid_scene(&dir, "creature", true, 0.1, library), row);
+    assert_eq!(
+        stats.triangles,
+        30 * 204,
+        "middle pieces draw as given: {stats:?}"
+    );
+    // Nearer than `near` nothing changes; with copies on both sides each level is one draw.
+    let rows = || both_rows(&[1, 255], &[2]);
+    let with = render_parts(&gpu, &mid_scene(&dir, "creature", true, 30.0, library), rows());
+    let without = render_parts(&gpu, &mid_scene(&dir, "creature", true, 30.0, None), rows());
+    assert_eq!(with.0, without.0);
+    assert_eq!(with.1.draw_calls, without.1.draw_calls);
+    let split = render_parts(
+        &gpu,
+        &mid_scene(&dir, "creature", true, 7.0, library),
+        both_rows(&[0, 0], &[0]),
+    );
+    assert!(same(&whole.0, &split.0));
+    assert!((31..60).contains(&split.1.instances), "{:?}", split.1);
+    assert_eq!(split.1.draw_calls, whole.1.draw_calls + 1, "{:?}", split.1);
+    // The two the wrong way round: the check names the place that lies across.
+    let mut doc: Value = serde_json::from_str(
+        &std::fs::read_to_string(mid_scene(&dir, "creature", true, 0.1, library)).unwrap(),
+    )
+    .unwrap();
+    let crowd = &mut doc["entities"][2]["components"];
+    crowd["CrowdParts"] = json!({ "library": "assets/parts-mid.parts" });
+    crowd["CrowdMidParts"] = json!({ "library": "assets/parts.parts" });
+    std::fs::write(dir.join("swapped.scene.json"), doc.to_string()).unwrap();
+    let r = call(
+        &mut agent,
+        "scene_validate",
+        json!({ "scene": "swapped.scene.json" }),
+    );
+    let text = r.to_string();
+    assert!(
+        text.contains("crowd.parts_unusable") && text.contains("place `all` lies across"),
+        "{text}"
+    );
+}
+
 /// A tube piece for the cost table: rings at `ys` (joint by height), radius 0.2, 12 sides.
 fn piece(ys: &[f32]) -> engine_assets::MeshData {
     let mut m = engine_assets::MeshData::default();
@@ -771,6 +946,139 @@ fn piece(ys: &[f32]) -> engine_assets::MeshData {
         }
     }
     m
+}
+
+/// The bytes of a library whose surface is `places` pieces up the creature; each place has
+/// two variants of three rings (wider in the middle), welded to its piece.
+fn cost_library(places: usize) -> Vec<u8> {
+    let step = 2.0 / places as f32;
+    let mut src = engine_assets::parts::Sources::default();
+    for p in 0..places {
+        let (y0, y1) = (p as f32 * step, (p + 1) as f32 * step);
+        let name = format!("p{p:03}");
+        src.surface.push((name.clone(), piece(&[y0, y1])));
+        for v in 0..2 {
+            let mut m = piece(&[y0, (y0 + y1) / 2.0, y1]);
+            for q in &mut m.positions[SIDES as usize..2 * SIDES as usize] {
+                q[0] *= 1.2 + 0.2 * v as f32;
+                q[2] *= 1.2 + 0.2 * v as f32;
+            }
+            src.parts.push((format!("{name}/v{v}"), m));
+        }
+    }
+    engine_assets::parts::PartLibrary::build("creature.crowd", src, Default::default())
+        .unwrap()
+        .to_bytes()
+}
+
+/// The cost of decision 0993: 1,000 bodies of 200 parts, 50 near, 350 at mid and the rest
+/// cards, drawn with one library, with a middle library of 25 places, and as two crowds whose
+/// copies the test sorts itself.
+#[test]
+#[ignore = "timing: run in a release build with --ignored --nocapture"]
+fn middle_library_cost() {
+    let Some(gpu) = gpu() else { return };
+    let dir = project("midcost");
+    let mut agent = Agent::new(dir.clone(), false);
+    call(
+        &mut agent,
+        "anim_bake_crowd",
+        json!({ "asset": "assets/creature.gltf",
+        "channels": [{ "name": "girth", "kind": "girth", "bones": ["root"], "min": 0.5, "max": 2.0 }] }),
+    );
+    std::fs::write(dir.join("assets/full.parts"), cost_library(200)).unwrap();
+    std::fs::write(dir.join("assets/coarse.parts"), cost_library(25)).unwrap();
+    let at = |x: f64, y: f64, z: f64| json!({ "x": x, "y": y, "z": z });
+    // Copies in a line away from the camera, 0.1 m apart: near to 5 m, mid to 40 m.
+    let copies = |r: std::ops::Range<usize>| -> Vec<Value> {
+        r.map(|i| {
+            json!({ "position": at((i % 5) as f64 - 2.0, 0.0, -0.1 * i as f64),
+            "yaw_degrees": 0.0, "scale": 1.0, "clip": 0, "phase": (i % 10) as f64 / 10.0, "speed": 1.0,
+            "tint": { "r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0 }, "blend_clip": 0, "blend": 0.0 })
+        })
+        .collect()
+    };
+    let crowd = |near: f64, r: std::ops::Range<usize>, library: &str, coarse: bool| {
+        let mut c = json!({ "CrowdDraw": { "bake": "assets/creature.crowd", "near": near, "mid": 40.0,
+            "far": 0.0, "shadows": false, "copies": copies(r) },
+            "CrowdParts": { "library": library } });
+        if coarse {
+            c["CrowdMidParts"] = json!({ "library": "assets/coarse.parts" });
+        }
+        c
+    };
+    let (full, coarse) = ("assets/full.parts", "assets/coarse.parts");
+    let ways: [(&str, Vec<Value>); 3] = [
+        ("one library", vec![crowd(5.0, 0..1000, full, false)]),
+        ("a middle library", vec![crowd(5.0, 0..1000, full, true)]),
+        (
+            "two crowds",
+            vec![
+                crowd(5.0, 0..50, full, false),
+                crowd(0.0, 50..1000, coarse, false),
+            ],
+        ),
+    ];
+    let mut scenes = Vec::new();
+    for (k, (name, crowds)) in ways.into_iter().enumerate() {
+        let mut entities = vec![json!({ "id": 1, "name": "camera", "components": {
+            "Camera": { "clear_color": { "r": 0.5, "g": 0.6, "b": 0.8, "a": 1.0 },
+                "projection": { "Perspective": { "far": 300.0, "fov_y_degrees": 60.0, "near": 0.1 } } },
+            "Transform": { "translation": at(0.0, 0.0, 0.0), "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+                "scale": { "x": 1, "y": 1, "z": 1 } } } })];
+        for (i, c) in crowds.into_iter().enumerate() {
+            entities.push(json!({ "id": i + 2, "name": format!("crowd{i}"), "components": c }));
+        }
+        let s = json!({ "format": "marionette.scene", "version": 1, "resources": {}, "entities": entities });
+        let path = dir.join(format!("way{k}.scene.json"));
+        std::fs::write(&path, s.to_string()).unwrap();
+        let mut sim = engine_agent::engine::load_file(&path, "cost", 1).unwrap();
+        sim.run(2);
+        let mut table = engine_core::spatial::BodyTable::default();
+        let mut q = sim
+            .world
+            .query::<(&engine_core::scene::SceneId, &mut engine_core::spatial::CrowdDraw)>();
+        for (id, mut draw) in q.iter_mut(&mut sim.world) {
+            for (i, c) in draw.copies.iter_mut().enumerate() {
+                let body = i + if id.0 == 3 { 50 } else { 0 };
+                c.body = body as u32 + 1;
+                table.set(c.body, engine_core::spatial::Body::default()).unwrap();
+                let row = |n: usize| -> Vec<u8> { (0..n).map(|p| ((body + p) % 3) as u8).collect() };
+                // The second of two crowds names the coarse places as its only parts.
+                table
+                    .set_parts(c.body, &row(if id.0 == 3 { 25 } else { 200 }))
+                    .unwrap();
+                table.set_mid_parts(c.body, &row(25)).unwrap();
+            }
+        }
+        sim.world.insert_resource(table);
+        let off = engine_render::Offscreen::new(&gpu, 64, 64, 1, dir.clone());
+        scenes.push((name, sim, off, Vec::new(), engine_render::RenderStats::default()));
+    }
+    // The ways take turns, so a busy moment falls on all of them.
+    for k in 0..42 {
+        for (_, sim, off, times, stats) in &mut scenes {
+            let t = std::time::Instant::now();
+            let f = engine_render::extract(&sim.world);
+            let extract = t.elapsed().as_secs_f64() * 1000.0;
+            *stats = off.render_eyes(&gpu, &f, None, 2, 0.064).unwrap();
+            if k >= 2 {
+                times.push(extract + off.last_timing.record_ms);
+            }
+        }
+    }
+    println!("| way | render CPU, median | least | draws | instances | triangles |");
+    for (name, _, _, times, stats) in &mut scenes {
+        times.sort_by(f64::total_cmp);
+        println!(
+            "| {name} | {:.3} ms | {:.3} ms | {} | {} | {} |",
+            times[times.len() / 2],
+            times[0],
+            stats.draw_calls,
+            stats.instances,
+            stats.triangles
+        );
+    }
 }
 
 /// The cost table of decision 0835: render CPU (extract, prepare and record, both eyes),
@@ -859,26 +1167,7 @@ fn part_cost_table() {
         "| parts per body | level | render CPU | draws | instances | triangles | library file | instance bytes |"
     );
     for places in [25usize, 50, 100, 200, 400] {
-        // The surface: `places` pieces up the creature; each place has two variants of three
-        // rings (one wider in the middle), welded to its piece.
-        let step = 2.0 / places as f32;
-        let mut src = engine_assets::parts::Sources::default();
-        for p in 0..places {
-            let (y0, y1) = (p as f32 * step, (p + 1) as f32 * step);
-            let name = format!("p{p:03}");
-            src.surface.push((name.clone(), piece(&[y0, y1])));
-            for v in 0..2 {
-                let mut m = piece(&[y0, (y0 + y1) / 2.0, y1]);
-                for q in &mut m.positions[SIDES as usize..2 * SIDES as usize] {
-                    q[0] *= 1.2 + 0.2 * v as f32;
-                    q[2] *= 1.2 + 0.2 * v as f32;
-                }
-                src.parts.push((format!("{name}/v{v}"), m));
-            }
-        }
-        let lib =
-            engine_assets::parts::PartLibrary::build("creature.crowd", src, Default::default()).unwrap();
-        let bytes = lib.to_bytes();
+        let bytes = cost_library(places);
         std::fs::write(dir.join("assets/cost.parts"), &bytes).unwrap();
         for (level, near, mid) in [("near", 200.0, 250.0), ("mid", 1.0, 250.0), ("far", 1.0, 2.0)] {
             let (ms, stats) = frame(&scene(true, near, mid), Some(places));
