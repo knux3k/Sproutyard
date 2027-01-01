@@ -687,6 +687,22 @@ impl<'r> ValidScene<'r> {
     }
 }
 
+/// [`load`] for a scene already parsed, as a save's load has one (decision 1004): the same
+/// world as loading its text. Only a registry with scene migration steps (decision 0696)
+/// needs the text, since the steps read the document.
+pub(crate) fn load_parsed(mut scene: Scene, registry: &Registry, world: &mut World) -> Result<()> {
+    if registry
+        .migrations()
+        .iter()
+        .any(|s| s.touches(crate::migrate::FileKind::Scene))
+    {
+        return load(&scene.to_text(), None, registry, world);
+    }
+    // The order the text would have: entities spawn in id order.
+    scene.entities.sort_by_key(|e| e.id);
+    instantiate(validate(&scene, registry, None)?, world)
+}
+
 /// Parses, validates and spawns scene text into `world`. `file` is used in errors.
 pub fn load(text: &str, file: Option<&str>, registry: &Registry, world: &mut World) -> Result<()> {
     load_warning(text, file, registry, world).map(drop)
@@ -927,4 +943,33 @@ pub fn format_text(text: &str, registry: &Registry) -> Result<String> {
     let mut world = World::new();
     load(text, None, registry, &mut world)?;
     Ok(extract(&mut world, registry).to_text())
+}
+
+#[cfg(test)]
+mod load_parsed_tests {
+    use crate::migrate::{Action, Step};
+
+    /// A parsed scene (decision 1004) still goes through the registry's scene migration steps,
+    /// which read the document, and entities spawn in id order as from text.
+    #[test]
+    fn migration_steps_apply_to_a_parsed_scene() {
+        let mut registry = crate::default_registry();
+        registry.add_migration(Step {
+            action: Action::RenameResource {
+                from: "OldFixedStep",
+                to: "FixedStep",
+            },
+            since: "0.0.1",
+            removed_in: "999.0.0",
+        });
+        let scene = super::parse(
+            r#"{"format":"marionette.scene","version":1,
+                "resources":{"OldFixedStep":{"dt":0.5}},"entities":[]}"#,
+        )
+        .unwrap();
+        let mut world = bevy_ecs::world::World::new();
+        registry.init_world(&mut world);
+        super::load_parsed(scene, &registry, &mut world).unwrap();
+        assert_eq!(world.resource::<crate::builtin::FixedStep>().dt, 0.5);
+    }
 }
