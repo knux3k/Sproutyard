@@ -5199,6 +5199,7 @@ rust engine_sdk::Rolloff: enum
 rust engine_sdk::RumbleRequest: struct
 rust engine_sdk::RustStep: type
 rust engine_sdk::SaveModule: struct
+rust engine_sdk::SavedState: enum
 rust engine_sdk::Scatter: struct
 rust engine_sdk::ScatterAccess: struct
 rust engine_sdk::ScatterClimate: struct
@@ -5222,6 +5223,7 @@ rust engine_sdk::SessionOptions: struct
 rust engine_sdk::SessionPhase: enum
 rust engine_sdk::SessionPlayer: struct
 rust engine_sdk::Severity: enum
+rust engine_sdk::SharedText: struct
 rust engine_sdk::Sim: struct
 rust engine_sdk::SimClock: struct
 rust engine_sdk::SimRng: struct
