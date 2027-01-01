@@ -376,11 +376,11 @@ fn step(body: &BodyBake, gait: &BodyGait, l: &mut ShapedLocal, w: &WalkStep) {
         let (y, z) = (v[1], dot(v, fwd));
         let span = (y * y + z * z).sqrt();
         if span > 1e-4 {
-            let asin = |x: f32| x.clamp(-1.0, 1.0).asin();
+            let asin = |x: f32| libm::asinf(x.clamp(-1.0, 1.0));
             // Uphill the front stands higher by what the ground climbs under the body.
             let level = asin((w.crouch * (leg_front - leg_back) + ankle_front - ankle_back) / span + climb);
             let reach = asin((0.9 * leg_front + ankle_front - high) / span + climb).max(level);
-            let now = y.atan2(z);
+            let now = libm::atan2f(y, z);
             let want = if w.stance <= 0.8 {
                 level + (reach - level) * (w.stance / 0.8)
             } else {
@@ -407,12 +407,12 @@ fn step(body: &BodyBake, gait: &BodyGait, l: &mut ShapedLocal, w: &WalkStep) {
         width = width.max(dot(p, side).abs());
         far = far.max((p[0] * p[0] + p[2] * p[2]).sqrt());
     }
-    let most = (0.03 * leg_back.min(leg_front) / width).min(1.0).asin().min(0.3);
+    let most = libm::asinf((0.03 * leg_back.min(leg_front) / width).min(1.0)).min(0.3);
     let turned = w.spin * far;
     let moved = (w.stride * w.stride + turned * turned).max(1e-8);
-    let lean = (w.froude * leg_back * w.spin * w.stride / moved).atan() * 0.5;
+    let lean = libm::atanf(w.froude * leg_back * w.spin * w.stride / moved) * 0.5;
     let roll = axis_angle(fwd, -lean.clamp(-most, most));
-    let bob = w.bob * leg_back * (4.0 * std::f32::consts::PI * w.cycle).cos() * w.froude.min(1.0).sqrt();
+    let bob = w.bob * leg_back * libm::cosf(4.0 * std::f32::consts::PI * w.cycle) * w.froude.min(1.0).sqrt();
     // On a slope the hips go down by what the lower feet are out of reach.
     let drop = (tilt.abs() * width + 0.5 * climb.abs() * w.stride * w.duty).min(0.3 * leg_back);
     let up = high + bob + ground(mid) - drop - mid[1];
@@ -443,7 +443,7 @@ fn step(body: &BodyBake, gait: &BodyGait, l: &mut ShapedLocal, w: &WalkStep) {
         let offset = if leg.other { 0.5 } else { 0.0 };
         let target = if hangs {
             // An arm hangs below its shoulder and swings against the back legs.
-            let swing = (2.0 * std::f32::consts::PI * (w.cycle + offset)).sin();
+            let swing = libm::sinf(2.0 * std::f32::consts::PI * (w.cycle + offset));
             add(
                 add(pa, [0.0, -0.9 * length, 0.0]),
                 scale(fwd, 0.15 * length * swing * (w.froude * 4.0).min(1.0)),
@@ -460,7 +460,7 @@ fn step(body: &BodyBake, gait: &BodyGait, l: &mut ShapedLocal, w: &WalkStep) {
                 let t = (phase - duty) / (1.0 - duty).max(1e-3);
                 let to = swept(under, fwd, w, s - 1.0);
                 at = add(at, scale(sub(to, at), smooth(t)));
-                at[1] += w.lift * length * (std::f32::consts::PI * t).sin();
+                at[1] += w.lift * length * libm::sinf(std::f32::consts::PI * t);
             }
             at[1] += ground(at) + ankle(leg);
             at

@@ -1849,6 +1849,7 @@ dependencies = [
  "image-webp",
  "intel_tex_2",
  "ktx2",
+ "libm",
  "png",
  "rustybuzz",
  "serde",

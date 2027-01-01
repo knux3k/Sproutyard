@@ -138,7 +138,7 @@ impl ShapeChannel {
             (n, self.max, f32::from(b - nb) / f32::from(255 - nb))
         };
         if self.kind.geometric() {
-            lo * (hi / lo).powf(k)
+            lo * libm::powf(hi / lo, k)
         } else {
             lo + (hi - lo) * k
         }
@@ -454,7 +454,7 @@ pub(crate) fn axis_angle(axis: [f32; 3], angle: f32) -> [f32; 4] {
     if l <= 0.0 {
         return [0.0, 0.0, 0.0, 1.0];
     }
-    let (s, c) = (0.5 * angle).sin_cos();
+    let (s, c) = libm::sincosf(0.5 * angle);
     [axis[0] / l * s, axis[1] / l * s, axis[2] / l * s, c]
 }
 
