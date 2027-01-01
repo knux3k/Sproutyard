@@ -580,8 +580,8 @@ pub(crate) fn shaped_local(
     out
 }
 
-/// The palette of a shaped local pose: per slot its skin matrix and its swell.
-pub(crate) fn palette(body: &BodyBake, local: &ShapedLocal, shapes: &[NodeShape]) -> Vec<([f32; 16], f32)> {
+/// Every node's place in the model of a shaped local pose, column-major.
+pub(crate) fn places(body: &BodyBake, local: &ShapedLocal) -> Vec<[f32; 16]> {
     let mut global: Vec<[f32; 16]> = Vec::with_capacity(body.nodes.len());
     for (i, node) in body.nodes.iter().enumerate() {
         let m = trs(local.t[i], local.q[i], local.s[i]);
@@ -590,6 +590,12 @@ pub(crate) fn palette(body: &BodyBake, local: &ShapedLocal, shapes: &[NodeShape]
             None => m,
         });
     }
+    global
+}
+
+/// The palette of a shaped local pose: per slot its skin matrix and its swell.
+pub(crate) fn palette(body: &BodyBake, local: &ShapedLocal, shapes: &[NodeShape]) -> Vec<([f32; 16], f32)> {
+    let global = places(body, local);
     body.slot_node
         .iter()
         .zip(&body.slot_bind)

@@ -9,9 +9,11 @@
 use crate::AnimLayer;
 use crate::gait::AnimGait;
 use crate::sample::{self, LocalPose};
-use engine_assets::crowd::{BakedClip, CrowdBake, MAX_ROWS};
+use engine_assets::body::BodyRecord;
+use engine_assets::body_walk::{WalkStep, node_places};
+use engine_assets::crowd::{BakedClip, CrowdBake, MAX_ROWS, stances_around};
 use engine_assets::rig::{Rig, mul};
-use engine_core::spatial::CrowdCopy;
+use engine_core::spatial::{CrowdCopy, CrowdWalk};
 use engine_core::vmath::norm;
 
 /// Frames per second when the operation is not given one: smooth for walks and runs once the
@@ -517,6 +519,84 @@ pub fn swap_layers(bake: &CrowdBake, copy: &CrowdCopy, seconds: f64) -> Vec<Anim
     out
 }
 
+/// The body node of `bake` that is `rig`'s bone `name`, for [`copy_bone`]; `None` for a bake
+/// without a body, or a bone that carries no mesh. `rig` is the baked model's. Ask once and keep it.
+pub fn bone(rig: &Rig, bake: &CrowdBake, name: &str) -> Option<u32> {
+    let n = rig.node(name)?;
+    let joints = rig.skins.iter().flat_map(|s| &s.joints);
+    let slot = joints
+        .copied()
+        .position(|j| j == n)
+        .or_else(|| bake.node_slot(n).map(|s| s as usize))?;
+    bake.body.as_ref()?.slot_node.get(slot).copied()
+}
+
+/// Where a drawn copy's bone is in the world (decision 0838), as a column-major matrix: the hand
+/// that holds something, the head that looks. The same numbers the near copy is drawn from, legs
+/// that step and arms that follow a clip included. `body` is the copy's entry of the body table
+/// (`None` for body 0), `seconds` the presentation time the frame is drawn at, `bone` from
+/// [`bone()`]. Poses the copy's whole skeleton each call, so ask for the copies that need it.
+pub fn copy_bone(
+    bake: &CrowdBake,
+    copy: &CrowdCopy,
+    body: Option<&engine_core::spatial::Body>,
+    seconds: f64,
+    bone: u32,
+) -> Option<[f32; 16]> {
+    let b = bake.body.as_ref()?;
+    let record = body.map_or_else(BodyRecord::default, |b| BodyRecord {
+        set: b.set,
+        channels: b.channels,
+        stance: b.stance,
+    });
+    let gait = b.gait.as_ref();
+    let stance = match body {
+        Some(b) => f32::from(b.stance) / 65535.0,
+        None => gait.map_or(0.0, |g| g.stance),
+    };
+    let mut clips = (copy.clip, copy.blend_clip, copy.blend.clamp(0.0, 1.0));
+    if copy.blend <= 0.0
+        && let Some(around) = bake
+            .stance_bands()
+            .get(copy.clip as usize)
+            .and_then(|bands| stances_around(bands, stance))
+    {
+        clips = around;
+    }
+    let at = |clip: u32| {
+        let t = bake.clip_time(clip as usize, seconds, copy.phase, copy.speed);
+        bake.frames_at(clip as usize, t)
+    };
+    let (a0, a1, ka) = at(clips.0);
+    let has_b = clips.2 > 0.0 && (clips.1 as usize) < bake.clips.len();
+    let (b0, b1, kb) = if has_b { at(clips.1) } else { (a0, a1, 0.0) };
+    let blend = if has_b { clips.2 } else { 0.0 };
+    let step = gait
+        .zip(copy.walk.as_ref())
+        .map(|(g, w)| walk_step(copy, w, g.weight, stance));
+    let places = node_places(b, [a0, a1, b0, b1], [ka, kb, blend], &record, step.as_ref());
+    Some(mul(&copy.transform(), places.get(bone as usize)?))
+}
+
+/// How a copy that walks steps, as the renderer tells its shaping pass.
+fn walk_step(copy: &CrowdCopy, w: &CrowdWalk, weight: f32, stance: f32) -> WalkStep {
+    let c = engine_core::gait::cycle_at(w.froude, weight);
+    WalkStep {
+        cycle: w.cycle,
+        stride: w.stride,
+        spin: w.spin,
+        froude: w.froude,
+        duty: c.duty,
+        shift: c.shift,
+        lift: c.lift,
+        crouch: c.crouch,
+        bob: c.bob,
+        arms: w.arms,
+        stance,
+        slope: copy.slope(w.ground),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -729,24 +809,6 @@ mod tests {
         bake_body(&rig, "a.glb", &BakeSettings::default(), &channels, Some(&spec)).unwrap()
     }
 
-    fn step_of(w: &engine_core::spatial::CrowdWalk, weight: f32, stance: f32, slope: [f32; 2]) -> WalkStep {
-        let c = cycle_at(w.froude, weight);
-        WalkStep {
-            cycle: w.cycle,
-            stride: w.stride,
-            spin: w.spin,
-            froude: w.froude,
-            duty: c.duty,
-            shift: c.shift,
-            lift: c.lift,
-            crouch: c.crouch,
-            bob: c.bob,
-            arms: w.arms,
-            stance,
-            slope,
-        }
-    }
-
     /// Worst numbers of one run: metres a foot on the ground moved in a tick at a steady pace and
     /// at any time, metres it was off the ground, and how far a knee went to its wrong side.
     #[derive(Debug, Default)]
@@ -802,7 +864,10 @@ mod tests {
             );
             let w = clock.walk(&legs, gait.weight, 1.0, 0.0);
             // The slope in the model's axes.
-            let s = step_of(&w, gait.weight, stance, [-sin * slope, cos * slope]);
+            let s = WalkStep {
+                slope: [-sin * slope, cos * slope],
+                ..walk_step(&CrowdCopy::default(), &w, gait.weight, stance)
+            };
             let m = walk_pose(body, gait, [0; 4], [0.0; 3], record, &s);
             let steady = (2.8..3.0).contains(&t) || (5.2..6.0).contains(&t) || (7.3..7.5).contains(&t);
             for (k, leg) in gait.legs.iter().enumerate() {
@@ -875,6 +940,77 @@ mod tests {
                     assert!(w.off < 1e-4 && w.knee < 1e-4, "{w:?}");
                 }
             }
+        }
+    }
+
+    /// Largest distance between a hand that follows the clip on a walking copy and the same
+    /// hand of the clip alone, past the height the walk stands at.
+    #[test]
+    fn a_hand_that_follows_the_clip_stays_by_it_and_can_be_read() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+        let bake = engine_assets::crowd::load_crowd_bake("assets/knight-walk.crowd", &root).unwrap();
+        let rig = engine_assets::rig::load_rig("assets/knight.glb", &root).unwrap();
+        let hand = bone(&rig, &bake, "hand.r").unwrap();
+        assert!(bone(&rig, &bake, "no such bone").is_none());
+        let gait = bake.body.as_ref().unwrap().gait.as_ref().unwrap();
+        for legs_byte in [0u8, 128, 255] {
+            let mut body = engine_core::spatial::Body {
+                set: 1,
+                stance: u16::MAX,
+                ..Default::default()
+            };
+            body.channels[0] = legs_byte;
+            let record = BodyRecord {
+                set: 1,
+                channels: body.channels,
+                stance: body.stance,
+            };
+            let [back, front, far] = leg_measures(bake.body.as_ref().unwrap(), gait, &record);
+            let legs = BodyLegs {
+                back,
+                front,
+                far,
+                stance: 1.0,
+            };
+            let place = |copy: &CrowdCopy| {
+                let m = copy_bone(&bake, copy, Some(&body), 0.4, hand).unwrap();
+                [m[12], m[13], m[14]]
+            };
+            let still = place(&CrowdCopy::default());
+            // A walk at a fifth of what a leg can do: 0.86 m/s for the knight.
+            let clock = |cycle: f32, froude: f32| GaitClock {
+                cycle,
+                speed: (froude * engine_core::gait::GRAVITY * back).sqrt(),
+                ..Default::default()
+            };
+            let walking = |cycle: f32, froude: f32| CrowdCopy {
+                walk: Some(clock(cycle, froude).walk(&legs, gait.weight, 1.0, 1.0)),
+                ..CrowdCopy::default()
+            };
+            let stands = place(&walking(0.0, 0.0));
+            println!(
+                "legs {back}: a standing copy's hand is {} m above the clip's",
+                stands[1] - still[1]
+            );
+            for i in 0..32 {
+                let at = place(&walking(i as f32 / 32.0, 0.2));
+                let off: [f32; 3] = std::array::from_fn(|k| (at[k] - stands[k]).abs());
+                assert!(off[0] < 1e-4 && off[2] < 1e-4 && off[1] < 0.012 * back, "{off:?}");
+            }
+            assert!((stands[0] - still[0]).abs() < 1e-4 && (stands[2] - still[2]).abs() < 1e-4);
+        }
+        // In the world it goes where the copy does.
+        let far = CrowdCopy {
+            position: engine_core::spatial::Vec3::new(10.0, 2.0, -4.0),
+            yaw_degrees: 90.0,
+            scale: 2.0,
+            ..CrowdCopy::default()
+        };
+        let a = copy_bone(&bake, &CrowdCopy::default(), None, 0.4, hand).unwrap();
+        let b = copy_bone(&bake, &far, None, 0.4, hand).unwrap();
+        let want = [10.0 + 2.0 * a[14], 2.0 + 2.0 * a[13], -4.0 - 2.0 * a[12]];
+        for k in 0..3 {
+            assert!((b[12 + k] - want[k]).abs() < 1e-4, "{b:?} is not at {want:?}");
         }
     }
 

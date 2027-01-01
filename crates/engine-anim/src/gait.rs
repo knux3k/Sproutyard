@@ -463,7 +463,8 @@ pub(crate) fn step(
             let level = asin((p.crouch * (leg_front - leg_back) + ankle_front - ankle_back) / span);
             // The highest the front may be while its feet still reach the ground.
             let reach = asin((0.9 * leg_front + ankle_front - h_back) / span).max(level);
-            let upright = 80.0f32.to_radians();
+            // A pose that stands straighter than this keeps its own back.
+            let upright = 80.0f32.to_radians().max(now);
             let s = gait.stance;
             // Up to the stance where the front stops carrying the front feet must reach the
             // ground; past it the body rises to upright. The angle is absolute, so a rest

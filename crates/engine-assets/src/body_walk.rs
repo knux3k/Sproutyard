@@ -380,12 +380,14 @@ fn step(body: &BodyBake, gait: &BodyGait, l: &mut ShapedLocal, w: &WalkStep) {
             // Uphill the front stands higher by what the ground climbs under the body.
             let level = asin((w.crouch * (leg_front - leg_back) + ankle_front - ankle_back) / span + climb);
             let reach = asin((0.9 * leg_front + ankle_front - high) / span + climb).max(level);
+            let now = y.atan2(z);
             let want = if w.stance <= 0.8 {
                 level + (reach - level) * (w.stance / 0.8)
             } else {
-                reach + (UPRIGHT - reach) * ((w.stance - 0.8) / 0.2)
+                // A clip that stands straighter than that keeps its own back.
+                reach + (UPRIGHT.max(now) - reach) * ((w.stance - 0.8) / 0.2)
             };
-            rise = axis_angle(side, want - y.atan2(z));
+            rise = axis_angle(side, want - now);
         }
     }
 
@@ -538,6 +540,22 @@ pub fn walk_pose(
 ) -> Vec<([f32; 16], f32)> {
     let (local, shapes) = walk_local(body, gait, frames, k, record, w);
     palette(body, &local, &shapes)
+}
+
+/// Every body node's place in the model, column-major, of one shaped copy: of a walking one with
+/// `walk`, and only if the bake lists legs. What the renderer's pass draws from.
+pub fn node_places(
+    body: &BodyBake,
+    frames: [u32; 4],
+    k: [f32; 3],
+    record: &BodyRecord,
+    walk: Option<&WalkStep>,
+) -> Vec<[f32; 16]> {
+    let mut local = shaped_local(body, frames, k, &body.node_shapes(record));
+    if let Some((gait, w)) = body.gait.as_ref().zip(walk) {
+        step(body, gait, &mut local, w);
+    }
+    crate::body::places(body, &local)
 }
 
 /// Adds one frame of `gait`'s walk, on the bake's own shape over frame 0, to a body bake's

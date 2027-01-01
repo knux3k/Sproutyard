@@ -831,6 +831,54 @@ pub struct CrowdCopy {
     pub walk: Option<CrowdWalk>,
 }
 
+impl CrowdCopy {
+    /// How the ground that faces `normal` in the world rises along the copy's own X and Z, in
+    /// metres a metre (decision 0838). Zero is level; steeper than 60 degrees counts as 60,
+    /// since no leg stands on more.
+    pub fn slope(&self, normal: Vec3) -> [f32; 2] {
+        use crate::vmath::{cross, dot, len};
+        let n = [normal.x, normal.y, normal.z];
+        let l = len(n);
+        if l.partial_cmp(&1e-12) != Some(std::cmp::Ordering::Greater) {
+            return [0.0; 2];
+        }
+        let [fx, fz] = up_frame(self.up);
+        let (x, y, z) = (dot(n, fx), dot(n, cross(fz, fx)).max(0.5 * l), dot(n, fz));
+        let (sin, cos) = self.yaw_degrees.to_radians().sin_cos();
+        [-(x * cos - z * sin) / y, -(x * sin + z * cos) / y]
+    }
+
+    /// The copy's transform, column-major: its yaw about its up, stood on that up, its scale,
+    /// then its position, as the vertex stage places it.
+    pub fn transform(&self) -> [f32; 16] {
+        let [fx, fz] = up_frame(self.up);
+        let up = crate::vmath::cross(fz, fx);
+        let (sin, cos) = self.yaw_degrees.to_radians().sin_cos();
+        let s = self.scale;
+        let x = |i: usize| s * (fx[i] * cos - fz[i] * sin);
+        let z = |i: usize| s * (fx[i] * sin + fz[i] * cos);
+        let p = self.position;
+        [
+            x(0),
+            x(1),
+            x(2),
+            0.0, //
+            s * up[0],
+            s * up[1],
+            s * up[2],
+            0.0, //
+            z(0),
+            z(1),
+            z(2),
+            0.0, //
+            p.x,
+            p.y,
+            p.z,
+            1.0,
+        ]
+    }
+}
+
 /// Where a crowd copy is in its stride (decision 0838), in its model's units; made by
 /// [`crate::gait::GaitClock::walk`].
 #[derive(Debug, Clone, Copy, PartialEq, Default)]

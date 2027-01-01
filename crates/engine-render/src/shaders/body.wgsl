@@ -476,11 +476,12 @@ fn step_legs(j: u32) {
         if (span > 1e-4) {
             let low = asin(clamp((crouch * (leg_front - leg_back) + ankle_front - ankle_back) / span + climb, -1.0, 1.0));
             let reach = max(asin(clamp((0.9 * leg_front + ankle_front - high) / span + climb, -1.0, 1.0)), low);
+            let now = atan2(v.y, z);
             var want = low + (reach - low) * (stance / 0.8);
             if (stance > 0.8) {
-                want = reach + (80.0 * PI / 180.0 - reach) * ((stance - 0.8) / 0.2);
+                want = reach + (max(80.0 * PI / 180.0, now) - reach) * ((stance - 0.8) / 0.2);
             }
-            w.rise = axis_angle(side, want - atan2(v.y, z));
+            w.rise = axis_angle(side, want - now);
         }
     }
 

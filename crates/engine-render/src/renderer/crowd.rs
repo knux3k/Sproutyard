@@ -383,7 +383,7 @@ pub(super) struct GpuBake {
     pub(super) cards: Option<super::crowd_atlas::GpuCards>,
     /// The body section on the GPU (`anim_bake_body`), whose copies may be shaped.
     pub(super) body: Option<super::bodies::GpuBody>,
-    /// Per clip, the same clip at other stances ([`stance_bands`]).
+    /// Per clip, the same clip at other stances ([`CrowdBake::stance_bands`]).
     bands: Vec<Vec<(f32, u32)>>,
     /// A clip of each baked cycle: standing, walking, running.
     cycles: [Option<u32>; 3],
@@ -398,25 +398,15 @@ impl GpuBake {
     /// `copy` playing its clip at the two baked stances round its own (decision 0838), or `None`
     /// when the clip has one stance only or the copy blends two clips already.
     fn by_stance(&self, copy: &CrowdCopy, stance: f32) -> Option<CrowdCopy> {
-        let bands = self.bands.get(copy.clip as usize)?;
-        if bands.len() < 2 || copy.blend > 0.0 {
+        if copy.blend > 0.0 {
             return None;
         }
-        let above = bands
-            .iter()
-            .position(|b| b.0 >= stance)
-            .unwrap_or(bands.len() - 1);
-        let (lo, hi) = (bands[above.saturating_sub(1)], bands[above]);
-        let span = hi.0 - lo.0;
-        let k = if span > 0.0 {
-            ((stance - lo.0) / span).clamp(0.0, 1.0)
-        } else {
-            1.0
-        };
+        let bands = self.bands.get(copy.clip as usize)?;
+        let (clip, blend_clip, blend) = engine_assets::crowd::stances_around(bands, stance)?;
         Some(CrowdCopy {
-            clip: lo.1,
-            blend_clip: hi.1,
-            blend: k,
+            clip,
+            blend_clip,
+            blend,
             ..*copy
         })
     }
@@ -445,32 +435,6 @@ impl GpuBake {
         let &(_, clip) = nearest(copy.clip)?;
         (clip != copy.clip).then_some(CrowdCopy { clip, ..*copy })
     }
-}
-
-/// Per clip, the clips that are the same one at other stances (`name@0`, `name@1`), by stance,
-/// itself among them; empty for a clip without a stance in its name.
-fn stance_bands(bake: &CrowdBake) -> Vec<Vec<(f32, u32)>> {
-    let parts = |name: &str| {
-        let (plain, at) = name.rsplit_once('@')?;
-        let at: f32 = at.parse().ok()?;
-        (0.0..=1.0).contains(&at).then(|| (plain.to_string(), at))
-    };
-    let named: Vec<Option<(String, f32)>> = bake.clips.iter().map(|c| parts(&c.name)).collect();
-    named
-        .iter()
-        .map(|me| {
-            let Some((plain, _)) = me else {
-                return Vec::new();
-            };
-            let mut list: Vec<(f32, u32)> = named
-                .iter()
-                .enumerate()
-                .filter_map(|(i, n)| n.as_ref().filter(|n| n.0 == *plain).map(|n| (n.1, i as u32)))
-                .collect();
-            list.sort_by(|a, b| a.0.total_cmp(&b.0));
-            list
-        })
-        .collect()
 }
 
 /// The stance of a copy with body `body`: the table's, or the bake's own.
@@ -505,22 +469,8 @@ fn walk_step(
         bob: c.bob,
         arms: w.arms,
         stance,
-        slope: slope_of(copy, w.ground),
+        slope: copy.slope(w.ground),
     }
-}
-
-/// How the ground that faces `normal` in the world rises along the copy's own X and Z.
-fn slope_of(copy: &CrowdCopy, normal: engine_core::spatial::Vec3) -> [f32; 2] {
-    let n = glam::Vec3::new(normal.x, normal.y, normal.z);
-    if n == glam::Vec3::ZERO {
-        return [0.0; 2];
-    }
-    let [fx, fz] = engine_core::spatial::up_frame(copy.up).map(glam::Vec3::from);
-    let (x, y, z) = (n.dot(fx), n.dot(fz.cross(fx)), n.dot(fz));
-    let (sin, cos) = copy.yaw_degrees.to_radians().sin_cos();
-    // Ground steeper than 60 degrees counts as 60: no leg stands on more.
-    let y = y.max(0.5 * n.length());
-    [-(x * cos - z * sin) / y, -(x * sin + z * cos) / y]
 }
 
 /// The pipelines, built on the first frame that has a crowd.
@@ -770,7 +720,7 @@ impl Crowds {
             Ok(plan) => (Some(plan), None),
             Err(miss) => (None, Some(miss)),
         };
-        let bands = stance_bands(&bake);
+        let bands = bake.stance_bands();
         let cycles = ["gait.stand@", "gait.walk@", "gait.run@"].map(|name| {
             let i = bake.clips.iter().position(|c| c.name.starts_with(name))?;
             Some(i as u32)
