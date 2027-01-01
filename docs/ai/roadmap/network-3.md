@@ -233,7 +233,9 @@ lists every new name.
 
 ## NET-22 A dedicated server reached by join code
 
-- Status (NET-22): open
+- Status (NET-22): done 2027-01-01, PR 664, level usable
+- Proof (NET-22): cloud Linux, 4 cores. `engine-relay --test code_session` (4, virtual time): eight players behind cone and symmetric routers, 3,600 ticks, six direct, two by relay, a relay restart in the middle, equal hashes; an empty server for an hour, then a restart and a join. `engine-cli --test serve_by_code` (2): `serve` and eight `netplay join --code` processes over UDP, a ninth by the new code. Decision 0818.
+- Unchecked (NET-22): real home routers (OWN-6); Windows; the two-process relay test runs the relay on a thread, not its program.
 - Tier: Sonnet. Size: M. Wave: 3.
 - Needs: NET-4, NET-5.
 - Decision numbers: 0818.
