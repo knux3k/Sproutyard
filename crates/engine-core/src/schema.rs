@@ -271,7 +271,7 @@ fn opaque_schema(id: TypeId, type_path: &str) -> Value {
     if id == TypeId::of::<bool>() {
         return json!({ "type": "boolean" });
     }
-    if id == TypeId::of::<String>() {
+    if id == TypeId::of::<String>() || id == TypeId::of::<crate::shared_text::SharedText>() {
         return json!({ "type": "string" });
     }
     if id == TypeId::of::<char>() {

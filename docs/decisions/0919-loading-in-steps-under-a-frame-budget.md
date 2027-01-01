@@ -85,14 +85,20 @@ for the light one. Late pipelines went from 5 and 1 to 0. Starting the test make
 itself, so a change's own gap may be shorter, and "under 11.1 ms" is not shown. A first load with
 an empty shader cache took 1,724 ms before; there is no fair number after.
 
+Measured again on that card on 2027-01-01, start-up left out, six runs each, the longest gap of
+the change: heavy 1,604 to 1,631 ms before and 11.6 to 19.5 after; light 513 to 545 before and
+9.5 to 10.5 after. Each pair of runs had shaders changed a little, so that the driver had not
+seen them; runs on the same shaders again were no faster, so these are likely first loads, which
+is not shown.
+
 ## Consequences
 
 - Ticks, random state, events, hashes and recordings do not change; the drift hash is the
   same. Pictures after loading are the same.
 - Still in one frame: environment maps, probes and crowds; the loading picture's paint (about
   5 ms) in the loading's first frame. A headset's last loading frame prepares without drawing
-  the eyes. On a real GPU, a first load with an empty shader cache and
-  the headset loop are not measured (`docs/ai/UNVERIFIED.md`).
+  the eyes. The headset loop is not measured on a
+  real GPU (`docs/ai/UNVERIFIED.md`).
 - No `unsafe`.
 
 ## Checks

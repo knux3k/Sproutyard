@@ -12,7 +12,7 @@ engine-host.workspace = true
 bevy_ecs.workspace = true
 bevy_reflect.workspace = true
 libm = "0.2"
-serde.workspace = true
+serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 engine-assets = { path = "../engine-assets" }
 rapier3d = { version = "0.36.1", features = ["enhanced-determinism", "serde-serialize"] }

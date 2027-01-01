@@ -7,6 +7,7 @@
 
 use crate::error::Result;
 use crate::registry::Registry;
+use crate::sim::SavedState;
 use bevy_ecs::prelude::*;
 use serde::Serialize;
 use std::collections::{BTreeMap, VecDeque};
@@ -41,7 +42,10 @@ pub trait Module: Send + Sync + 'static {
     fn name(&self) -> &'static str;
     /// Register component and resource types (they become part of the schema).
     fn register(&self, _registry: &mut Registry) {}
-    /// Add systems to the schedule, each in a [`Stage`].
+    /// Add systems to the schedule, each in a [`Stage`]. Runs for every new world, on the
+    /// thread that builds it (decision 1005), and so does the making of each system's
+    /// `Local`s: what [`Module::init`] says of threads goes for both. A `Local` is made before
+    /// [`Module::carry_over`], so it must not read what that brings.
     fn add_systems(&self, _schedule: &mut Schedule) {}
     /// Called after a scene is loaded into `world` (also after reload and restore). Build
     /// runtime state from components here. [`SceneDir`] is available.
@@ -58,6 +62,13 @@ pub trait Module: Send + Sync + 'static {
     /// Runtime state that components do not capture (for snapshots).
     fn save(&self, _world: &World) -> Option<Vec<u8>> {
         None
+    }
+    /// [`Module::save`] for a save whose bytes are made on another thread while the game goes
+    /// on (autosaves, a joining player's snapshot; decision 1006). Called on the thread that
+    /// ticks, so it should only take hold of the state; the bytes must come out as
+    /// [`Module::save`] would give them now. Default: [`Module::save`], on the spot.
+    fn save_later(&self, world: &World) -> Option<SavedState> {
+        self.save(world).map(SavedState::Bytes)
     }
     /// Restores what [`Module::save`] produced. Called after [`Module::init`].
     fn load(&self, _world: &mut World, _bytes: &[u8]) -> Result<()> {

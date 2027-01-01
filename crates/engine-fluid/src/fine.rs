@@ -42,6 +42,7 @@ use crate::types::Consts;
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::round::{EdgeTable, FACES, STEPS, Sphere};
+use engine_core::shared_text::SharedText;
 use engine_jobs::Jobs;
 use std::collections::BTreeMap;
 
@@ -62,7 +63,7 @@ pub struct FluidFine {
     pub keep_ticks: u32,
     /// The open tiles' state: `"<tx>,<tz>,<idle ticks>|<chunk>;<chunk>"`. Written by the
     /// module; leave it empty.
-    pub tiles: Vec<String>,
+    pub tiles: Vec<SharedText>,
 }
 
 impl Default for FluidFine {
@@ -246,7 +247,7 @@ pub(crate) struct Fine {
     pub blocks: Vec<Block>,
     pub tiles: BTreeMap<(u32, u32), Tile>,
     /// Tile strings as last written to the component.
-    pub encoded: Vec<String>,
+    pub encoded: Vec<SharedText>,
     /// Kinds in the order differences are settled: own layers first, dissolving types last
     /// (taking a carrier takes what is dissolved in it).
     pub order: Vec<u8>,
@@ -1463,7 +1464,7 @@ impl Fine {
                     head += &format!(",{},{}", p[0], p[1]);
                 }
             }
-            v.push(format!("{head}|{}", chunks.join(";")));
+            v.push(SharedText::from(format!("{head}|{}", chunks.join(";"))));
         }
         let changed = v != self.encoded;
         self.encoded = v;
@@ -1473,7 +1474,7 @@ impl Fine {
     /// Reads saved tiles into their grids and marks their coarse cells owned.
     pub fn decode(
         &mut self,
-        texts: &[String],
+        texts: &[SharedText],
         coarse: &mut Grid,
         cc: &[Consts],
         dt: f32,

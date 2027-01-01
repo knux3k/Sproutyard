@@ -17,6 +17,7 @@ use bevy_reflect::{
     PartialReflect, ReflectDeserialize, ReflectMut, ReflectRef, ReflectSerialize, TypeInfo, TypeRegistry,
 };
 use engine_core::Registry;
+use engine_core::shared_text::SharedText;
 use rquickjs::{Array, Ctx, Object, Type, Value};
 use serde::ser::{self, Serialize};
 use serde_json::{Map, Number, Value as Json};
@@ -516,6 +517,10 @@ fn leaf(target: &mut dyn PartialReflect, value: &Value<'_>) -> Option<bool> {
     }
     if let Some(slot) = target.try_downcast_mut::<String>() {
         *slot = value.as_string()?.to_string().ok()?;
+        return Some(true);
+    }
+    if let Some(slot) = target.try_downcast_mut::<SharedText>() {
+        *slot = value.as_string()?.to_string().ok()?.into();
         return Some(true);
     }
     if !is_number(target) {

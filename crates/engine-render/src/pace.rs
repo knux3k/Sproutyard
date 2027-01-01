@@ -6,7 +6,7 @@
 //! it. With no `FrameInterpolation` resource (or `on: false`) it records nothing and draws the
 //! latest tick through [`extract`], exactly as the loops did before.
 
-use crate::extract::{FrameData, extract, extract_blended};
+use crate::extract::{FrameData, extract_blended_for, extract_for};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use engine_core::Sim;
@@ -281,9 +281,14 @@ impl Pacer {
 
     /// The frame to draw now: blended under `FrameInterpolation`, else the latest tick.
     pub fn extract(&self, world: &World) -> FrameData {
+        self.extract_for(world, None)
+    }
+
+    /// [`Self::extract`] for a frame drawn from `camera` (see [`crate::extract::extract_for`]).
+    pub fn extract_for(&self, world: &World, camera: Option<u64>) -> FrameData {
         match settings(world) {
-            Some(_) => extract_blended(world, self.alpha(world), &self.history),
-            None => extract(world),
+            Some(_) => extract_blended_for(world, self.alpha(world), &self.history, camera),
+            None => extract_for(world, camera),
         }
     }
 }

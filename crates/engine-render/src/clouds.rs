@@ -166,8 +166,7 @@ pub(crate) fn extract(world: &World, frame: &mut FrameData, shift: Option<&ViewS
     let wind = world.get_resource::<Wind>().copied();
     // The camera in the view's frame and in cell zero's, where the weather field lives.
     let eye_view = frame
-        .cameras
-        .first()
+        .eye_camera()
         .map_or(Vec3::ZERO, |c| c.world.w_axis.truncate());
     let eye = shift.map_or(eye_view, |s| Vec3::from(s.view_to_cell_zero(eye_view.to_array())));
     let worlds = planets(world, shift);

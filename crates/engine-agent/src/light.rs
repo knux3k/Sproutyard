@@ -88,15 +88,23 @@ fn bake_op(agent: &mut Agent, input: BakeInput) -> Result<BakeOutput, Errors> {
         if check {
             return Ok(compare(&grid, &path, source_key(&still_frame(&frame))));
         }
-        let (bake, ms, gpu) = with_kept(agent, sim, scene, ((64, 64), 4), &mut kept, |_, off, frame| {
-            off.renderer.bake_light_grid(&frame).map_err(|e| {
-                Errors::from(
-                    Diagnostic::error(codes::BAKE_FAILED, e)
-                        .component("LightProbes")
-                        .fix("draw the scene once with `observe_screenshot` to see what fails to load"),
-                )
-            })
-        })?;
+        let (bake, ms, gpu) = with_kept(
+            agent,
+            sim,
+            scene,
+            None,
+            ((64, 64), 4),
+            &mut kept,
+            |_, off, frame| {
+                off.renderer.bake_light_grid(&frame).map_err(|e| {
+                    Errors::from(
+                        Diagnostic::error(codes::BAKE_FAILED, e)
+                            .component("LightProbes")
+                            .fix("draw the scene once with `observe_screenshot` to see what fails to load"),
+                    )
+                })
+            },
+        )?;
         let bytes = bake.encode();
         engine_host::write_replacing(&path, &bytes, None).map_err(|e| {
             Errors::from(Diagnostic::error(

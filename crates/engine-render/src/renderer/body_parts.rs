@@ -5,11 +5,12 @@
 //! Ownership: [`GpuLibrary`] (in `Crowds::libraries`, by file) owns the library's meshes on the
 //! GPU, joined into one vertex, skin and index buffer so every mesh draws from the same
 //! bindings. `prepare` (in `crowd.rs`) lists the frame's part instances, each the index of its
-//! copy in the crowd instances (decision 0848), and pushes one [`PartsCall`] per crowd and level; [`write_args`] fills the indirect
-//! arguments once per frame.
+//! copy in the crowd instances (decision 0848), in [`PartLists`], and pushes one [`PartsCall`]
+//! per crowd, level and slot; [`write_args`] fills the indirect arguments once per frame.
 
 use crate::skinning::SkinVertex;
 use engine_assets::parts::{NOTHING, PartLibrary};
+use std::collections::BTreeMap;
 use wgpu::util::DeviceExt;
 
 /// Share of triangles a part keeps at mid, and the simplifier's error bound there (decision
@@ -44,7 +45,7 @@ pub(crate) struct GpuLibrary {
     /// Per mesh: whether it draws at mid (surface pieces and large parts) or leaves it to the
     /// place's surface.
     large: Vec<bool>,
-    places: Vec<GpuPlace>,
+    pub(super) places: Vec<GpuPlace>,
     /// The bake file the library was made for, as the crowd names bakes.
     pub(super) bake: String,
     /// Per mesh (reduced mid meshes too): its material slot (decision 0849).
@@ -61,14 +62,28 @@ pub(crate) struct GpuLibrary {
     /// uniform, plain looks, the body palette and the frame's copies (decision 0848), with the
     /// copies buffer it was made on. Made again when that buffer is replaced.
     pub(super) group: Option<(wgpu::BindGroup, wgpu::Buffer)>,
+    /// As a middle library (decision 0993): by full library file, which of its own places each
+    /// of that library's places lies in, or why the two do not go together.
+    pub(super) homes: BTreeMap<String, Result<Vec<u32>, String>>,
+}
+
+/// Reads library `file` (relative to `base`, as scenes name files).
+fn read(file: &str, base: &std::path::Path) -> Result<PartLibrary, String> {
+    let bytes = engine_host::files::read(&base.join(file)).map_err(|e| format!("`{file}`: {e}"))?;
+    PartLibrary::from_bytes(&bytes).map_err(|e| format!("`{file}`: {e}"))
+}
+
+/// Which places of middle library `mid` those of `full` lie in (both files). Reads both again:
+/// once per pair of files, and only for crowds with a middle library.
+pub(super) fn read_homes(full: &str, mid: &str, base: &std::path::Path) -> Result<Vec<u32>, String> {
+    engine_assets::part_mid::homes(&read(full, base)?, &read(mid, base)?)
+        .map_err(|e| format!("`{mid}` cannot stand for `{full}` at mid: {e}"))
 }
 
 impl GpuLibrary {
     /// Loads library `file` (relative to `base`, as scenes name files).
     pub(super) fn load(device: &wgpu::Device, file: &str, base: &std::path::Path) -> Result<Self, String> {
-        let path = base.join(file);
-        let bytes = engine_host::files::read(&path).map_err(|e| format!("`{file}`: {e}"))?;
-        let mut lib = PartLibrary::from_bytes(&bytes).map_err(|e| format!("`{file}`: {e}"))?;
+        let mut lib = read(file, base)?;
         // The library names its bake from its own folder; crowds name bakes from the scene.
         let bake = match file.rsplit_once('/') {
             Some((dir, _)) if !dir.is_empty() => format!("{dir}/{}", lib.bake),
@@ -118,7 +133,7 @@ impl GpuLibrary {
                     .iter()
                     .chain(&place.worn[0])
                     .chain(&place.worn[1])
-                    .map(|v| (&v.mesh, v.large || v.name == engine_assets::parts::CAP)),
+                    .map(|v| (&v.mesh, v.large || engine_assets::parts::is_cap(&v.name))),
             );
             for (m, big) in all {
                 let base_vertex = vertices.len() as u32;
@@ -199,6 +214,7 @@ impl GpuLibrary {
                 mapped_at_creation: false,
             }),
             group: None,
+            homes: BTreeMap::new(),
         })
     }
 
@@ -207,13 +223,96 @@ impl GpuLibrary {
     /// (decision 0847). A group chosen whole stands for its smaller places; a covering worn
     /// part hides the surface under it; at mid a part not marked large leaves its place's
     /// surface to stand for it, and a worn part not marked large is not drawn (decision 0835).
-    pub(super) fn meshes_of(&self, bytes: &[u8], mid: bool, out: &mut Vec<u32>) {
-        meshes_of(&self.places, &self.large, &self.mid, bytes, mid, out);
+    /// With `only`, just the places it marks draw (decision 0993).
+    pub(super) fn meshes_of(&self, bytes: &[u8], mid: bool, only: Option<&[bool]>, out: &mut Vec<u32>) {
+        meshes_of(&self.places, &self.large, &self.mid, bytes, mid, only, out);
+    }
+}
+
+/// One body's middle row once its ended limbs are put into it (scratch, kept for its
+/// allocations).
+#[derive(Default)]
+pub(crate) struct MidRow {
+    /// The bytes the middle library reads.
+    pub(super) row: Vec<u8>,
+    /// Per place of the full library, whether it draws itself at mid.
+    pub(super) keep: Vec<bool>,
+    /// Per middle place, how many full places lie in it and how many of them draw nothing.
+    seen: Vec<[u32; 2]>,
+}
+
+impl MidRow {
+    /// Puts the limbs `parts` ends (bytes over the full library's `full` places) into the
+    /// middle row `named` (over `mid`'s places), so they stay ended at mid (decision 0993):
+    /// a middle place whose full places all draw nothing draws nothing; one that lost only
+    /// some draws the variant `named` gives it, or, left at 0, its full places in its stead.
+    /// `homes` is [`engine_assets::part_mid::homes`]. Returns whether any full place draws.
+    pub(super) fn end_limbs(
+        &mut self,
+        full: &[GpuPlace],
+        mid: &[GpuPlace],
+        homes: &[u32],
+        parts: &[u8],
+        named: &[u8],
+    ) -> bool {
+        self.row.clear();
+        self.row.extend_from_slice(named);
+        if self.row.len() < mid.len() {
+            self.row.resize(mid.len(), 0);
+        }
+        self.seen.clear();
+        self.seen.resize(mid.len(), [0; 2]);
+        for (i, (p, &h)) in full.iter().zip(homes).enumerate() {
+            if let (false, Some(s)) = (p.group, self.seen.get_mut(h as usize)) {
+                s[0] += 1;
+                s[1] += u32::from(parts.get(i) == Some(&NOTHING));
+            }
+        }
+        self.keep.clear();
+        self.keep.resize(full.len(), false);
+        let mut any = false;
+        for (m, p) in mid.iter().enumerate() {
+            let [all, gone] = self.seen[m];
+            if p.group || gone == 0 {
+                continue;
+            }
+            // A middle group chosen whole is a choice for each of its places.
+            let named = self.row[m] != 0
+                || p.groups
+                    .iter()
+                    .any(|&g| !matches!(self.row[g as usize], 0 | NOTHING));
+            if gone < all && named {
+                continue;
+            }
+            self.row[m] = NOTHING;
+            if gone < all {
+                any = true;
+                for (k, &h) in self.keep.iter_mut().zip(homes) {
+                    *k |= h as usize == m;
+                }
+            }
+        }
+        // A middle group whose places all ended has nothing left to stand for.
+        for g in 0..mid.len() {
+            let mut places = (0..mid.len()).filter(|&i| mid[i].groups.contains(&(g as u32)));
+            if mid[g].group && places.all(|i| self.row[i] == NOTHING) {
+                self.row[g] = NOTHING;
+            }
+        }
+        any
     }
 }
 
 /// [`GpuLibrary::meshes_of`] on plain data, so it is tested without a device.
-fn meshes_of(places: &[GpuPlace], large: &[bool], mids: &[u32], bytes: &[u8], mid: bool, out: &mut Vec<u32>) {
+fn meshes_of(
+    places: &[GpuPlace],
+    large: &[bool],
+    mids: &[u32],
+    bytes: &[u8],
+    mid: bool,
+    only: Option<&[bool]>,
+    out: &mut Vec<u32>,
+) {
     let n = places.len();
     let byte = |i: usize| bytes.get(i).copied().unwrap_or(0);
     let push = |out: &mut Vec<u32>, m: u32| {
@@ -226,7 +325,7 @@ fn meshes_of(places: &[GpuPlace], large: &[bool], mids: &[u32], bytes: &[u8], mi
     let shows = |m: u32| !mid || large.get(m as usize).copied().unwrap_or(true);
     for (i, p) in places.iter().enumerate() {
         let own = byte(i);
-        if own == NOTHING {
+        if own == NOTHING || only.is_some_and(|o| o.get(i) != Some(&true)) {
             continue;
         }
         let surface = p.first;
@@ -284,6 +383,8 @@ fn meshes_of(places: &[GpuPlace], large: &[bool], mids: &[u32], bytes: &[u8], mi
 /// One multi-draw: a crowd's part instances at one level, by mesh.
 pub(crate) struct PartsCall {
     pub(super) crowd: usize,
+    /// Which of the crowd's libraries it draws: 0 the full one, 1 the middle one.
+    pub(super) library: usize,
     /// The material slot its meshes draw in.
     pub(super) slot: u8,
     /// First argument entry of this call and how many (one per mesh with instances).
@@ -296,6 +397,101 @@ pub(crate) struct PartsCall {
 pub(crate) struct PartArgs {
     pub(super) list: Vec<wgpu::util::DrawIndexedIndirectArgs>,
     pub(super) buffer: Option<wgpu::Buffer>,
+}
+
+/// The frame's part draws: which copies draw which meshes, and the calls that draw them.
+/// Owned by `Crowds` and kept between frames, so a steady crowd allocates nothing.
+#[derive(Default)]
+pub(crate) struct PartLists {
+    pub(super) calls: Vec<PartsCall>,
+    pub(super) args: PartArgs,
+    /// This frame's part instances: per part drawn, the index of its copy in the frame's
+    /// copies (decision 0848).
+    pub(super) copies: Vec<u32>,
+    /// Copy and mesh of every part of the level being listed, per library (full, middle).
+    pairs: [Vec<(u32, u32)>; 2],
+    /// One body's meshes.
+    chosen: Vec<u32>,
+    counts: Vec<u32>,
+    order: Vec<u32>,
+}
+
+impl PartLists {
+    /// Starts a frame.
+    pub(super) fn begin(&mut self) {
+        self.calls.clear();
+        self.args.list.clear();
+        self.copies.clear();
+    }
+
+    /// Lists the meshes of `lib` (the crowd's library `which`) that copy `copy` draws, as
+    /// [`GpuLibrary::meshes_of`] picks them.
+    pub(super) fn add(
+        &mut self,
+        lib: &GpuLibrary,
+        which: usize,
+        copy: u32,
+        bytes: &[u8],
+        mid: bool,
+        only: Option<&[bool]>,
+    ) {
+        self.chosen.clear();
+        lib.meshes_of(bytes, mid, only, &mut self.chosen);
+        self.pairs[which].extend(self.chosen.iter().map(|&m| (copy, m)));
+    }
+
+    /// Turns what was listed of `lib` (library `which` of crowd `crowd`) into its calls, one
+    /// multi-draw per material slot with parts (decision 0849), in slot order, so see-through
+    /// slots draw last.
+    pub(super) fn push_calls(
+        &mut self,
+        lib: &GpuLibrary,
+        crowd: usize,
+        which: usize,
+        shadow: bool,
+        stats: &mut crate::RenderStats,
+    ) {
+        if self.pairs[which].is_empty() {
+            return;
+        }
+        let runs = group_by_mesh(
+            &self.pairs[which],
+            lib.meshes.len(),
+            &mut self.counts,
+            &mut self.order,
+        );
+        self.pairs[which].clear();
+        let base = self.copies.len() as u32;
+        self.copies.extend_from_slice(&self.order);
+        for slot in 0..lib.materials.len().max(1) as u8 {
+            let from = self.args.list.len() as u32;
+            for &(m, at, n) in &runs {
+                if lib.slots.get(m as usize).copied().unwrap_or(0) != slot {
+                    continue;
+                }
+                let [first_index, index_count, base_vertex] = lib.meshes[m as usize];
+                self.args.list.push(wgpu::util::DrawIndexedIndirectArgs {
+                    index_count,
+                    instance_count: n,
+                    first_index,
+                    base_vertex: base_vertex as i32,
+                    first_instance: base + at,
+                });
+                stats.instances += n;
+                stats.triangles += u64::from(index_count / 3) * u64::from(n);
+            }
+            let to = self.args.list.len() as u32;
+            if to > from {
+                self.calls.push(PartsCall {
+                    crowd,
+                    library: which,
+                    slot,
+                    args: from..to,
+                    shadow,
+                });
+            }
+        }
+    }
 }
 
 /// Sends this frame's arguments (nothing when there are none).
@@ -396,7 +592,7 @@ mod tests {
         let mut out = Vec::new();
         let mut at = |bytes: &[u8], mid: bool| {
             out.clear();
-            meshes_of(&places, &large, &mids, bytes, mid, &mut out);
+            meshes_of(&places, &large, &mids, bytes, mid, None, &mut out);
             out.clone()
         };
         // Plain surface; a variant; nothing at `b`.
@@ -415,6 +611,53 @@ mod tests {
         assert_eq!(at(&[1], true), [11, 14]);
         assert_eq!(at(&worn, true), [11, 14]);
         assert_eq!(at(&[0, 0, 1], true), [16]);
+    }
+
+    /// Full places: an arm of three (0 to 2) and a trunk of two (3, 4). Middle places: arm 0,
+    /// trunk 1, and a group of both (2).
+    #[test]
+    fn a_limb_a_body_ends_stays_ended_at_mid() {
+        let place = |first, counts, groups: Vec<u32>, group| GpuPlace {
+            first,
+            counts,
+            groups,
+            group,
+            covers: vec![],
+        };
+        let full: Vec<GpuPlace> = (0..5).map(|i| place(i, [2, 0, 0], vec![], false)).collect();
+        let mid = [
+            place(0, [2, 0, 0], vec![2], false),
+            place(3, [2, 0, 0], vec![2], false),
+            place(6, [1, 0, 0], vec![], true),
+        ];
+        let homes = [0, 0, 0, 1, 1];
+        let mut m = MidRow::default();
+        let mut at = |parts: &[u8], named: &[u8]| {
+            let any = m.end_limbs(&full, &mid, &homes, parts, named);
+            (any, m.row.clone(), m.keep.clone())
+        };
+        let none = vec![false; 5];
+        // The whole arm gone: gone at mid, whatever the row names there.
+        assert_eq!(
+            at(&[255, 255, 255], &[2, 1]),
+            (false, vec![NOTHING, 1, 0], none.clone())
+        );
+        // Cut at the second joint: the row's own stump, or else the arm's full places.
+        assert_eq!(at(&[0, 1, 255], &[2, 1]), (false, vec![2, 1, 0], none.clone()));
+        let arm = vec![true, true, true, false, false];
+        assert_eq!(at(&[0, 1, 255], &[0, 1]), (true, vec![NOTHING, 1, 0], arm));
+        // The group chosen whole is a choice for the arm too; with every place gone it goes.
+        assert_eq!(at(&[0, 1, 255], &[0, 0, 1]), (false, vec![0, 0, 1], none.clone()));
+        assert_eq!(at(&[255; 5], &[0, 0, 1]), (false, vec![NOTHING; 3], none));
+    }
+
+    #[test]
+    fn only_marked_places_draw() {
+        let (places, large, mids) = plan();
+        let mut out = Vec::new();
+        let only = [false, true, false];
+        meshes_of(&places, &large, &mids, &[2, 0], false, Some(&only), &mut out);
+        assert_eq!(out, [4]);
     }
 
     #[test]

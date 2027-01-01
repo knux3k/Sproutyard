@@ -1,7 +1,7 @@
 //! Scatter as state (package WLD-17, decision 0581): a copy taken out of a forest of 100,000
 //! copies, carried and planted elsewhere survives a save and a load with pinned hashes; a
-//! stage pass moves every row once per period on one and four threads; changes in ten cells
-//! save as ten parts; finding along a ray names the copy in front; and a scatter without the
+//! stage pass moves every row once per period on one and four threads; changed cells save in
+//! groups and older one-cell parts still load; finding along a ray names the copy in front; and a scatter without the
 //! state is built exactly as before.
 
 use bevy_ecs::entity::Entity;
@@ -260,7 +260,7 @@ fn a_stage_pass_moves_every_row_once_per_period_on_one_and_four_threads() {
 }
 
 #[test]
-fn changes_in_ten_cells_save_as_ten_parts() {
+fn changed_cells_save_in_groups_and_old_one_cell_parts_load() {
     let mut s = sim(&scene(64.0, 8.0, Some(state_of(json!([]), 0))));
     s.run(1);
     let a = access(&s);
@@ -285,12 +285,34 @@ fn changes_in_ten_cells_save_as_ten_parts() {
     let mut cut: Scene = whole.clone();
     let mut parts = Vec::new();
     (state::PARTS.split)(&mut cut, &mut parts);
-    assert_eq!(parts.len(), 10);
-    assert!(parts.iter().all(|p| engine_core::parts::valid_name(&p.key, 64)));
+    // The ten cells are two rows of an 8 by 8 grid: all in the first group of 32.
+    assert_eq!(parts.len(), 1);
+    assert_eq!(parts[0].key, "2_g0");
+    assert_eq!(parts[0].bytes.iter().filter(|b| **b == b'\n').count(), 10);
     let migrate = engine_core::parts::PartMigrate {
         current: 1,
         run: &|_, _| Ok(()),
     };
+    // What an older save holds: one part per cell.
+    let old: Vec<_> = std::str::from_utf8(&parts[0].bytes)
+        .unwrap()
+        .lines()
+        .map(|line| {
+            let (cell, rows) = line.split_once(' ').unwrap();
+            engine_core::parts::Part {
+                key: format!("2_{cell}"),
+                version: 1,
+                bytes: rows.as_bytes().to_vec(),
+            }
+        })
+        .collect();
+    let mut again = cut.clone();
+    // A second split of a scene whose rows are already out gives nothing.
+    let mut none = Vec::new();
+    (state::PARTS.split)(&mut again, &mut none);
+    assert!(none.is_empty());
+    (state::PARTS.join)(&mut again, old, &migrate).unwrap();
+    assert_eq!(again.to_text(), whole.to_text());
     (state::PARTS.join)(&mut cut, parts, &migrate).unwrap();
     assert_eq!(cut.to_text(), whole.to_text());
     let stray = engine_core::parts::Part {

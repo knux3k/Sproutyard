@@ -110,5 +110,12 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-27 | Google Play: target `google-play` (0991) and Android's Back button, `keep_escape` and restart after closing (0992). bundletool accepts the bundle; no upload to Play Console was tried. | |
 | 2026-12-26 | Scatter: `take_many` on `ScatterAccess`, one result per row, same state hashes as single takes (0857). |  |
 | 2026-12-31 | Release 0.9.1 prep: version, dated changelog section, decision 0996. The tag and the publish are the owner's. |  |
+| 2027-01-01 | Renderer: the game mesh sync no longer runs on frames where nothing it reads changed (1000). |  |
 | 2027-01-01 | Android quick reopen (1001): a start inside the closed game's half second ends that process at once, both ends by signal; the device check restarts after the process ended and once more at once. |  |
 | 2026-12-30 | `// @own_material` (0994): a game shader that sets every value reads none of the material's images and has no alpha test, so an opaque one settles its depth first. Software adapter, 24 planes nearest first: 303 to 135 ms. Not timed on a card yet. |  |
+| 2027-01-01 | A new world's schedule is set up on the build thread (1005): first tick 1.9 to 2.4 ms before, 0.3 to 1.1 after. Scene change gaps timed on a desktop card (0919). |  |
+| 2027-01-01 | Draw hooks get the named camera's eye in `bench`, the screenshot and frame tools, `window` and `xr` (1002). |  |
+| 2027-01-01 | Scatter saves changed cells in groups instead of one part per cell, and `add_parts_first` (1003). |  |
+| 2027-01-01 | A load parses the scene once (1004). |  |
+| 2027-01-01 | Saves take less of the tick (1006): physics bytes are made on the save's thread and fluid text is shared. 4200 bodies: 4.8 to 1.1 ms. |  |
+| 2027-01-01 | The Android Back key helper is left out of web builds, which have no window code: `cargo clippy -p engine-web --target wasm32-unknown-unknown -- -D warnings` is clean again. |  |
