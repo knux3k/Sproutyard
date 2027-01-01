@@ -123,6 +123,8 @@ Numbers (decision 0330):
 | 0854 | engine-sdk exports the sky and weather seams; `WorldWeatherAccess` gains `paint`, so a system writes a round world's weather | accepted |
 | 0855 | engine-sdk exports the scatter seam as it is, and by `scatter` the scatter components | accepted |
 | 0856 | engine-sdk exports, by `audio`, the sound request, play and stop calls and the sound components | accepted |
+| 0857 | Scatter: many copies planted in one call with a spacing check, a cheap "is this spot taken", and searches that follow their radius | accepted |
+| 0858 | Scatter: drawn as one bulk draw per model (closed at 2048 copies), not per square | accepted |
 | 0857 | Scatter: many copies planted or taken out in one call, with a spacing check, a cheap "is this spot taken", and searches that follow their radius | accepted |
 | 0774 | Material caches evict what recent frames did not draw instead of growing or emptying; a player's game, a web page and a network match keep no input recording unless asked | accepted |
 | 0775 | Reliable streams have an identity, so a player can leave, crash and come back at one address; a host drops inputs no honest client sends; frames of any size arrive; Steam sends parts as its buffer drains; the HTTP platform remembers what the server has not confirmed | accepted |
@@ -144,3 +146,4 @@ Numbers (decision 0330):
 | 0967 | A body a stream drags along its bed stays awake however slowly it goes (over 5 mm/s); corrects 0895 | accepted |
 | 0996 | Release 0.9.1: version bump, dated changelog section, the owner tags a green main commit and publishes the draft | accepted |
 | 1001 | Android: a start inside the closed game's half second ends that process at once, and both ends are a signal, not `exit` | accepted |
+| 0994 | `// @own_material`: a game shader that makes the whole material starts from the instance's numbers, reads none of the material's images and is not cut by its alpha cutoff, so hidden pixels cost little | accepted |
