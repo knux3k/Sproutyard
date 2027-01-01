@@ -47,5 +47,5 @@ once and draw copies with `CrowdDraw`. The GPU poses each copy; nothing is ticke
    and spawn the model with an `Animator` whose layers are
    `engine_anim::crowd::swap_layers(bake, copy, seconds)`; it continues within 2 cm.
 
-Copies that step their own legs: page `events.md`. Check with `observe_screenshot` near and
+Stepping legs: page `events.md`. Check with `observe_screenshot` near and
 far. Copies are opaque, without morph targets.
