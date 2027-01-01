@@ -160,7 +160,9 @@ jobs:
           target: google_apis_ps16k
           # With the default 2.5 GB this image runs out of memory by itself and Android kills
           # the app as soon as it leaves the screen (lowmemorykiller in the log of a red run).
-          ram-size: 4096M
+          # 4 GB was not enough either: in two red runs Android killed a row of apps, the
+          # game among them, while the game itself held about 120 MB.
+          ram-size: 6144M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: |

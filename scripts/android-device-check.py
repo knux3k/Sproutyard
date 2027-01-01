@@ -45,8 +45,9 @@ def install(app, app_id):
 
 
 def settle():
-    """Waits out the work a fresh boot still does. Started into it, the game was among the apps
-    Android killed for memory: an Android 16 emulator a minute after boot, at a load of 34."""
+    """Waits out the work a boot or an install still causes. Started into it, the game was among
+    the apps Android killed for memory: an Android 16 emulator a minute after boot, at a load of
+    34."""
     adb("shell", "am", "wait-for-broadcast-idle", check=False)
     # The emulator has 2 cores. A slow runner may never get this quiet, so the wait ends anyway
     # and the check says for itself what it saw.
@@ -191,8 +192,8 @@ def check_device(log):
     manifest = json.loads((package / "game.package.json").read_text())
     app_id = manifest["android_id"]
     want_hash = json.loads(desktop.read_text())["state_hash"]
-    settle()
     install(package / manifest["binary"], app_id)
+    settle()
     page = adb("shell", "getconf", "PAGE_SIZE", check=False).stdout.decode().strip()
     sdk = adb("shell", "getprop", "ro.build.version.sdk", check=False).stdout.decode().strip()
     print(f"device: Android API {sdk}, memory pages of {page} bytes")
