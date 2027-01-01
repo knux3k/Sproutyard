@@ -699,8 +699,9 @@ fn draw(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
     sh.stats = stats;
 }
 
-/// Where the frame's first camera (by scene id) is, in metres from the origin: what the draw
-/// hook will get as its eye, so the stand-ins it needs can be read before it runs.
+/// Where the scene's first camera (by id) is, in metres from the origin, so the stand-ins near
+/// it are read before the draw hook asks. A tick does not know which camera a frame is drawn
+/// from: for another one the hook's own requests are read at the next tick.
 fn camera_eye(world: &mut World, cell_m: f32) -> Option<[f32; 3]> {
     let mut q = world.query::<(
         &engine_core::scene::SceneId,

@@ -271,3 +271,32 @@ fn prepare_without_part_functions_refuses_a_save_in_parts() {
     .unwrap_err();
     assert_eq!(e.0[0].code, codes::FORMAT);
 }
+
+/// A load hands the parsed scene to the world (decision 1004). The public text path stays,
+/// and both give the same world.
+#[test]
+fn a_load_gives_the_same_world_as_restoring_the_snapshot_text() {
+    let dir = engine_host::temp_dir("parsed-load").unwrap();
+    let store = SaveStore::open(dir.path()).unwrap();
+    let mut s = sim(dir.path(), 40);
+    s.run(3);
+    change(&mut s, [1, 7], "x");
+    store.write("a", &file(&mut s)).unwrap();
+    let saved = s.state_hash();
+
+    let mut parsed = sim(dir.path(), 40);
+    engine_save::load(&mut parsed, &store, "a").unwrap();
+    let mut text = sim(dir.path(), 40);
+    let (snap, _) = engine_save::read_for_load(&text, &store, "a").unwrap();
+    assert!(
+        snap.scene.contains("tile 7 changed x"),
+        "the text is still there to read"
+    );
+    text.restore(&snap).unwrap();
+
+    assert_eq!(parsed.state_hash(), saved);
+    assert_eq!(text.state_hash(), saved);
+    parsed.run(5);
+    text.run(5);
+    assert_eq!(parsed.state_hash(), text.state_hash());
+}

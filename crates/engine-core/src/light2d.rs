@@ -208,4 +208,20 @@ mod tests {
         };
         assert!(check_occluder(&mut o).is_err());
     }
+
+    #[test]
+    fn a_hook_is_added_once_and_a_half_finite_point_is_refused() {
+        fn hook(_: &World, _: &mut Vec<std::sync::Arc<[Segment2d]>>) {}
+        let mut world = World::new();
+        Occluder2dHooks::add(&mut world, hook);
+        Occluder2dHooks::add(&mut world, hook);
+        assert_eq!(world.resource::<Occluder2dHooks>().0.len(), 1);
+        let mut o = Occluder2d {
+            points: vec![Default::default(); 2],
+            ..Default::default()
+        };
+        assert!(check_occluder(&mut o).is_ok());
+        o.points[1].x = f32::NAN;
+        assert!(check_occluder(&mut o).is_err());
+    }
 }

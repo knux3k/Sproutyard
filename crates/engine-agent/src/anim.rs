@@ -86,9 +86,9 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "body_set",
-            "Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies \
-             that name it: `values` by channel name of the body bake `bake`, or raw `bytes` \
-             (-1 unset), `stance` 0-1, `parts` (a variant byte per place, ANI-14). Never hashed.",
+            "Set body `index` (1-65,535) of the body table, for copies naming it: `values` by \
+             channel name of bake `bake`, or raw `bytes` (-1 unset), `stance` 0-1, `parts` \
+             (a variant per place). Never hashed.",
             true,
             body_set,
         ),
@@ -1169,6 +1169,10 @@ pub struct BodySetInput {
     /// The part library (relative to the project root) to check `parts` against: a byte past
     /// a place's list, or a hole where a limb ends with no cap, is refused.
     pub library: Option<String>,
+    /// The same bytes over the places of the crowd's `CrowdMidParts` library (decision 0993).
+    pub mid_parts: Option<Vec<u8>>,
+    /// The library to check `mid_parts` against.
+    pub mid_library: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -1227,7 +1231,14 @@ fn body_set(agent: &mut Agent, input: BodySetInput) -> Result<BodySetOutput, Err
         return Err(bad(format!("stance {stance} is outside 0 to 1")));
     }
     body.stance = (stance * 65535.0).round() as u16;
-    if let (Some(parts), Some(file)) = (&input.parts, &input.library) {
+    let rows = [
+        (&input.parts, &input.library),
+        (&input.mid_parts, &input.mid_library),
+    ];
+    for (parts, file) in rows {
+        let (Some(parts), Some(file)) = (parts, file) else {
+            continue;
+        };
         let path = agent.resolve(file)?;
         let bytes = std::fs::read(&path).map_err(|e| bad(format!("`{file}`: {e}")))?;
         let lib = engine_assets::parts::PartLibrary::from_bytes(&bytes)
@@ -1236,17 +1247,16 @@ fn body_set(agent: &mut Agent, input: BodySetInput) -> Result<BodySetOutput, Err
     }
     crate::edit::load_pending(agent, &input.session)?;
     let s = crate::session::get_mut(agent, &input.session)?;
-    s.sim
+    let mut table = s
+        .sim
         .world
-        .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)
-        .set(input.index, body)
-        .map_err(bad)?;
+        .get_resource_or_insert_with(engine_core::spatial::BodyTable::default);
+    table.set(input.index, body).map_err(bad)?;
     if let Some(parts) = &input.parts {
-        s.sim
-            .world
-            .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)
-            .set_parts(input.index, parts)
-            .map_err(bad)?;
+        table.set_parts(input.index, parts).map_err(bad)?;
+    }
+    if let Some(parts) = &input.mid_parts {
+        table.set_mid_parts(input.index, parts).map_err(bad)?;
     }
     s.log("edit", format!("body {}", input.index));
     let bytes = (0..body.channels.len())

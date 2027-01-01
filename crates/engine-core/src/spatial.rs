@@ -744,8 +744,8 @@ pub struct BulkDrawContext {
     /// from the tick before to the latest tick; a hook that keeps its copies' previous places
     /// blends them the same way. Without it frames draw the latest tick and `alpha` is 1.
     pub alpha: f32,
-    /// World position of the camera the frame is drawn from (the first camera by scene id;
-    /// the head for a headset), or `None` without a camera. Lets a hook skip far copies,
+    /// World position of the camera the frame is drawn from (the one named to the tool, else
+    /// the first by scene id that draws into the window, decision 1002), or `None` without a camera. Lets a hook skip far copies,
     /// pick a level of detail or turn flat copies toward the viewer.
     pub eye: Option<[f32; 3]>,
     /// The direction that camera looks (unit length), when there is one.
@@ -849,6 +849,9 @@ pub struct BodyTable {
     /// own piece of the body surface, `k` its `k`-th variant in name order. Empty: every place
     /// draws the surface.
     parts: std::sync::Arc<Vec<Vec<u8>>>,
+    /// The same for the crowd's middle library (decision 0993); empty: the body draws at mid
+    /// as its `parts` say.
+    mid_parts: std::sync::Arc<Vec<Vec<u8>>>,
     version: u64,
 }
 
@@ -881,7 +884,7 @@ impl BodyTable {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.bodies.len() <= 1 && self.parts.len() <= 1
+        self.bodies.len() <= 1 && self.parts.len() <= 1 && self.mid_parts.len() <= 1
     }
 
     /// Changes on every write: the renderer sends the table again when it differs.
@@ -902,6 +905,25 @@ impl BodyTable {
     /// so at most three times [`Self::MAX_PLACES`] bytes (decision 0847). The body's shape is
     /// set apart with [`Self::set`].
     pub fn set_parts(&mut self, index: u32, variants: &[u8]) -> std::result::Result<(), String> {
+        Self::set_row(&mut self.parts, index, variants)?;
+        self.version += 1;
+        Ok(())
+    }
+
+    /// Sets body `index`'s bytes over the places of its crowd's middle library
+    /// ([`CrowdMidParts`], decision 0993), laid out as [`Self::set_parts`] lays them out. No
+    /// bytes take the row away: the body then draws at mid from [`CrowdParts`]' library.
+    pub fn set_mid_parts(&mut self, index: u32, variants: &[u8]) -> std::result::Result<(), String> {
+        Self::set_row(&mut self.mid_parts, index, variants)?;
+        self.version += 1;
+        Ok(())
+    }
+
+    fn set_row(
+        rows: &mut std::sync::Arc<Vec<Vec<u8>>>,
+        index: u32,
+        variants: &[u8],
+    ) -> std::result::Result<(), String> {
         if index == 0 || index > Self::MAX {
             return Err(format!("body index {index} is outside 1 to {}", Self::MAX));
         }
@@ -912,13 +934,12 @@ impl BodyTable {
                 Self::MAX_PLACES
             ));
         }
-        let list = std::sync::Arc::make_mut(&mut self.parts);
+        let list = std::sync::Arc::make_mut(rows);
         if list.len() <= index as usize {
             list.resize(index as usize + 1, Vec::new());
         }
         list[index as usize].clear();
         list[index as usize].extend_from_slice(variants);
-        self.version += 1;
         Ok(())
     }
 
@@ -931,6 +952,16 @@ impl BodyTable {
     pub fn shared_parts(&self) -> std::sync::Arc<Vec<Vec<u8>>> {
         std::sync::Arc::clone(&self.parts)
     }
+
+    /// Body `index`'s bytes for the middle library (empty when none were set).
+    pub fn mid_parts(&self, index: u32) -> &[u8] {
+        self.mid_parts.get(index as usize).map_or(&[], Vec::as_slice)
+    }
+
+    /// The middle library's lists, shared (no copy).
+    pub fn shared_mid_parts(&self) -> std::sync::Arc<Vec<Vec<u8>>> {
+        std::sync::Arc::clone(&self.mid_parts)
+    }
 }
 
 /// Put beside a [`CrowdDraw`] whose bake has a body (decision 0834): its near and mid copies
@@ -939,6 +970,16 @@ impl BodyTable {
 /// copies keep the bake's model.
 #[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
 pub struct CrowdParts {
+    pub library: String,
+}
+
+/// Put beside [`CrowdParts`] (decision 0993): copies between `near` and `mid` draw from this
+/// library instead, made for the same bake with fewer, larger places (a whole limb), so they
+/// cost fewer instances; its pieces draw as given, small ones too. Each body names its variants there in a row of its own
+/// ([`BodyTable::set_mid_parts`]); a body with parts and no such row draws as without this
+/// component. A limb a body ends stays ended.
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct CrowdMidParts {
     pub library: String,
 }
 
@@ -1121,7 +1162,8 @@ pub struct WorldQuads {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct QuadContext {
     pub alpha: f32,
-    /// World position of the first camera (the viewer), for sorting and range checks.
+    /// World position of the camera the frame is drawn from (as
+    /// [`BulkDrawContext::eye`]; zero without one), for sorting and range checks.
     pub eye: [f32; 3],
 }
 

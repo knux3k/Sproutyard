@@ -434,4 +434,32 @@ mod tests {
         assert_eq!(mesh_name("mesh:x"), Some("x"));
         assert_eq!(mesh_name("primitive:cube"), None);
     }
+
+    #[test]
+    fn a_module_cannot_store_a_mesh_without_triangles() {
+        let mut world = bevy_ecs::world::World::new();
+        let mut no_indices = tri();
+        no_indices.indices.clear();
+        assert!(GameMeshes::set_in(&mut world, "bad", no_indices).is_err());
+        GameMeshes::set_in(&mut world, "good", tri()).unwrap();
+        assert!(world.resource::<GameMeshes>().get("good").is_some());
+        assert!(world.resource::<GameMeshes>().get("bad").is_none());
+    }
+
+    #[test]
+    fn normals_of_a_tilted_triangle_and_of_a_degenerate_one() {
+        let tilted = GameMesh::new(
+            vec![[1.0, 2.0, 3.0], [4.0, -1.0, 5.0], [0.0, 2.0, -2.0]],
+            vec![0, 1, 2],
+        );
+        // (b - a) x (c - a) = (3, -3, 2) x (-1, 0, -5) = (15, 13, -3).
+        let len = (15.0f32 * 15.0 + 13.0 * 13.0 + 3.0 * 3.0).sqrt();
+        for n in tilted.computed_normals() {
+            for (got, want) in n.iter().zip([15.0, 13.0, -3.0]) {
+                assert!((got - want / len).abs() < 1e-5, "{n:?}");
+            }
+        }
+        let flat = GameMesh::new(vec![[0.0; 3]; 3], vec![0, 1, 2]);
+        assert_eq!(flat.computed_normals(), vec![[0.0, 1.0, 0.0]; 3]);
+    }
 }

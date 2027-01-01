@@ -862,7 +862,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
             last_display = None;
             let mut shown = false;
             if fs.should_render && !exit_requested {
-                let frame: FrameData = pace.extract(&sim.world);
+                let frame: FrameData = pace.extract_for(&sim.world, opts.camera);
                 match undrawn.sift(renderer.prepare(&frame)) {
                     Ok(found) => found.iter().for_each(|d| hooks.problem(d)),
                     Err(e) => {
@@ -937,7 +937,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
             pace.reset();
             last_display = None;
             drawn_camera = None; // the old scene's
-            renderer.trim(&pace.extract(&sim.world));
+            renderer.trim(&pace.extract_for(&sim.world, opts.camera));
         }
         hooks.after_ticks(&mut sim);
         if loading.busy() {
@@ -947,7 +947,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                 if loading.uploading() {
                     // The new world's meshes, textures and pipelines come in behind the card a
                     // few milliseconds a frame, and its models stream in (decision 0919).
-                    let frame: FrameData = pace.extract(&sim.world);
+                    let frame: FrameData = pace.extract_for(&sim.world, opts.camera);
                     let (found, left) = renderer.prepare_step(&frame);
                     match undrawn.sift(found) {
                         Ok(found) => found.iter().for_each(|d| hooks.problem(d)),
@@ -1327,7 +1327,7 @@ fn render_eyes(
     let (_, views) = session
         .locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, t, space)
         .map_err(session_err("eye poses"))?;
-    let frame: FrameData = pace.extract(&sim.world);
+    let frame: FrameData = pace.extract_for(&sim.world, opts.camera);
     let (cam, lost) = problems.camera(pick_camera(&frame, opts.camera))?;
     for problem in lost.iter().chain(&problems.sift(renderer.prepare(&frame))?) {
         hooks.problem(problem);

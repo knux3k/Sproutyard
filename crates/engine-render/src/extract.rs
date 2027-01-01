@@ -20,6 +20,8 @@ use std::sync::Arc;
 /// Everything the renderer needs for one frame, independent of the GPU.
 #[derive(Debug, Clone, Default)]
 pub struct FrameData {
+    /// The camera named to [`extract_for`], for [`Self::eye_camera`].
+    pub extracted_for: Option<u64>,
     /// The cell everything is drawn relative to (decision 0379); `None` without cell
     /// positions.
     pub view_cell: Option<[i32; 3]>,
@@ -52,6 +54,8 @@ pub struct FrameData {
     pub bodies: Option<(u64, std::sync::Arc<Vec<engine_core::spatial::Body>>)>,
     /// Each body's variant per place of a part library (decision 0834), shared.
     pub body_parts: Option<std::sync::Arc<Vec<Vec<u8>>>>,
+    /// The same for the crowds' middle libraries (decision 0993), shared.
+    pub body_mid_parts: Option<std::sync::Arc<Vec<Vec<u8>>>>,
     /// World-space quads from modules (see `QuadDrawHooks`), in hook order.
     pub quads: Vec<engine_core::spatial::WorldQuads>,
     /// Sprite batches from modules (see `SpriteDrawHooks`, decision 0441), sorted by layer
@@ -330,6 +334,23 @@ impl FrameData {
     /// The camera with scene id `entity`.
     pub fn camera(&self, entity: u64) -> Option<&CameraData> {
         self.cameras.iter().find(|c| c.entity == entity)
+    }
+
+    /// The camera a view draws from when none is named: the first by scene id that draws into
+    /// the window, or the first of all when every camera has a `CameraTarget`.
+    pub fn window_camera(&self) -> Option<&CameraData> {
+        self.cameras
+            .iter()
+            .find(|c| !self.is_target_camera(c.entity))
+            .or_else(|| self.cameras.first())
+    }
+
+    /// The camera whose eye draw hooks and other view-only work use (decision 1002): the one
+    /// the frame was extracted for ([`extract_for`]), else [`Self::window_camera`].
+    pub fn eye_camera(&self) -> Option<&CameraData> {
+        self.extracted_for
+            .and_then(|id| self.camera(id))
+            .or_else(|| self.window_camera())
     }
 
     /// True when `entity` draws only into an image (`CameraTarget`), not into the window.
@@ -795,7 +816,14 @@ fn font_text(world: &bevy_ecs::world::World, ui: &mut [UiDraw]) {
 /// sort by stable id, so the cost is proportional to what is drawn, and the order does not
 /// depend on storage layout.
 pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
-    build(world, alpha, None)
+    build(world, alpha, None, None)
+}
+
+/// [`extract`] for a frame that will be drawn from the camera with scene id `camera`: draw
+/// hooks get that camera's eye (decision 1002). Pass the id that the render call is given.
+/// `None`, or an id without a `Camera`, is [`extract`].
+pub fn extract_for(world: &bevy_ecs::world::World, camera: Option<u64>) -> FrameData {
+    build(world, 1.0, None, camera)
 }
 
 /// Extracts the frame `alpha` (0..1) of the way from the tick before to the latest tick
@@ -805,7 +833,17 @@ pub fn extract_at(world: &bevy_ecs::world::World, alpha: f32) -> FrameData {
 /// `FrameInterpolation.snap_distance` and `MotionSnap` snap as that resource describes. A
 /// history that is not from the tick right before draws the latest tick.
 pub fn extract_blended(world: &bevy_ecs::world::World, alpha: f32, history: &MotionHistory) -> FrameData {
-    build(world, alpha, Some(&Blend::new(world, alpha, history)))
+    build(world, alpha, Some(&Blend::new(world, alpha, history)), None)
+}
+
+/// [`extract_blended`] for a frame drawn from `camera`, as [`extract_for`].
+pub(crate) fn extract_blended_for(
+    world: &bevy_ecs::world::World,
+    alpha: f32,
+    history: &MotionHistory,
+    camera: Option<u64>,
+) -> FrameData {
+    build(world, alpha, Some(&Blend::new(world, alpha, history)), camera)
 }
 
 impl<'a> Blend<'a> {
@@ -837,11 +875,17 @@ fn frozen_particle_time(world: &bevy_ecs::world::World) -> Option<f64> {
     Some(pause.last_run.map_or(0.0, |t| (t + 1) as f64 * f64::from(dt)))
 }
 
-fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> FrameData {
+fn build(
+    world: &bevy_ecs::world::World,
+    alpha: f32,
+    blend: Option<&Blend>,
+    camera: Option<u64>,
+) -> FrameData {
     use engine_core::ui::{UiClip, UiImage, UiNode, UiOnCanvas, UiRect, UiRotate, UiText};
     // The world's last asset reload batch (decision 0540), for the renderer to follow.
     let mut frame = FrameData {
         asset_reloads: world.get_resource::<engine_core::reload::AssetReloads>().cloned(),
+        extracted_for: camera,
         ..FrameData::default()
     };
     if let Some(a) = world.get_resource::<AmbientLight>() {
@@ -1160,8 +1204,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             if let Some(p) = world.get::<engine_core::sprite::Parallax>(e) {
                 // Presentation only (decision 0446): the picture moves, the entity does not.
                 let eye = frame
-                    .cameras
-                    .first()
+                    .eye_camera()
                     .map_or([0.0; 3], |c| c.world.w_axis.truncate().to_array());
                 let o = p.offset(eye);
                 world_m.w_axis += glam::Vec4::new(o[0], o[1], o[2], 0.0);
@@ -1387,7 +1430,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         }
     }
     local.sort_by_key(|(id, _)| *id);
-    view_lights(world, &frame.cameras, alpha, &mut local);
+    view_lights(world, frame.eye_camera(), alpha, &mut local);
     frame.local_lights = local.into_iter().map(|(_, l)| l).collect();
     if let Some(meshes) = world.get_resource::<engine_core::mesh::GameMeshes>() {
         frame.game_meshes = meshes.snapshot();
@@ -1409,7 +1452,9 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         frame.time = frame.time_f64 as f32;
         frame.step_seconds = dt as f64;
     }
-    view_particles(world, &frame.cameras, alpha, &mut frame.particles);
+    // Copied: the hooks below fill other parts of the frame while they look at it.
+    let viewer = frame.eye_camera().copied();
+    view_particles(world, viewer.as_ref(), alpha, &mut frame.particles);
     decals(world, (blend, shift), &mut frame);
     if let Some(mut q) = world.try_query::<(&SceneId, &engine_core::see_through::SeeThrough)>() {
         frame.see_through = q.iter(world).map(|(id, s)| (id.0, *s)).collect();
@@ -1428,7 +1473,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
     // the view's frame (decision 0379).
     let to_hooks = |p: [f32; 3]| shift.map_or(p, |s| s.view_to_cell_zero(p));
     if let Some(hooks) = world.get_resource::<engine_core::spatial::BulkDrawHooks>() {
-        let camera = frame.cameras.first().map(|c| c.world);
+        let camera = viewer.map(|c| c.world);
         let context = engine_core::spatial::BulkDrawContext {
             alpha: alpha.clamp(0.0, 1.0),
             eye: camera.map(|m| to_hooks(m.w_axis.truncate().to_array())),
@@ -1447,19 +1492,17 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             }
         }
     }
-    crate::renderer::crowd::extract(world, &frame.cameras, alpha.clamp(0.0, 1.0), &mut frame.crowds);
+    crate::renderer::crowd::extract(world, viewer.as_ref(), alpha.clamp(0.0, 1.0), &mut frame.crowds);
     frame.bodies = world
         .get_resource::<engine_core::spatial::BodyTable>()
         .filter(|t| !t.is_empty())
         .map(|t| (t.version(), t.shared()));
-    frame.body_parts = world
-        .get_resource::<engine_core::spatial::BodyTable>()
-        .map(|t| t.shared_parts());
+    if let Some(table) = world.get_resource::<engine_core::spatial::BodyTable>() {
+        frame.body_parts = Some(table.shared_parts());
+        frame.body_mid_parts = Some(table.shared_mid_parts());
+    }
     if let Some(hooks) = world.get_resource::<engine_core::spatial::QuadDrawHooks>() {
-        let eye = frame
-            .cameras
-            .first()
-            .map_or([0.0; 3], |c| c.world.w_axis.truncate().to_array());
+        let eye = viewer.map_or([0.0; 3], |c| c.world.w_axis.truncate().to_array());
         let ctx = engine_core::spatial::QuadContext {
             alpha: alpha.clamp(0.0, 1.0),
             eye: to_hooks(eye),
@@ -1477,10 +1520,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         }
     }
     if let Some(hooks) = world.get_resource::<engine_core::spatial::SpriteDrawHooks>() {
-        let eye = frame
-            .cameras
-            .first()
-            .map_or([0.0; 3], |c| c.world.w_axis.truncate().to_array());
+        let eye = viewer.map_or([0.0; 3], |c| c.world.w_axis.truncate().to_array());
         let ctx = engine_core::spatial::QuadContext {
             alpha: alpha.clamp(0.0, 1.0),
             eye,
@@ -1557,12 +1597,10 @@ fn follow_nodes(
 }
 
 /// Camera context for view-only hooks (decision 0407).
-fn view_context(cameras: &[CameraData], alpha: f32) -> engine_core::spatial::QuadContext {
+fn view_context(camera: Option<&CameraData>, alpha: f32) -> engine_core::spatial::QuadContext {
     engine_core::spatial::QuadContext {
         alpha: alpha.clamp(0.0, 1.0),
-        eye: cameras
-            .first()
-            .map_or([0.0; 3], |c| c.world.w_axis.truncate().to_array()),
+        eye: camera.map_or([0.0; 3], |c| c.world.w_axis.truncate().to_array()),
     }
 }
 
@@ -1616,14 +1654,14 @@ fn decals(
 /// Emitters from `ParticleDrawHooks`, after the scene's own (decision 0407).
 fn view_particles(
     world: &bevy_ecs::world::World,
-    cameras: &[CameraData],
+    camera: Option<&CameraData>,
     alpha: f32,
     out: &mut Vec<ParticleDraw>,
 ) {
     let Some(hooks) = world.get_resource::<engine_core::particles::ParticleDrawHooks>() else {
         return;
     };
-    let ctx = view_context(cameras, alpha);
+    let ctx = view_context(camera, alpha);
     let mut list = Vec::new();
     for hook in &hooks.0 {
         hook(world, &ctx, &mut list);
@@ -1640,14 +1678,14 @@ fn view_particles(
 /// Lights from `LightDrawHooks`, after the scene's own, without shadows (decision 0407).
 fn view_lights(
     world: &bevy_ecs::world::World,
-    cameras: &[CameraData],
+    camera: Option<&CameraData>,
     alpha: f32,
     local: &mut Vec<(u64, LocalLightData)>,
 ) {
     let Some(hooks) = world.get_resource::<engine_core::particles::LightDrawHooks>() else {
         return;
     };
-    let ctx = view_context(cameras, alpha);
+    let ctx = view_context(camera, alpha);
     let mut list = Vec::new();
     for hook in &hooks.0 {
         hook(world, &ctx, &mut list);

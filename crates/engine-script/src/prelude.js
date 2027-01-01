@@ -471,6 +471,7 @@
     },
     // A body's part per place (ANI-14): 0 the surface, k the place's k-th variant.
     bodyParts: (index, parts) => h.body_parts(Number(index), (parts ?? []).map(Number)),
+    bodyMidParts: (index, parts) => h.body_mid_parts(Number(index), (parts ?? []).map(Number)),
     // A row's body (ANI-13): its index in the body table, 0 none.
     crowdBody: (crowd, row, body) => h.crowd_body(idOf(crowd), row, Number(body ?? 0)),
     // A row's pose (decision 0953): { clip, yaw_degrees }; null takes it away.

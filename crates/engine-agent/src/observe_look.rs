@@ -846,25 +846,41 @@ fn look(agent: &mut Agent, input: LookInput) -> Result<LookOutput, Errors> {
     let out = with_world(agent, &input.target, |agent, sim, scene| {
         let mut texts = Vec::new();
         let mut cam = 0u64;
-        let (lit, _, _) = with_kept(agent, sim, scene, (size, msaa), &mut kept, |gpu, off, frame| {
-            cam = engine_render::gpu::pick_camera(&frame, camera)?.entity;
-            texts = text_boxes(&frame, size);
-            off.render(gpu, &frame, camera)?;
-            off.read_pixels(gpu)
-        })
+        let (lit, _, _) = with_kept(
+            agent,
+            sim,
+            scene,
+            camera,
+            (size, msaa),
+            &mut kept,
+            |gpu, off, frame| {
+                cam = engine_render::gpu::pick_camera(&frame, camera)?.entity;
+                texts = text_boxes(&frame, size);
+                off.render(gpu, &frame, camera)?;
+                off.read_pixels(gpu)
+            },
+        )
         .map_err(|e| e.with_file(scene))?;
         let mut chosen = Vec::new();
         let mut uncounted = 0;
         let ids_kept = if msaa == 1 { &mut kept } else { &mut single };
-        let (ids, _, _) = with_kept(agent, sim, scene, (size, 1), ids_kept, |gpu, off, mut frame| {
-            let eye = engine_render::gpu::pick_camera(&frame, camera)?
-                .view(size.0 as f32 / size.1 as f32)
-                .eye
-                .to_array();
-            (chosen, uncounted) = paint_ids(&mut frame, eye);
-            render_debug(gpu, off, frame, (camera, Some(DebugView::BaseColour)))?;
-            off.read_pixels(gpu)
-        })
+        let (ids, _, _) = with_kept(
+            agent,
+            sim,
+            scene,
+            camera,
+            (size, 1),
+            ids_kept,
+            |gpu, off, mut frame| {
+                let eye = engine_render::gpu::pick_camera(&frame, camera)?
+                    .view(size.0 as f32 / size.1 as f32)
+                    .eye
+                    .to_array();
+                (chosen, uncounted) = paint_ids(&mut frame, eye);
+                render_debug(gpu, off, frame, (camera, Some(DebugView::BaseColour)))?;
+                off.read_pixels(gpu)
+            },
+        )
         .map_err(|e| e.with_file(scene))?;
         let a = analyse(&lit, Some(&ids), &chosen, &texts, size, &limits);
         let limit = input.limit.unwrap_or(DEFAULT_ENTITIES).clamp(1, 50);
@@ -981,13 +997,20 @@ pub(crate) fn sheet(agent: &mut Agent, input: ScreenshotInput) -> Result<Screens
                 }
                 sim.run(tick - sim.tick());
             }
-            let ((pixels, cam), t, g) =
-                with_kept(agent, sim, scene, (size, msaa), &mut kept, |gpu, off, frame| {
+            let ((pixels, cam), t, g) = with_kept(
+                agent,
+                sim,
+                scene,
+                v.camera,
+                (size, msaa),
+                &mut kept,
+                |gpu, off, frame| {
                     let cam = engine_render::gpu::pick_camera(&frame, v.camera)?.entity;
                     render_debug(gpu, off, frame, (v.camera, v.view.debug()))?;
                     Ok((off.read_pixels(gpu)?, cam))
-                })
-                .map_err(|e| e.with_file(scene))?;
+                },
+            )
+            .map_err(|e| e.with_file(scene))?;
             let view = v.view.debug().map_or("lit", DebugView::name);
             labels[i] = format!("{view} c{cam} t{tick}");
             tiles[i] = pixels;

@@ -8,15 +8,75 @@
 
 use super::{GpuModel, GpuPart, MeshVertex, Renderer, color8};
 use crate::assets::MaterialData;
+use crate::extract::FrameData;
 use crate::occlusion::Shape;
-use engine_core::mesh::{GameMesh, mesh_name};
+use engine_core::mesh::{GameMesh, MeshMap, mesh_name};
 use std::collections::BTreeSet;
+use std::sync::{Arc, Weak};
 use wgpu::util::DeviceExt;
+
+/// What a complete sync saw. While all of it holds, another sync would change nothing.
+#[derive(Default)]
+pub(super) struct Seen {
+    /// The mesh store. Weak, so that the game's next `set` or `remove` writes to a new address
+    /// without copying the map, and this one is not reused while held.
+    meshes: Weak<<MeshMap as std::ops::Deref>::Target>,
+    /// The store held nothing.
+    no_meshes: bool,
+    /// [`super::models::ModelCache::changes`] after the sync.
+    models: u64,
+    occlusion: bool,
+    /// Asset names the frame drew, by entities and in bulk, runs of one name once.
+    entities: Vec<Arc<str>>,
+    bulk: Vec<String>,
+    /// False until a sync has finished with nothing left for a later step.
+    complete: bool,
+}
+
+/// Entity draws' asset names, a run of draws of one asset once (they share one allocation).
+fn entity_names(frame: &FrameData) -> impl Iterator<Item = &Arc<str>> {
+    let mut last: Option<&Arc<str>> = None;
+    frame.meshes.iter().map(|d| &d.asset).filter(move |a| {
+        let new = !last.is_some_and(|l| Arc::ptr_eq(l, a));
+        last = Some(a);
+        new
+    })
+}
+
+impl Seen {
+    fn holds(&self, frame: &FrameData, models: u64) -> bool {
+        // A world without a mesh store hands every frame a new empty map.
+        let same_meshes = std::ptr::eq(self.meshes.as_ptr(), Arc::as_ptr(&frame.game_meshes))
+            || (frame.game_meshes.is_empty() && self.no_meshes);
+        self.complete
+            && self.models == models
+            && self.occlusion == frame.occlusion.is_some()
+            && same_meshes
+            && self.bulk.iter().eq(frame.bulk.iter().map(|b| &b.asset))
+            && self.entities.iter().eq(entity_names(frame))
+    }
+
+    fn note(&mut self, frame: &FrameData, models: u64, complete: bool) {
+        self.meshes = Arc::downgrade(&frame.game_meshes);
+        self.no_meshes = frame.game_meshes.is_empty();
+        self.models = models;
+        self.occlusion = frame.occlusion.is_some();
+        self.entities.clear();
+        self.entities.extend(entity_names(frame).cloned()); // reference counts
+        self.bulk.clear();
+        self.bulk.extend(frame.bulk.iter().map(|b| b.asset.clone())); // outlive the frame
+        self.complete = complete;
+    }
+}
 
 impl Renderer {
     /// Uploads the game meshes `frame` draws that are new or changed, records an error for
     /// names that do not exist, and frees GPU copies of meshes the game removed.
-    pub(super) fn sync_game_meshes(&mut self, frame: &crate::extract::FrameData) {
+    pub(super) fn sync_game_meshes(&mut self, frame: &FrameData) {
+        if self.game_mesh_seen.holds(frame, self.models.changes()) {
+            return;
+        }
+        let mut complete = true;
         // Versions of models dropped from the cache (trim, level of detail switched on)
         // no longer describe anything on the GPU.
         let models = &self.models;
@@ -71,6 +131,7 @@ impl Renderer {
                     }
                     // Uploaded in a later step of a loading frame (decision 0919).
                     if self.step_spent() {
+                        complete = false;
                         continue;
                     }
                     let previous = match self.models.remove(asset) {
@@ -86,15 +147,16 @@ impl Renderer {
         }
         // Meshes the game removed: free them now rather than at the next trim.
         let meshes = &frame.game_meshes;
-        let before = self.models.len();
-        self.models.retain(|k, _| match mesh_name(k) {
+        let stays = |k: &String| match mesh_name(k) {
             Some(n) => meshes.contains_key(n) || wanted.contains(k.as_str()),
             None => true,
-        });
-        if self.models.len() != before {
+        };
+        if !self.models.keys().all(stays) {
+            self.models.retain(|k, _| stays(k));
             let models = &self.models;
             self.game_mesh_versions.retain(|k, _| models.contains_key(k));
         }
+        self.game_mesh_seen.note(frame, self.models.changes(), complete);
     }
 
     /// One-part model for `mesh`, reusing `previous`'s buffers when the sizes match.
@@ -344,5 +406,72 @@ mod tests {
             .unwrap();
         off.render(&gpu, &extract(&sim.world), None).unwrap();
         assert_eq!(part(&off, "mesh:wall"), (true, 2));
+    }
+
+    /// Decision 1000: an unchanged frame skips the sync, and everything that could change its
+    /// result ends the skip.
+    #[test]
+    fn the_sync_is_skipped_until_a_mesh_a_name_or_a_model_changes() {
+        let Some(gpu) = gpu() else { return };
+        let mut sim = world(&placed(2, "mesh:wall", -3.0));
+        let mut meshes = GameMeshes::default();
+        meshes.set("wall", wall()).unwrap();
+        meshes.set("water", wall()).unwrap();
+        sim.world.insert_resource(meshes);
+        let mut off = Offscreen::new(&gpu, 64, 64, 1, std::env::temp_dir());
+        let skips = |off: &Offscreen, sim: &Sim| {
+            let r = &off.renderer;
+            r.game_mesh_seen.holds(&extract(&sim.world), r.models.changes())
+        };
+        // A mesh drawn but missing makes `render` report it; the sync has run all the same.
+        let draw = |off: &mut Offscreen, sim: &Sim| {
+            let _ = off.render(&gpu, &extract(&sim.world), None);
+        };
+        assert!(!skips(&off, &sim));
+        draw(&mut off, &sim);
+        draw(&mut off, &sim);
+        assert!(skips(&off, &sim));
+
+        // A name drawn for the first time.
+        sim.world
+            .get_resource_or_insert_with(BulkDrawHooks::default)
+            .0
+            .push(bulk);
+        assert!(!skips(&off, &sim));
+        draw(&mut off, &sim);
+        assert!(off.renderer.models.contains_key("mesh:water"));
+        assert!(skips(&off, &sim));
+
+        // A mesh stored anew, then one removed.
+        sim.world
+            .resource_mut::<GameMeshes>()
+            .set("wall", wall())
+            .unwrap();
+        assert!(!skips(&off, &sim));
+        draw(&mut off, &sim);
+        assert!(skips(&off, &sim));
+        sim.world.resource_mut::<GameMeshes>().remove("water");
+        assert!(!skips(&off, &sim));
+        // Still drawn in bulk, so the frame reports it missing, as it does while skipped.
+        for _ in 0..2 {
+            assert!(off.render(&gpu, &extract(&sim.world), None).is_err());
+        }
+        assert!(matches!(off.renderer.models.get("mesh:water"), Some(Err(_))));
+        assert!(skips(&off, &sim));
+
+        // The cache emptied under it: uploaded again.
+        off.renderer.models.clear();
+        assert!(!skips(&off, &sim));
+        draw(&mut off, &sim);
+        assert!(matches!(off.renderer.models.get("mesh:wall"), Some(Ok(_))));
+        assert!(skips(&off, &sim));
+
+        // Occlusion culling asks for hiding shapes.
+        sim.world.insert_resource(OcclusionCulling {
+            resolution: 128,
+            min_size: 0.1,
+            max_occluders: 64,
+        });
+        assert!(!skips(&off, &sim));
     }
 }
