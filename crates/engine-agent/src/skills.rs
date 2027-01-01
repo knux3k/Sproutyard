@@ -168,7 +168,6 @@ pub const ALL: &[Skill] = &[
             "ask.md",
             "game-data.md",
             "noise.md",
-            "shared-code.md",
             "slow-systems.md",
             "time.md",
             "touch.md",

@@ -1,4 +1,4 @@
-# A game's own components and events
+# A game's own components and events, and code scripts share
 
 Data a script game shares between entities goes in declared components, not `self.state`:
 they are checked, `engine.query` and `observe_query` find them, and they show in saves and
@@ -27,3 +27,13 @@ event of that kind, from `engine.emit` or the engine (`collision_started`, `soun
 
 Values cross as JSON text, slower than engine components: a field read every tick by
 thousands of entities belongs in a job.
+
+## Shared code between scripts
+
+Put code several scripts use in a helper file and import it with a relative path:
+`import { clamp } from "../lib/math";` (`.ts` optional). Imports stay inside the project
+(the folder with `marionette.json`); no packages, no `import()`. Each file loads once per
+world, so a top-level `let` in a helper is shared by every script and is not saved: it is
+reported as `script.module_state`. Refusals: `script.import_missing`,
+`script.import_outside`, `script.import_bare`, `script.import_dynamic`. `script_reload`
+lists the `changed` files and the scripts they `reached`.

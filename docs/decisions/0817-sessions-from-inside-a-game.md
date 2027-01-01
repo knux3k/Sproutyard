@@ -34,8 +34,9 @@ run. A game could not host, join by code, leave or follow a new host from its ow
   as `{setting:session.code}`; like the settings' labels they are in no hash.
 - `engine-sdk` exports these names under its feature `netplay`, and `examples/session-game` is a game
   written on them alone.
-- The skill page `sessions.md` takes the skills' listing to 18,124 bytes: its ceiling goes from 18,000
-  to 19,000 (an entry is about 130 bytes; the page is read only when asked for).
+- The skill page `sessions.md` took the skills' listing 124 bytes past its ceiling of 18,000. The
+  ceiling stays: the smallest page, on imports between scripts (598 bytes), moved into the
+  `game-data.md` page of the same skill, whose line in the skill names it.
 
 ## Why not
 
