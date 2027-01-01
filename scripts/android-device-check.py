@@ -44,6 +44,21 @@ def install(app, app_id):
         subprocess.run([*tool, "install-apks", f"--apks={apks}"], check=True, timeout=600)
 
 
+def settle():
+    """Waits out the work a fresh boot still does. Started into it, the game was among the apps
+    Android killed for memory: an Android 16 emulator a minute after boot, at a load of 34."""
+    adb("shell", "am", "wait-for-broadcast-idle", check=False)
+    # The emulator has 2 cores. A slow runner may never get this quiet, so the wait ends anyway
+    # and the check says for itself what it saw.
+    deadline = time.monotonic() + 5 * 60
+    while True:
+        load = adb("shell", "cat", "/proc/loadavg", check=False).stdout.decode().split()
+        if (load and float(load[0]) < 4) or time.monotonic() > deadline:
+            break
+        time.sleep(5)
+    print("settled: load average", " ".join(load[:3]))
+
+
 def ask_check(app_id, ticks):
     """Leaves a request for a device check in the app's folder and clears the last one's files."""
     request = json.dumps({"ticks": ticks}).encode()
@@ -176,6 +191,7 @@ def check_device(log):
     manifest = json.loads((package / "game.package.json").read_text())
     app_id = manifest["android_id"]
     want_hash = json.loads(desktop.read_text())["state_hash"]
+    settle()
     install(package / manifest["binary"], app_id)
     page = adb("shell", "getconf", "PAGE_SIZE", check=False).stdout.decode().strip()
     sdk = adb("shell", "getprop", "ro.build.version.sdk", check=False).stdout.decode().strip()
