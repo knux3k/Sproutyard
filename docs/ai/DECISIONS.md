@@ -145,4 +145,5 @@ Numbers (decision 0330):
 | 0966 | Drawn fluid chunks and fine tiles of a flat field share the heights of their rims, held or not; a tile hangs a skirt only where it cannot meet the coarse water | accepted |
 | 0967 | A body a stream drags along its bed stays awake however slowly it goes (over 5 mm/s); corrects 0895 | accepted |
 | 0996 | Release 0.9.1: version bump, dated changelog section, the owner tags a green main commit and publishes the draft | accepted |
+| 1000 | Renderer: the game mesh sync is skipped while the mesh store, model cache, occlusion setting and drawn names are unchanged | accepted |
 | 0994 | `// @own_material`: a game shader that makes the whole material starts from the instance's numbers, reads none of the material's images and is not cut by its alpha cutoff, so hidden pixels cost little | accepted |
