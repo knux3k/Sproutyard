@@ -52,6 +52,13 @@ def ask_check(app_id, ticks):
 
 def starts_again(app_id, activity):
     """True when the closed game starts and plays once more."""
+    # A closed game's process ends by itself about half a second later (decision 0992), and a
+    # start before that is handed to the ending process, which cannot open a second event loop.
+    # A process that never ends fails below, as before.
+    asked = time.monotonic()
+    while pid_of(app_id) and time.monotonic() - asked < 30:
+        time.sleep(0.2)
+    print(f"its process ended: {not pid_of(app_id)}, after {time.monotonic() - asked:.1f} s")
     ask_check(app_id, 30)
     adb("shell", "am", "start", "-n", activity)
     deadline = time.monotonic() + 5 * 60
