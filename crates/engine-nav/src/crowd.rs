@@ -949,7 +949,10 @@ fn crowd_tick(world: &mut World) {
     let entities = route::entity_points(world, &wanted);
     update_graphs(&nav, &mut cw, &changed, &specs, tick, &route_settings, &jobs);
 
-    let gaits = world.get_resource::<CrowdGaits>().filter(|g| !g.0.is_empty()).cloned(); // a few shared handles
+    let gaits = world
+        .get_resource::<CrowdGaits>()
+        .filter(|g| !g.0.is_empty())
+        .cloned(); // a few shared handles
     let mut log: Vec<(u64, &'static str, serde_json::Value)> = Vec::new();
     for (id, c) in &specs {
         let Some(rt) = cw.crowds.get_mut(id) else {
@@ -1628,10 +1631,15 @@ fn stride(s: &Surface, rt: &mut CrowdRt, c: &Crowd, gaits: Option<&CrowdGaits>, 
             continue;
         }
         // Rows the tick moves cover what they moved; far ones jump a pass at a time.
-        let ground = if r.band <= 1 { len(sub(r.pos, w.at)) } else { speed * dt };
+        let ground = if r.band <= 1 {
+            len(sub(r.pos, w.at))
+        } else {
+            speed * dt
+        };
         w.at = r.pos;
         let body = rt.bodies.get(&(i as u32)).copied().unwrap_or(0);
-        w.clock.advance(legs.of(body), legs.weight, 1.0, ground, heading, dt);
+        w.clock
+            .advance(legs.of(body), legs.weight, 1.0, ground, heading, dt);
     }
 }
 
@@ -3228,10 +3236,14 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
             let walk = gaits
                 .and_then(|g| g.0.get(&draw))
                 .zip(rt.strides.get(i).filter(|w| w.on && pose.is_none()));
-            let told = rt.walks.get(&(i as u32)).copied().unwrap_or_else(|| CrowdRowWalk {
-                arms: walk.map_or(0.0, |(legs, _)| legs.arms_at(legs.of(body).stance)),
-                ..CrowdRowWalk::default()
-            });
+            let told = rt
+                .walks
+                .get(&(i as u32))
+                .copied()
+                .unwrap_or_else(|| CrowdRowWalk {
+                    arms: walk.map_or(0.0, |(legs, _)| legs.arms_at(legs.of(body).stance)),
+                    ..CrowdRowWalk::default()
+                });
             // A posed row shows its clip at the clip's own speed, whatever its feet do.
             let (clip, yaw_degrees, rate) = match pose {
                 Some(p) => (p.clip, p.yaw_degrees, 1.0),

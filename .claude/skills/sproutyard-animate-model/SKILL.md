@@ -64,7 +64,7 @@ lean, flinch: `hands-react.md`. Ragdolls, springy hair: `ragdoll.md`.
 
 ## Footsteps and root motion
 
-Events at clip moments (`onAnimEvent`) and walks that move the entity: page `events.md`.
+Events at clip moments (`onAnimEvent`), walks that move the entity: `events.md`.
 
 ## Cutscenes and scripted sequences
 
@@ -74,8 +74,8 @@ Clips, path moves, camera cuts and blends, sounds, events and captions over time
 
 ## Crowds
 
-Thousands of animated copies drawn from a baked pose image (`anim_bake_crowd`, `CrowdDraw`):
-page `crowd.md`.
+Thousands of copies drawn from a baked pose image (`anim_bake_crowd`, `CrowdDraw`):
+`crowd.md`; stepping without clips: `crowd-walk.md`.
 
 ## Checks
 

@@ -454,6 +454,16 @@ Rust type: `engine_core::spatial::CrowdFarMesh`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 
+### `CrowdGait`
+
+Put beside a [`CrowdDraw`] whose bake was made with `gait` (decision 0838): its navigation rows step their own legs, at the length and stance of each one's body, and play their idle clip on the rest. Copies that game code adds do the same with `CrowdCopy::walk`.
+
+Rust type: `engine_core::spatial::CrowdGait`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `arms` | number | yes | How much the front legs of an upright body, its arms, follow the clip, 0 (they swing with the stride) to 1. Less the more the front legs carry; `set_row_walk` overrides it by row. |
+
 ### `CrowdLooks`
 
 Put beside a [`CrowdDraw`] to say what its copies' look values mean (decision 0824): which of the model's parts (glTF node names) take a copy's second colour, the parts each bit of a copy's hide mask hides, and the patches a copy may wear. Without it, a copy draws only its fade; its second colour, patch and hide mask are ignored.

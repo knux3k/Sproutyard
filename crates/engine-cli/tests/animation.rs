@@ -637,6 +637,129 @@ fn knight_crowd_renders_the_same_twice_and_matches_the_reference() {
     assert!(within_reference_tolerance(&d), "knight-crowd.png: {d:?}");
 }
 
+// ---- Copies that step their own legs (ANI-16, decision 0838) ----
+
+#[test]
+fn the_walking_knights_bake_is_current() {
+    let dir = crowd_project("walk-bake");
+    let mut a = Agent::new(dir.clone(), false);
+    let args = json!({
+        "asset": "assets/knight.glb",
+        "out": "assets/knight-walk.crowd",
+        "clips": [
+            "Idle"
+        ],
+        "channels": [
+            {
+                "name": "legs",
+                "kind": "length",
+                "bones": [
+                    "upperleg.l",
+                    "lowerleg.l",
+                    "upperleg.r",
+                    "lowerleg.r"
+                ],
+                "min": 0.5,
+                "max": 2.0
+            }
+        ],
+        "gait": {
+            "legs": [
+                {
+                    "bones": [
+                        "upperarm.l",
+                        "lowerarm.l",
+                        "hand.l"
+                    ],
+                    "pair": 0,
+                    "side": -1
+                },
+                {
+                    "bones": [
+                        "upperarm.r",
+                        "lowerarm.r",
+                        "hand.r"
+                    ],
+                    "pair": 0,
+                    "side": 1
+                },
+                {
+                    "bones": [
+                        "upperleg.l",
+                        "lowerleg.l",
+                        "foot.l"
+                    ],
+                    "pair": 1,
+                    "side": -1
+                },
+                {
+                    "bones": [
+                        "upperleg.r",
+                        "lowerleg.r",
+                        "foot.r"
+                    ],
+                    "pair": 1,
+                    "side": 1
+                }
+            ],
+            "hips": "hips",
+            "spine": "spine",
+            "stance": 1.0,
+            "weight": 0.4,
+            "stances": [
+                0.0,
+                1.0
+            ]
+        }
+    });
+    let r = call(&mut a, "anim_bake_crowd", args);
+    let names: Vec<&str> = r["clips"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c["name"].as_str())
+        .collect();
+    // The steps themselves need no frames; these short cycles are for the far cards.
+    assert_eq!(
+        names,
+        [
+            "Idle",
+            "gait.stand@0",
+            "gait.walk@0",
+            "gait.run@0",
+            "gait.stand@1",
+            "gait.walk@1",
+            "gait.run@1"
+        ]
+    );
+    let written = std::fs::read(dir.join("assets/knight-walk.crowd")).unwrap();
+    let committed = std::fs::read(repo().join("examples/assets/knight-walk.crowd")).unwrap();
+    assert!(
+        written == committed,
+        "bake again with these arguments and commit the file"
+    );
+}
+
+#[test]
+fn walking_knights_render_the_same_twice_and_match_the_reference() {
+    let Some(gpu) = gpu() else { return };
+    let scene = repo().join("examples/crowd-walk.scene.json");
+    let size = (480, 270);
+    let (img, stats) = render(&gpu, &scene, 90, size);
+    let (again, _) = render(&gpu, &scene, 90, size);
+    assert!(img == again, "two renders differ");
+    // Every level in one draw a part, however many bodies: 15 parts near and mid, the cards,
+    // the ground, and each again in every shadow pass.
+    assert!(stats.draw_calls <= 160, "{stats:?}");
+    let reference = repo().join("examples/reference/crowd-walk.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(size.0, size.1, &img)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    let d = diff(&img, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "crowd-walk.png: {d:?}");
+}
+
 /// One knight running at `distance` metres, the camera's view narrowed to keep it the same
 /// size, with the crowd's level edges at `near` and `mid`; far copies as the far mesh when
 /// `far_mesh`, else as image cards.

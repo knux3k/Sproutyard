@@ -80,7 +80,12 @@ pub(crate) fn pack(body: &BodyBake) -> (Vec<[u32; 4]>, Layout) {
     }
     let gait = body.gait.as_ref().map_or(0, |g| {
         let at = out.len() as u32;
-        out.push([g.legs.len() as u32, g.hips, g.spine.unwrap_or(u32::MAX), g.front()]);
+        out.push([
+            g.legs.len() as u32,
+            g.hips,
+            g.spine.unwrap_or(u32::MAX),
+            g.front(),
+        ]);
         out.push([f(g.forward[0]), f(g.forward[1]), f(g.forward[2]), 0]);
         for l in &g.legs {
             let [a, b, c] = l.nodes;
@@ -543,7 +548,12 @@ mod tests {
             depth: 0.0,
             nodes,
         };
-        let long = |from: usize| legs[from..from + 2].iter().flat_map(|l| l.nodes[..2].to_vec()).collect();
+        let long = |from: usize| {
+            legs[from..from + 2]
+                .iter()
+                .flat_map(|l| l.nodes[..2].to_vec())
+                .collect()
+        };
         BodyBake {
             slot_node: (0..n as u32).collect(),
             slot_bind: vec![translate(-0.5); n],
@@ -574,7 +584,7 @@ mod tests {
         bodies.runs.push(("it".into(), 0..count));
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
         let pipes = crate::pipeline_maker::PipelineMaker::new(device);
-        bodies.dispatch(&pipes, queue, |_| Some(&gbody), &mut encoder);
+        bodies.dispatch(&pipes, queue, |_| Some(&gbody), None, &mut encoder);
         let bytes = bake.slot_node.len() as u64 * u64::from(count) * ENTRY_BYTES;
         let read = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
@@ -649,7 +659,14 @@ mod tests {
                 want.push(pose(&bake, [0, 1, 0, 0], [f(0.19), 0.0, 0.0], &records[b]));
             } else {
                 jobs.push(job.walking(&w));
-                want.push(walk_pose(&bake, gait, [0, 1, 0, 0], [f(0.19), 0.0, 0.0], &records[b], &w));
+                want.push(walk_pose(
+                    &bake,
+                    gait,
+                    [0, 1, 0, 0],
+                    [f(0.19), 0.0, 0.0],
+                    &records[b],
+                    &w,
+                ));
             }
         }
         let got = shaped(&gpu, &bake, &table, jobs);
@@ -667,7 +684,12 @@ mod tests {
             }
         }
         println!("largest difference {} (copy {})", worst.0, worst.1);
-        assert!(worst.0 < 1e-3, "GPU and CPU walks differ by {} in copy {}", worst.0, worst.1);
+        assert!(
+            worst.0 < 1e-3,
+            "GPU and CPU walks differ by {} in copy {}",
+            worst.0,
+            worst.1
+        );
     }
 
     #[test]
@@ -741,6 +763,7 @@ mod tests {
             &crate::pipeline_maker::PipelineMaker::new(device),
             queue,
             |_| Some(&gbody),
+            None,
             &mut encoder,
         );
         let bytes = u64::from(slots) * cases.len() as u64 * ENTRY_BYTES;

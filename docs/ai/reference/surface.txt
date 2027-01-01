@@ -388,6 +388,8 @@ component CrowdDraw.near: number
 component CrowdDraw.shadows: boolean
 component CrowdDraw: fields
 component CrowdFarMesh: fields
+component CrowdGait.arms: number
+component CrowdGait: fields
 component CrowdLooks.hide_parts: array of string
 component CrowdLooks.patch_count: integer
 component CrowdLooks.patches: string
@@ -1460,6 +1462,7 @@ error components.parse
 error components.shadows
 error components.shape
 error components.type
+error crowd.gait_no_legs
 error crowd.parts_unusable
 error docs.stale
 error docs.surface_break
@@ -1836,6 +1839,7 @@ op anim_bake_crowd in.channels?: array of ChannelInput
 op anim_bake_crowd in.clips?: array of string
 op anim_bake_crowd in.far?: number | null
 op anim_bake_crowd in.fps?: number | null
+op anim_bake_crowd in.gait?: GaitInput | null
 op anim_bake_crowd in.mid?: number | null
 op anim_bake_crowd in.out?: string | null
 op anim_bake_crowd out.body: BodyInfo | null

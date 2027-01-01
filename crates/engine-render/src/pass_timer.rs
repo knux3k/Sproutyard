@@ -69,10 +69,7 @@ impl PassTimer {
     }
 
     /// The same for a compute pass.
-    pub(crate) fn compute_writes(
-        &self,
-        label: &'static str,
-    ) -> Option<wgpu::ComputePassTimestampWrites<'_>> {
+    pub(crate) fn compute_writes(&self, label: &'static str) -> Option<wgpu::ComputePassTimestampWrites<'_>> {
         let first = self.claim(label)?;
         Some(wgpu::ComputePassTimestampWrites {
             query_set: &self.set,

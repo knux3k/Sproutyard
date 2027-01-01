@@ -88,7 +88,9 @@ impl BodyGait {
                 return Err(format!("leg {i} hangs from another leg"));
             }
             if l.rest_scale.is_nan() || l.rest_scale <= 0.0 || (dot(l.bend, l.bend) - 1.0).abs() > 1e-3 {
-                return Err(format!("leg {i}: its bend must be a direction and its scale above 0"));
+                return Err(format!(
+                    "leg {i}: its bend must be a direction and its scale above 0"
+                ));
             }
         }
         let unit = |v: f32| (0.0..=1.0).contains(&v);
@@ -376,8 +378,7 @@ fn step(body: &BodyBake, gait: &BodyGait, l: &mut ShapedLocal, w: &WalkStep) {
         if span > 1e-4 {
             let asin = |x: f32| x.clamp(-1.0, 1.0).asin();
             // Uphill the front stands higher by what the ground climbs under the body.
-            let level =
-                asin((w.crouch * (leg_front - leg_back) + ankle_front - ankle_back) / span + climb);
+            let level = asin((w.crouch * (leg_front - leg_back) + ankle_front - ankle_back) / span + climb);
             let reach = asin((0.9 * leg_front + ankle_front - high) / span + climb).max(level);
             let want = if w.stance <= 0.8 {
                 level + (reach - level) * (w.stance / 0.8)
@@ -469,7 +470,10 @@ fn step(body: &BodyBake, gait: &BodyGait, l: &mut ShapedLocal, w: &WalkStep) {
         let flat = |v: V3| sub(v, scale(u, dot(v, u)));
         let side = unit(flat(leg.bend), across(u));
         // Never quite straight: there a knee jumps centimetres for micrometres of reach.
-        let d = far.clamp((l1 - l2).abs() + 1e-5, (length * 0.999).max((l1 - l2).abs() + 1e-5));
+        let d = far.clamp(
+            (l1 - l2).abs() + 1e-5,
+            (length * 0.999).max((l1 - l2).abs() + 1e-5),
+        );
         let x = ((l1 * l1 - l2 * l2 + d * d) / (2.0 * d)).clamp(-l1, l1);
         let h = (l1 * l1 - x * x).max(0.0).sqrt();
         let knee = add(add(pa, scale(u, x)), scale(side, h));
@@ -478,7 +482,11 @@ fn step(body: &BodyBake, gait: &BodyGait, l: &mut ShapedLocal, w: &WalkStep) {
         let second = arc(unit(qrot(first, sub(pc, pb)), u), unit(sub(end, knee), u));
         // Each bone's new turn, in its parent's axes. Bones between two of them (a twist bone)
         // go along with the one above.
-        let parent = |n: usize| body.nodes[n].parent.map_or([0.0, 0.0, 0.0, 1.0], |p| g.q[p as usize]);
+        let parent = |n: usize| {
+            body.nodes[n]
+                .parent
+                .map_or([0.0, 0.0, 0.0, 1.0], |p| g.q[p as usize])
+        };
         let bent = qmul(first, delta);
         let low = qmul(second, bent);
         let foot = if hangs { delta } else { qmul(level, delta) };

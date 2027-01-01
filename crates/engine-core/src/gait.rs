@@ -311,7 +311,11 @@ mod tests {
         for _ in 0..60 {
             c.advance(&LEGS, 0.5, 1.0, 1.0 / 60.0, Some(-3.0), 1.0 / 60.0);
         }
-        assert!((c.yaw - (2.0 * std::f32::consts::PI - 3.0)).abs() < 1e-4, "{}", c.yaw);
+        assert!(
+            (c.yaw - (2.0 * std::f32::consts::PI - 3.0)).abs() < 1e-4,
+            "{}",
+            c.yaw
+        );
         let yaw = c.yaw;
         c.advance(&LEGS, 0.5, 1.0, 0.0, None, 1.0 / 60.0);
         assert_eq!(c.yaw, yaw);

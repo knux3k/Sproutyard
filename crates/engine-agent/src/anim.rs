@@ -780,9 +780,9 @@ impl GaitInput {
                     .collect(),
                 hips: self.hips.clone(),
                 spine: self.spine.clone(),
-                forward: self.forward.map_or(base.forward, |[x, y, z]| {
-                    engine_core::spatial::Vec3::new(x, y, z)
-                }),
+                forward: self
+                    .forward
+                    .map_or(base.forward, |[x, y, z]| engine_core::spatial::Vec3::new(x, y, z)),
                 stance: self.stance,
                 weight: self.weight.unwrap_or(base.weight),
                 probe: base.probe,

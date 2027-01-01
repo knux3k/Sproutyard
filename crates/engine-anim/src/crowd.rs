@@ -250,7 +250,13 @@ pub fn bake_body(
         if let Some((why, field)) = crate::gait::problem(rig, &g.gait) {
             return Err(format!("gait `{field}`: {why}"));
         }
-        for b in g.gait.legs.iter().flat_map(|l| &l.bones).chain([&g.gait.hips, &g.gait.spine]) {
+        for b in g
+            .gait
+            .legs
+            .iter()
+            .flat_map(|l| &l.bones)
+            .chain([&g.gait.hips, &g.gait.spine])
+        {
             if let Some(n) = rig.node(b) {
                 mark(n, &mut wanted);
             }
@@ -378,7 +384,11 @@ fn add_gait(
     let rest = LocalPose::rest(rig).model_space(rig);
     let back = g.legs.iter().map(|l| l.pair).max().unwrap_or(0);
     let pairs: std::collections::BTreeSet<u32> = g.legs.iter().map(|l| l.pair).collect();
-    let spine = if g.spine.is_empty() { None } else { Some(node(&g.spine)?) };
+    let spine = if g.spine.is_empty() {
+        None
+    } else {
+        Some(node(&g.spine)?)
+    };
     let mut legs = Vec::with_capacity(g.legs.len());
     for (i, l) in g.legs.iter().enumerate() {
         let [a, b, c] = l.bones.as_slice() else {
@@ -696,7 +706,10 @@ mod tests {
         let of = |prefix: &str| -> Vec<String> {
             rig.nodes
                 .iter()
-                .filter(|n| n.name.starts_with(&format!("{prefix}_up")) || n.name.starts_with(&format!("{prefix}_low")))
+                .filter(|n| {
+                    n.name.starts_with(&format!("{prefix}_up"))
+                        || n.name.starts_with(&format!("{prefix}_low"))
+                })
                 .map(|n| n.name.clone())
                 .collect()
         };
@@ -750,7 +763,12 @@ mod tests {
         let gait = body.gait.as_ref().unwrap();
         let stance = f32::from(record.stance) / 65535.0;
         let [back, front, far] = leg_measures(body, gait, record);
-        let legs = BodyLegs { back, front, far, stance };
+        let legs = BodyLegs {
+            back,
+            front,
+            far,
+            stance,
+        };
         let dt = 1.0 / 60.0;
         let mut clock = GaitClock::default();
         let mut pos = [0.0f32; 3];
@@ -774,14 +792,25 @@ mod tests {
             let (sin, cos) = yaw.sin_cos();
             pos[0] += sin * speed * dt;
             pos[2] += cos * speed * dt;
-            clock.advance(&legs, gait.weight, 1.0, speed * dt, (speed > 0.0).then_some(yaw), dt);
+            clock.advance(
+                &legs,
+                gait.weight,
+                1.0,
+                speed * dt,
+                (speed > 0.0).then_some(yaw),
+                dt,
+            );
             let w = clock.walk(&legs, gait.weight, 1.0, 0.0);
             // The slope in the model's axes.
             let s = step_of(&w, gait.weight, stance, [-sin * slope, cos * slope]);
             let m = walk_pose(body, gait, [0; 4], [0.0; 3], record, &s);
             let steady = (2.8..3.0).contains(&t) || (5.2..6.0).contains(&t) || (7.3..7.5).contains(&t);
             for (k, leg) in gait.legs.iter().enumerate() {
-                let carry = if leg.behind == 0 { 1.0 } else { engine_core::gait::front_carry(stance) };
+                let carry = if leg.behind == 0 {
+                    1.0
+                } else {
+                    engine_core::gait::front_carry(stance)
+                };
                 if carry <= 0.02 {
                     continue;
                 }
@@ -801,7 +830,8 @@ mod tests {
                     f[1] + pos[2] * slope,
                     pos[2] - f[0] * sin + f[2] * cos,
                 ];
-                let phase = (w.cycle + if leg.other { 0.5 } else { 0.0 } + s.shift * leg.behind as f32).fract();
+                let phase =
+                    (w.cycle + if leg.other { 0.5 } else { 0.0 } + s.shift * leg.behind as f32).fract();
                 if phase < s.duty * carry {
                     worst.off = worst.off.max((world[1] - world[2] * slope - leg.ankle).abs());
                     if let Some(b) = last[k] {

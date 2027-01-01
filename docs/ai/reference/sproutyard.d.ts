@@ -1501,6 +1501,12 @@ type CrowdDraw = {
 /** Put beside a [`CrowdDraw`] to draw its far copies with the far mesh instead of image cards (decision 0469). Without it, copies past `mid` are two-triangle cards from an atlas the renderer draws from the bake, cross-faded with the mid mesh just past `mid`. */
 type CrowdFarMesh = Record<string, never>;
 
+/** Put beside a [`CrowdDraw`] whose bake was made with `gait` (decision 0838): its navigation rows step their own legs, at the length and stance of each one's body, and play their idle clip on the rest. Copies that game code adds do the same with `CrowdCopy::walk`. */
+type CrowdGait = {
+  /** How much the front legs of an upright body, its arms, follow the clip, 0 (they swing with the stride) to 1. Less the more the front legs carry; `set_row_walk` overrides it by row. */
+  arms: number;
+};
+
 /** Put beside a [`CrowdDraw`] to say what its copies' look values mean (decision 0824): which of the model's parts (glTF node names) take a copy's second colour, the parts each bit of a copy's hide mask hides, and the patches a copy may wear. Without it, a copy draws only its fade; its second colour, patch and hide mask are ignored. */
 type CrowdLooks = {
   /** Up to 32 part names: bit `k` of a copy's `hide` hides the parts named here at `k`. */
@@ -5891,6 +5897,7 @@ interface Components {
   Crowd: Crowd;
   CrowdDraw: CrowdDraw;
   CrowdFarMesh: CrowdFarMesh;
+  CrowdGait: CrowdGait;
   CrowdLooks: CrowdLooks;
   CrowdMember: CrowdMember;
   CrowdMidParts: CrowdMidParts;

@@ -402,10 +402,17 @@ impl GpuBake {
         if bands.len() < 2 || copy.blend > 0.0 {
             return None;
         }
-        let above = bands.iter().position(|b| b.0 >= stance).unwrap_or(bands.len() - 1);
+        let above = bands
+            .iter()
+            .position(|b| b.0 >= stance)
+            .unwrap_or(bands.len() - 1);
         let (lo, hi) = (bands[above.saturating_sub(1)], bands[above]);
         let span = hi.0 - lo.0;
-        let k = if span > 0.0 { ((stance - lo.0) / span).clamp(0.0, 1.0) } else { 1.0 };
+        let k = if span > 0.0 {
+            ((stance - lo.0) / span).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         Some(CrowdCopy {
             clip: lo.1,
             blend_clip: hi.1,
@@ -419,9 +426,10 @@ impl GpuBake {
     /// nearest stance. `None`: as it is.
     fn by_clip(&self, copy: &CrowdCopy, stance: f32) -> Option<CrowdCopy> {
         let nearest = |clip: u32| {
-            self.bands.get(clip as usize)?.iter().min_by(|a, b| {
-                (a.0 - stance).abs().total_cmp(&(b.0 - stance).abs())
-            })
+            self.bands
+                .get(clip as usize)?
+                .iter()
+                .min_by(|a, b| (a.0 - stance).abs().total_cmp(&(b.0 - stance).abs()))
         };
         if let Some(w) = copy.walk.as_ref().filter(|_| self.legs().is_some()) {
             let rank = usize::from(w.froude > 0.003) + usize::from(w.froude > 0.9);
@@ -466,7 +474,11 @@ fn stance_bands(bake: &CrowdBake) -> Vec<Vec<(f32, u32)>> {
 }
 
 /// The stance of a copy with body `body`: the table's, or the bake's own.
-fn stance_of(bake: &GpuBake, table: Option<&std::sync::Arc<Vec<engine_core::spatial::Body>>>, body: u32) -> f32 {
+fn stance_of(
+    bake: &GpuBake,
+    table: Option<&std::sync::Arc<Vec<engine_core::spatial::Body>>>,
+    body: u32,
+) -> f32 {
     match table.and_then(|t| t.get(body as usize)).filter(|_| body != 0) {
         Some(b) => f32::from(b.stance) / 65535.0,
         None => bake.legs().map_or(0.0, |g| g.stance),

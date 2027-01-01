@@ -36,6 +36,7 @@ const SCREENS: [(f32, f32); 2] = [(1280.0, 720.0), (3840.0, 2160.0)];
 /// `tests/fixtures/lints/`.
 pub mod codes {
     pub const CAMERA_NONE: &str = "camera.none";
+    pub const CROWD_GAIT_NO_LEGS: &str = "crowd.gait_no_legs";
     pub const CROWD_PARTS_UNUSABLE: &str = "crowd.parts_unusable";
     pub const CAMERA_SEES_NOTHING: &str = "camera.sees_nothing";
     pub const FILE_MISSING: &str = "file.missing";
@@ -57,6 +58,7 @@ pub mod codes {
 pub const CODES: &[&str] = &[
     codes::CAMERA_NONE,
     codes::CAMERA_SEES_NOTHING,
+    codes::CROWD_GAIT_NO_LEGS,
     codes::CROWD_PARTS_UNUSABLE,
     codes::FILE_MISSING,
     codes::INPUT_UNBOUND_ACTION,
@@ -93,6 +95,7 @@ pub fn lint(scene: &Scene, dir: Option<&Path>) -> Vec<Diagnostic> {
         missing_files(&w, &files, &mut out);
         model_no_meshes(&w, &files, &mut out);
         crowd_parts(&w, &mut out);
+        crowd_gait(&w, &mut out);
         unbound_actions(&w, &files, &mut out);
         find_shared_name(&w, &files, &mut out);
     }
@@ -1206,6 +1209,42 @@ fn crowd_parts(w: &World, out: &mut Out) {
                 "make the library again with anim_bake_parts for the crowd's bake",
             ));
         }
+    }
+}
+
+/// A `CrowdGait` (decision 0838) that makes nothing step: no `CrowdDraw` beside it, or a bake
+/// made without `gait`.
+fn crowd_gait(w: &World, out: &mut Out) {
+    for i in w.on().take(FILE_LIMIT) {
+        if w.get(i, "CrowdGait").is_none() {
+            continue;
+        }
+        let bake = w
+            .get(i, "CrowdDraw")
+            .and_then(|d| d.get("bake"))
+            .and_then(Value::as_str);
+        let message = match (bake, w.dir) {
+            (None, _) => "CrowdGait does nothing without CrowdDraw beside it".to_string(),
+            // A missing file is another lint's to say.
+            (Some(bake), Some(dir)) if w.file(bake).is_some() => {
+                match engine_assets::crowd::load_crowd_bake(bake, dir) {
+                    Ok(b) if b.body.as_ref().is_none_or(|b| b.gait.is_none()) => {
+                        format!("`{bake}` lists no legs, so its copies play clips and do not step")
+                    }
+                    _ => continue,
+                }
+            }
+            _ => continue,
+        };
+        out.push(warn(
+            codes::CROWD_GAIT_NO_LEGS,
+            w,
+            i,
+            "CrowdGait",
+            "components/CrowdGait",
+            message,
+            "bake the crowd again with anim_bake_crowd's gait, or remove CrowdGait",
+        ));
     }
 }
 

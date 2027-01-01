@@ -86,7 +86,9 @@ pub(crate) fn update(world: &mut World) {
         .iter(world)
         .map(|(id, d, g)| (id.0, d.bake.clone(), g.arms))
         .collect();
-    let had = world.get_resource::<CrowdGaits>().is_some_and(|g| !g.0.is_empty());
+    let had = world
+        .get_resource::<CrowdGaits>()
+        .is_some_and(|g| !g.0.is_empty());
     if draws.is_empty() && !had {
         return;
     }
