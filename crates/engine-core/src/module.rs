@@ -41,7 +41,10 @@ pub trait Module: Send + Sync + 'static {
     fn name(&self) -> &'static str;
     /// Register component and resource types (they become part of the schema).
     fn register(&self, _registry: &mut Registry) {}
-    /// Add systems to the schedule, each in a [`Stage`].
+    /// Add systems to the schedule, each in a [`Stage`]. Runs for every new world, on the
+    /// thread that builds it (decision 1005), and so does the making of each system's
+    /// `Local`s: what [`Module::init`] says of threads goes for both. A `Local` is made before
+    /// [`Module::carry_over`], so it must not read what that brings.
     fn add_systems(&self, _schedule: &mut Schedule) {}
     /// Called after a scene is loaded into `world` (also after reload and restore). Build
     /// runtime state from components here. [`SceneDir`] is available.

@@ -454,3 +454,75 @@ fn a_restore_read_on_the_build_thread_is_the_same_restore() {
     b.step();
     assert!(matches!(b.take_restore_result(), Some(Ok(()))));
 }
+
+/// Notes the thread a system's `Local` is made on, and the first tick of its world.
+struct Setup {
+    made_on: Arc<Mutex<Vec<Option<String>>>>,
+}
+
+#[derive(bevy_ecs::resource::Resource)]
+struct MadeOn(Arc<Mutex<Vec<Option<String>>>>);
+
+struct Cached;
+
+impl bevy_ecs::world::FromWorld for Cached {
+    fn from_world(world: &mut World) -> Self {
+        let name = std::thread::current().name().map(str::to_string);
+        world.resource::<MadeOn>().0.lock().unwrap().push(name);
+        Self
+    }
+}
+
+fn cached_system(_cached: bevy_ecs::system::Local<Cached>) {}
+
+impl Module for Setup {
+    fn name(&self) -> &'static str {
+        "setup"
+    }
+    fn add_systems(&self, schedule: &mut bevy_ecs::schedule::Schedule) {
+        use bevy_ecs::schedule::IntoScheduleConfigs;
+        schedule.add_systems(cached_system.in_set(engine_core::Stage::Logic));
+    }
+    fn init(&self, world: &mut World) -> engine_core::Result<()> {
+        world.insert_resource(MadeOn(Arc::clone(&self.made_on)));
+        Ok(())
+    }
+}
+
+/// Decision 1005: the systems of a changed-to or restored world are set up where the world is
+/// built, once, so its first tick does not.
+#[test]
+fn a_new_worlds_systems_are_set_up_on_the_build_thread() {
+    let dir = Dir::new("schedule");
+    let next = dir.put("next.scene.json", &scene(&[3]));
+    let made_on = Arc::new(Mutex::new(Vec::new()));
+    let modules: Modules = Arc::new(vec![Box::new(Setup {
+        made_on: Arc::clone(&made_on),
+    })]);
+    let mut sim = Sim::with_modules(&scene(&[1]), None, 7, modules, dir.0.clone()).unwrap();
+    sim.hold_scene_changes(true);
+    ask(&mut sim, &next);
+    sim.step();
+    made_on.lock().unwrap().clear();
+
+    assert!(sim.begin_scene_change(None));
+    poll_until_done(&mut sim);
+    let on_build = vec![Some(BUILD_THREAD.to_string())];
+    assert_eq!(*made_on.lock().unwrap(), on_build, "a scene change");
+    let order = sim.system_order();
+    assert!(!order.is_empty(), "the run order is known before the first tick");
+    sim.step();
+    assert_eq!(
+        *made_on.lock().unwrap(),
+        on_build,
+        "the first tick made nothing again"
+    );
+    assert_eq!(sim.system_order(), order);
+
+    let snap = Arc::new(sim.save_state());
+    made_on.lock().unwrap().clear();
+    sim.begin_restore(snap);
+    poll_until_done(&mut sim);
+    sim.step();
+    assert_eq!(*made_on.lock().unwrap(), on_build, "a restore");
+}

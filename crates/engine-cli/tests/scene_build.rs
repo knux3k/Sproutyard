@@ -101,3 +101,53 @@ fn an_action_queued_during_a_build_reaches_the_new_world_at_its_tick() {
     }
     assert_eq!(results[0], results[1]);
 }
+
+/// Times what the thread that ticks still does for a new world: putting it in place and its
+/// first ticks. By hand, in a release build:
+/// `cargo test --release -p engine-cli --test scene_build -- --ignored --nocapture cost_of`.
+#[test]
+#[ignore = "prints timings"]
+fn cost_of_a_new_worlds_first_ticks() {
+    for scene in [
+        "examples/levels/level2.scene.json",
+        "examples/round-world/whole.scene.json",
+        "examples/fluid-terrain.scene.json",
+        "examples/fluid-valley.scene.json",
+        "examples/weather-water.scene.json",
+    ] {
+        let mut rows = Vec::new();
+        for _ in 0..7 {
+            let mut sim: Sim = engine::load_file(&root().join(LEVEL1), LEVEL1, 1).unwrap();
+            sim.hold_scene_changes(true);
+            sim.run(3);
+            let path = root().join(scene).canonicalize().unwrap();
+            sim.world.insert_resource(engine_core::module::SceneChange {
+                path: path.to_string_lossy().into(),
+            });
+            sim.step();
+            assert!(sim.begin_scene_change(None));
+            let mut row = Vec::new();
+            while row.is_empty() {
+                std::thread::sleep(Duration::from_millis(1));
+                let start = Instant::now();
+                if sim.poll_build().is_some() {
+                    row.push(start.elapsed().as_secs_f64() * 1e3);
+                }
+            }
+            for _ in 0..5 {
+                let start = Instant::now();
+                sim.step();
+                row.push(start.elapsed().as_secs_f64() * 1e3);
+            }
+            rows.push(row);
+        }
+        let mid: Vec<String> = (0..6)
+            .map(|i| {
+                let mut v: Vec<f64> = rows.iter().map(|r| r[i]).collect();
+                v.sort_by(f64::total_cmp);
+                format!("{:.2}", v[v.len() / 2])
+            })
+            .collect();
+        println!("{scene}: in place, ticks 1 to 5 (median ms): {}", mid.join(" "));
+    }
+}
