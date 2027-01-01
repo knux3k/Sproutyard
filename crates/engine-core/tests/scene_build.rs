@@ -526,3 +526,130 @@ fn a_new_worlds_systems_are_set_up_on_the_build_thread() {
     sim.step();
     assert_eq!(*made_on.lock().unwrap(), on_build, "a restore");
 }
+
+/// One run of a system: its name, the marks it sees changed and added, and whether the carried
+/// resource looks changed.
+type Run = (&'static str, usize, usize, bool);
+
+/// Counts what each run of two systems sees as changed, and carries an entity and a resource
+/// into the next world.
+struct Changes {
+    seen: Arc<Mutex<Vec<Run>>>,
+}
+
+#[derive(bevy_ecs::component::Component)]
+struct Mark;
+
+#[derive(bevy_ecs::resource::Resource)]
+struct Carried;
+
+#[derive(bevy_ecs::resource::Resource)]
+struct Log(Arc<Mutex<Vec<Run>>>);
+
+fn count_changes(
+    changed: bevy_ecs::system::Query<(), bevy_ecs::query::Changed<Mark>>,
+    added: bevy_ecs::system::Query<(), bevy_ecs::query::Added<Mark>>,
+    carried: Option<bevy_ecs::system::Res<Carried>>,
+    seen: bevy_ecs::system::Res<Log>,
+) {
+    use bevy_ecs::change_detection::DetectChanges;
+    let resource = carried.is_some_and(|c| c.is_changed());
+    let row = ("system", changed.iter().count(), added.iter().count(), resource);
+    seen.0.lock().unwrap().push(row);
+}
+
+/// The same from a system that has the whole world.
+fn count_changes_exclusive(
+    world: &mut World,
+    changed: &mut bevy_ecs::query::QueryState<(), bevy_ecs::query::Changed<Mark>>,
+    added: &mut bevy_ecs::query::QueryState<(), bevy_ecs::query::Added<Mark>>,
+) {
+    use bevy_ecs::change_detection::DetectChanges;
+    let resource = world
+        .get_resource_ref::<Carried>()
+        .is_some_and(|c| c.is_changed());
+    let row = (
+        "exclusive",
+        changed.iter(world).count(),
+        added.iter(world).count(),
+        resource,
+    );
+    world.resource::<Log>().0.lock().unwrap().push(row);
+}
+
+impl Module for Changes {
+    fn name(&self) -> &'static str {
+        "changes"
+    }
+    fn add_systems(&self, schedule: &mut bevy_ecs::schedule::Schedule) {
+        use bevy_ecs::schedule::IntoScheduleConfigs;
+        schedule.add_systems(
+            (count_changes, count_changes_exclusive)
+                .chain()
+                .in_set(engine_core::Stage::Logic),
+        );
+    }
+    fn init(&self, world: &mut World) -> engine_core::Result<()> {
+        world.insert_resource(Log(Arc::clone(&self.seen)));
+        world.spawn(Mark);
+        world.spawn(Mark);
+        Ok(())
+    }
+    fn carry_over(&self, _old: &mut World, new: &mut World) {
+        new.spawn(Mark);
+        new.insert_resource(Carried);
+    }
+}
+
+/// Decision 1005: setting a system up ahead does not run it, and its first run still sees all
+/// there is as changed, with what `carry_over` put in after the setup. The run after sees
+/// nothing. A change made on this thread, which sets nothing up ahead, gives the same.
+#[test]
+fn a_first_run_sees_everything_as_changed() {
+    let dir = Dir::new("changes");
+    let next = dir.put("next.scene.json", &scene(&[3]));
+    for ahead in [true, false] {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let modules: Modules = Arc::new(vec![Box::new(Changes {
+            seen: Arc::clone(&seen),
+        })]);
+        let mut sim = Sim::with_modules(&scene(&[1]), None, 7, modules, dir.0.clone()).unwrap();
+        sim.hold_scene_changes(ahead);
+        ask(&mut sim, &next);
+        sim.step();
+        seen.lock().unwrap().clear();
+        if ahead {
+            assert!(sim.begin_scene_change(None));
+            poll_until_done(&mut sim);
+        }
+        assert!(
+            seen.lock().unwrap().is_empty(),
+            "nothing ran before the first tick"
+        );
+        sim.run(2);
+        let all = [("system", 3, 3, true), ("exclusive", 3, 3, true)];
+        let none = [("system", 0, 0, false), ("exclusive", 0, 0, false)];
+        let expected = [all, none].concat();
+        assert_eq!(*seen.lock().unwrap(), expected, "a scene change, ahead: {ahead}");
+
+        let snap = Arc::new(sim.save_state());
+        seen.lock().unwrap().clear();
+        if ahead {
+            sim.begin_restore(snap);
+            poll_until_done(&mut sim);
+        } else {
+            sim.restore(&snap).unwrap();
+        }
+        assert!(
+            seen.lock().unwrap().is_empty(),
+            "nothing ran before the first tick"
+        );
+        sim.run(2);
+        let all = [("system", 2, 2, false), ("exclusive", 2, 2, false)];
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [all, none].concat(),
+            "a restore, ahead: {ahead}"
+        );
+    }
+}

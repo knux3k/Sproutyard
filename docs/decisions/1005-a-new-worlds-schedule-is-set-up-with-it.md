@@ -21,6 +21,10 @@ loading card goes.
 - `Module::add_systems` and the making of systems' `Local`s run on the build thread, like `init`:
   nothing in them may be bound to a thread. They also run before `carry_over`, so a `Local` that
   reads the world while it is made does not see what is carried. No engine system does.
+- No system runs at the setup. Setting a system up puts its last run as far back as change
+  detection reaches, so its first run, in the first tick, still sees everything as changed, with
+  what `carry_over` put in after the setup. Nothing adds a system later, so the setup is not
+  done again.
 - A schedule that cannot be set up is left to the first tick, which fails with the same message
   as before.
 
@@ -42,6 +46,8 @@ Of about 2.2 ms moved, making the schedule is 0.4, the systems' parameters 0.15 
 
 ## Checks
 
-`engine-core` `tests/scene_build.rs`: `a_new_worlds_systems_are_set_up_on_the_build_thread`, and
-the same hashes, events and recordings built on either thread (there and in `engine-cli`).
+`engine-core` `tests/scene_build.rs`: `a_new_worlds_systems_are_set_up_on_the_build_thread`,
+`a_first_run_sees_everything_as_changed` (ordinary and exclusive systems, a scene change and a
+restore, ahead and in place), and the same hashes, events and recordings built on either thread
+(there and in `engine-cli`).
 No `unsafe`.
