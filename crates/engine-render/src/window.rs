@@ -843,7 +843,7 @@ impl App<'_> {
         }
 
         // Blended between the last two ticks under `FrameInterpolation` (decision 0410).
-        let mut frame = self.pace.extract(&self.sim.world);
+        let mut frame = self.pace.extract_for(&self.sim.world, self.opts.camera);
         self.pacing.apply(&mut frame);
         if self.overlay {
             let numbers = crate::dev_overlay::OverlayNumbers {

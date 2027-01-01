@@ -55,7 +55,7 @@ pub struct CrowdFrame {
 /// `CrowdDraw` are dropped.
 pub(crate) fn extract(
     world: &bevy_ecs::world::World,
-    cameras: &[CameraData],
+    camera: Option<&CameraData>,
     alpha: f32,
     out: &mut Vec<CrowdFrame>,
 ) {
@@ -106,7 +106,7 @@ pub(crate) fn extract(
     let Some(hooks) = world.get_resource::<CrowdDrawHooks>() else {
         return;
     };
-    let camera = cameras.first().map(|c| c.world);
+    let camera = camera.map(|c| c.world);
     let context = BulkDrawContext {
         alpha,
         eye: camera.map(|m| m.w_axis.truncate().to_array()),
@@ -1128,7 +1128,7 @@ pub(super) fn prepare(
         .bodies
         .upload_records(&shared.device, &shared.queue, frame.bodies.as_ref());
     let table = frame.bodies.as_ref().map(|(_, list)| list);
-    let eye = frame.cameras.first().map(|c| c.world.w_axis.truncate());
+    let eye = frame.eye_camera().map(|c| c.world.w_axis.truncate());
     for (ci, c) in frame.crowds.iter().enumerate() {
         crowds.frame_bakes.push(c.bake.clone());
         let looks = crowds
