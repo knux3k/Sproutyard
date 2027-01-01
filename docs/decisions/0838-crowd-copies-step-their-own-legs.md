@@ -35,6 +35,12 @@ copy plays clips, and a clip fits one leg length at one pace.
   nothing) or by row (`set_row_walk`). The pose depends only on these, so a copy can be drawn
   at any moment in any order. A jump faster than legs go counts as no ground covered.
 - Strides and row settings are presentation: not hashed, not saved.
+- An upright body stands at 80 degrees (0836) or, new here and in `AnimGait`, as straight as its
+  clip does if that is straighter. So the arms of a clip stay where the clip has them beside the
+  body, and only go up and down with the hips.
+- `engine_anim::crowd::copy_bone` gives where any bone of a drawn copy is in the world, from the
+  numbers the near copy is drawn with, for a tool or a hat a game draws itself. It poses one
+  skeleton on the CPU a call.
 - `AnimGait` shares the gait table, which moved to `engine_core::gait`. Its knees could bend
   the wrong way when a leg was straight; they now bend as at rest, or, where the rest leg is
   straight, back legs forward and front legs back.
@@ -42,8 +48,18 @@ copy plays clips, and a clip fits one leg length at one pace.
 ## Measured and not
 
 - Feet (test, legs 0.3 to 1.2 m, stances 0 to 1, level and sloped ground): at a steady pace a
-  planted foot moves at most 0.35 mm a tick; `AnimGait` moves it 0. While pace, turn or gait
-  changes, up to 2.6 cm a tick for a 0.6 m leg, since no copy remembers where its foot was.
+  planted foot moves at most 0.35 mm a tick; `AnimGait` moves it 0.
+- While the pace or gait changes planted feet slide, since no copy remembers where its foot was.
+  Worst run (stand to run to stand, 0.6 m legs): upright 1.2 cm a tick, on all fours 2.6 cm, for
+  about 20 ticks around each change between walk, trot and run, most in a hard stop; one foot
+  slid 7 cm in one step upright and 23 cm on all fours, where the pairs change their order.
+- Tried against it: easing the pace half as fast (upright 1.0 cm a tick, all fours 2.5 cm, for
+  longer) and letting the cycle make up for the stride's change (0.9 and 3.0 cm). Neither is
+  worth it. A copy whose feet are looked at closely becomes a full character (ANI-17).
+- A hand that follows the clip (the knight, walking at 0.86 m/s): it goes up and down by 2 mm
+  about its standing place, and not sideways or forward. Standing, it is 9 mm above the clip's
+  place, which is the height the walk stands at; a body with other leg lengths stands higher or
+  lower by the difference.
 - CPU, 500 rows, release, cloud container: tick 1.45 to 1.72 ms, frame extract 0.29 to 0.35
   ms. 5,000 rows: tick 4.5 to 4.7 ms, extract 1.0 to 1.3 ms. Measured.
 - The pass on a software driver: 2.2 to 2.8 ms for the 500 of the example, 14.2 to 14.8 ms for

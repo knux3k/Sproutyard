@@ -56,4 +56,7 @@ lists legs lets the GPU step each copy's for its own body, pace and stance.
    faces; not saved). Your own hook's copies: keep an `engine_core::gait::GaitClock` each, call
    `advance` every tick, put what `walk` returns in `CrowdCopy.walk`.
 
-Never hashed or saved. Copies past `mid` play baked cycles: keep `mid` past where feet show.
+To draw a tool in a copy's hand, ask `engine_anim::crowd::copy_bone` where it is (`bone` finds it
+by name); with `arms` 1 it keeps the clip's place beside the body, at the height the body stands.
+
+Never hashed or saved. Feet slide for a third of a second when a copy changes gait. Copies past `mid` play baked cycles: keep `mid` past where feet show.
