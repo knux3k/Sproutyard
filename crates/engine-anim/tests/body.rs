@@ -451,6 +451,7 @@ fn a_character_takes_over_from_a_walking_copy_without_a_jump() {
             0.0,
             0.0,
         ),
+        ("short on all fours", &[("legs", 0.7)], 0.0, 1.0, 1.0, 0.9, 0.0),
         (
             "half up",
             &[("legs", 1.1), ("arms", 1.9)],

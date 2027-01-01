@@ -93,6 +93,20 @@ pub(crate) fn ops() -> Vec<Op> {
             body_set,
         ),
         op(
+            "body_pick",
+            "The part of full character `id` (a BodyCharacter) under a ray (`from`, `way`), or \
+             nearest `from` without `way`, within `most` metres (10): place, layer, variant.",
+            false,
+            body_pick,
+        ),
+        op(
+            "body_ease",
+            "Hold `parts` of full character `id` off its body (at most 16; none: all go back). \
+             Looks only.",
+            true,
+            body_ease,
+        ),
+        op(
             "anim_graph_check",
             "Check an animation graph (`*.animgraph.json`): `file` (from the project root; \
              `asset`: a model whose clips it must name) or the AnimGraph of entity `id` in \
@@ -1340,6 +1354,129 @@ fn body_set(agent: &mut Agent, input: BodySetInput) -> Result<BodySetOutput, Err
         index: input.index,
         bytes: bytes[..last].to_vec(),
     })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct BodyPickInput {
+    #[serde(flatten)]
+    pub target: WorldTarget,
+    pub id: u64,
+    pub from: [f32; 3],
+    pub way: Option<[f32; 3]>,
+    pub most: Option<f32>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct BodyPickOutput {
+    pub part: Option<PickedPart>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct PickedPart {
+    pub place: String,
+    /// 0 the body's own, 1 worn under, 2 worn over.
+    pub layer: u32,
+    /// The byte the body has there (`body_set` `parts`) and its variant's name (0: surface).
+    pub byte: u8,
+    pub variant: String,
+    pub distance: f32,
+    pub point: [f32; 3],
+    pub normal: [f32; 3],
+}
+
+fn body_pick(agent: &mut Agent, input: BodyPickInput) -> Result<BodyPickOutput, Errors> {
+    with_world(agent, &input.target, |_, sim, _| {
+        let world = &mut sim.world;
+        let e = entity_of(world, input.id)?;
+        let v = |p: [f32; 3]| engine_core::spatial::Vec3::new(p[0], p[1], p[2]);
+        let (from, most) = (v(input.from), input.most.unwrap_or(10.0));
+        let found = match input.way {
+            Some(way) => engine_anim::body_pick::body_part_at(world, e, from, v(way), most),
+            None => engine_anim::body_pick::body_part_near(world, e, from, most),
+        };
+        let found =
+            found.map_err(|m| Errors::from(Diagnostic::error(codes::BAD_INPUT, m).entity(input.id)))?;
+        let a = |v: engine_core::spatial::Vec3| [v.x, v.y, v.z];
+        Ok(BodyPickOutput {
+            part: found.map(|p| PickedPart {
+                point: a(p.point),
+                normal: a(p.normal),
+                place: p.place,
+                layer: p.layer,
+                byte: p.byte,
+                variant: p.variant,
+                distance: p.distance,
+            }),
+        })
+    })
+}
+
+/// The entity with scene id `id`.
+fn entity_of(world: &mut bevy_ecs::world::World, id: u64) -> Result<bevy_ecs::entity::Entity, Errors> {
+    let mut q = world.query::<(bevy_ecs::entity::Entity, &engine_core::scene::SceneId)>();
+    let found = q.iter(world).find(|(_, s)| s.0 == id).map(|(e, _)| e);
+    found.ok_or_else(|| {
+        Errors::from(Diagnostic::error(codes::NO_ENTITY, format!("no entity {id}")).entity(id))
+    })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct BodyEaseInput {
+    pub session: String,
+    pub id: u64,
+    #[serde(default)]
+    pub parts: Vec<HeldPart>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct HeldPart {
+    pub place: String,
+    /// 0 the body's own (default), 1 worn under, 2 worn over.
+    #[serde(default)]
+    pub layer: u32,
+    /// Metres out of the body.
+    #[serde(default)]
+    pub lift: f32,
+    /// Metres from there in the world.
+    #[serde(default)]
+    pub shift: [f32; 3],
+    /// How strongly its edges shine, 0 to 1.
+    #[serde(default)]
+    pub mark: f32,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct BodyEaseOutput {
+    pub held: usize,
+}
+
+fn body_ease(agent: &mut Agent, input: BodyEaseInput) -> Result<BodyEaseOutput, Errors> {
+    crate::edit::load_pending(agent, &input.session)?;
+    let s = crate::session::get_mut(agent, &input.session)?;
+    let e = entity_of(&mut s.sim.world, input.id)?;
+    let bad = |m: String| Errors::from(Diagnostic::error(codes::BAD_INPUT, m).entity(input.id));
+    if s.sim
+        .world
+        .get::<engine_core::spatial::BodyCharacter>(e)
+        .is_none()
+    {
+        return Err(bad("it has no BodyCharacter".into()));
+    }
+    let held = input.parts.len();
+    let parts = input.parts.into_iter().map(|p| engine_core::spatial::EasedPart {
+        place: p.place,
+        layer: p.layer,
+        lift: p.lift,
+        shift: engine_core::spatial::Vec3::new(p.shift[0], p.shift[1], p.shift[2]),
+        mark: p.mark,
+    });
+    s.sim
+        .world
+        .get_resource_or_insert_with(engine_core::spatial::EasedParts::default)
+        .set(input.id, parts.collect())
+        .map_err(bad)?;
+    s.log("edit", format!("body parts held off {}", input.id));
+    Ok(BodyEaseOutput { held })
 }
 
 #[derive(Deserialize, JsonSchema)]
