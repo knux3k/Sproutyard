@@ -264,3 +264,13 @@ impl std::error::Error for Errors {}
 
 /// `Result` whose error is [`Errors`].
 pub type Result<T> = std::result::Result<T, Errors>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_warning_is_not_an_error() {
+        assert_eq!(Diagnostic::warning("W", "m").severity, Severity::Warning);
+    }
+}

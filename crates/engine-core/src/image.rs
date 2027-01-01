@@ -465,4 +465,41 @@ mod tests {
         assert!(world.resource::<GameImages>().get("good").is_some());
         assert!(world.resource::<GameImages>().get("bad").is_none());
     }
+
+    #[test]
+    fn layers_and_bytes_are_allowed_up_to_their_limits() {
+        let one = |layers| ImageLayout {
+            layers,
+            ..ImageLayout::default()
+        };
+        let mut g = img(1, 1);
+        assert!(g.validate_layout(&one(0)).unwrap_err().contains("layers"));
+        assert!(
+            g.validate_layout(&one(MAX_LAYERS + 1))
+                .unwrap_err()
+                .contains("may have")
+        );
+        g.rgba = vec![0; 4 * MAX_LAYERS as usize];
+        assert!(g.validate_layout(&one(MAX_LAYERS)).is_ok());
+        // Exactly the byte limit gets past the limit and fails only for its missing bytes.
+        let full = GameImage {
+            width: MAX_SIDE,
+            height: MAX_SIDE,
+            ..GameImage::default()
+        };
+        let layout = ImageLayout {
+            format: ImageFormat::Rgba32Float,
+            layers: 4,
+            levels: false,
+        };
+        assert!(full.validate_layout(&layout).unwrap_err().contains("needs"));
+    }
+
+    #[test]
+    fn the_smallest_halves_round_to_even() {
+        let unit = 2f32.powi(-24);
+        for (v, want) in [(0.5, 0), (0.75, 1), (1.5, 2), (2.5, 2)] {
+            assert_eq!(f32_to_f16(v * unit), want, "{v} units");
+        }
+    }
 }
