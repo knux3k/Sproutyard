@@ -7,6 +7,7 @@
 pub use glam;
 
 pub mod body;
+pub mod body_walk;
 #[cfg(feature = "text")]
 pub mod card_image;
 #[cfg(feature = "blocks")]

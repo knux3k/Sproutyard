@@ -39,14 +39,14 @@ use crate::sample::LocalPose;
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_assets::rig::Rig;
+use engine_core::gait::{Cycle, back_bend, cycle, front_carry};
 use engine_core::hierarchy::ChildOf;
 use engine_core::module::{RayCaster, RayFilter};
 use engine_core::scene::SceneId;
 use engine_core::spatial::Vec3;
 use engine_core::vmath::{add, cross, dot, len, norm, qconj, qmul, qnorm, qrot, scale, sub};
 
-/// Gravity used for the Froude number, m/s^2.
-const G: f32 = 9.81;
+const G: f32 = engine_core::gait::GRAVITY;
 /// Most legs one gait drives.
 pub const MAX_LEGS: usize = 8;
 
@@ -193,30 +193,47 @@ pub fn problem(rig: &Rig, gait: &AnimGait) -> Option<(String, String)> {
     None
 }
 
-/// What one gait does: duty factor, the shift of each pair behind the next, step height and
-/// hip height as shares of leg length.
-#[derive(Clone, Copy)]
-struct Params {
-    duty: f32,
-    shift: f32,
-    lift: f32,
-    crouch: f32,
-    bob: f32,
+fn params(kind: GaitKind, weight: f32) -> Cycle {
+    cycle(
+        match kind {
+            GaitKind::Stand => 0,
+            GaitKind::Walk => 1,
+            GaitKind::Trot => 2,
+            GaitKind::Run => 3,
+        },
+        weight,
+    )
 }
 
-fn params(kind: GaitKind, weight: f32) -> Params {
-    let (duty, shift, lift, crouch, bob) = match kind {
-        GaitKind::Stand => (1.0, 0.0, 0.08, 0.94, 0.0),
-        GaitKind::Walk => (0.62, 0.25, 0.10, 0.94, 0.012),
-        GaitKind::Trot => (0.45, 0.5, 0.12, 0.92, -0.025),
-        GaitKind::Run => (0.32, 0.12, 0.16, 0.90, -0.035),
-    };
-    Params {
-        duty: (duty + 0.08 * weight).min(1.0),
-        shift,
-        lift: lift * (1.0 - 0.3 * weight),
-        crouch: crouch - 0.03 * weight,
-        bob,
+/// Where node `i` is at rest, in the model's axes.
+fn rest_point(rig: &Rig, i: usize) -> [f32; 3] {
+    let mut p = rig.nodes[i].translation;
+    let mut at = rig.nodes[i].parent;
+    // Bounded by the node count, so a broken rig cannot loop.
+    for _ in 0..rig.nodes.len() {
+        let Some(n) = at.and_then(|k| rig.nodes.get(k)) else {
+            break;
+        };
+        let s = [p[0] * n.scale[0], p[1] * n.scale[1], p[2] * n.scale[2]];
+        p = add(n.translation, qrot(n.rotation, s));
+        at = n.parent;
+    }
+    p
+}
+
+/// Which way a leg's middle joint bends, from its joints at rest: to the side it bends to then,
+/// or where it stands nearly straight, forward for a back leg (a knee) and back for a front one
+/// (an elbow). Unit length, across the leg.
+pub(crate) fn rest_bend(rest: [[f32; 3]; 3], forward: [f32; 3], back: bool) -> [f32; 3] {
+    let [a, b, c] = rest;
+    let whole = len(sub(b, a)) + len(sub(c, b));
+    let own = norm(sub(c, a)).map(|u| {
+        let v = sub(b, a);
+        sub(v, scale(u, dot(v, u)))
+    });
+    match own.filter(|v| len(*v) > 0.02 * whole).and_then(norm) {
+        Some(v) => v,
+        None => scale(forward, if back { 1.0 } else { -1.0 }),
     }
 }
 
@@ -409,11 +426,7 @@ pub(crate) fn step(
     let (ankle_back, ankle_front) = (mean(&ankle, back), mean(&ankle, front));
     // Between all fours and upright the back legs bend more (up to a quarter at stance 0.8,
     // where the front stops carrying), so the front rises while its feet still reach.
-    let bend = if gait.stance <= 0.8 {
-        gait.stance / 0.8
-    } else {
-        (1.0 - gait.stance) / 0.2
-    };
+    let bend = back_bend(gait.stance);
     let h_back = params(st.gait, gait.weight).crouch * leg_back * (1.0 - 0.25 * bend) + ankle_back;
 
     // Gait, stride and phase.
@@ -424,7 +437,7 @@ pub(crate) fn step(
     let p = params(st.gait, gait.weight);
     let stride = (leg_back * 2.3 * libm::powf(fr.max(1e-6), 0.3)).clamp(0.35 * leg_back, 4.0 * leg_back);
     // How much the front pairs carry, from the stance.
-    let carry_front = ((0.8 - gait.stance) / 0.3).clamp(0.0, 1.0);
+    let carry_front = front_carry(gait.stance);
     let carry = |pair: u32| if pair == back { 1.0 } else { carry_front };
     // The front of the body: pitch the spine for the stance (several pairs only).
     let anchor = |g: &Globals, pair: u32| {
@@ -622,7 +635,11 @@ pub(crate) fn step(
         };
         // The foot keeps the turn it had before the leg bends (it stays level).
         let end_before = g.rot(idx[2]);
-        ik::reach(&mut g, local, idx, root.to_model(target_w), None);
+        // The knee bends to the leg's own side at rest, never to where the clip's thigh points
+        // just now: a leg swinging past that line would turn its knee round.
+        let rest = idx.map(|n| rest_point(rig, n));
+        let pole = add(hip, rest_bend(rest, fwd_m, leg.pair == back));
+        ik::reach(&mut g, local, idx, root.to_model(target_w), Some(pole));
         let end_now = g.rot(idx[2]);
         g.turn_later(local, idx[2], qnorm(qmul(end_before, qconj(end_now))));
     }
@@ -644,7 +661,7 @@ fn vec3(v: [f32; 3]) -> Vec3 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use engine_assets::rig::RigNode;
 
@@ -666,7 +683,7 @@ mod tests {
 
     /// A four-legged body standing on all fours, legs `leg` long with the knee a little
     /// forward, front legs on a chest `SPAN` ahead of the hips.
-    fn body(leg: f32) -> (Rig, AnimGait) {
+    pub(crate) fn body(leg: f32) -> (Rig, AnimGait) {
         let h = leg * 0.95;
         let mut nodes = vec![
             node("hips", None, [0.0, h, 0.0]),
@@ -917,6 +934,52 @@ mod tests {
                         .zip(&body(leg).1.legs)
                         .all(|(f, l)| f.planted || (l.pair == 0 && stance > 0.79))
                 );
+            }
+        }
+    }
+
+    /// Knees bend forward and elbows back all through a run, however straight the legs stand in
+    /// the clip: a leg swinging past the line of its own thigh used to turn its knee round.
+    #[test]
+    fn knees_keep_their_side_when_legs_stand_straight() {
+        for knee in [0.0f32, 0.004, 0.06] {
+            let (mut rig, gait) = body(0.8);
+            for l in &gait.legs {
+                // Knees ahead of a back leg, elbows behind a front one.
+                let side = if l.pair == 1 { knee } else { -knee } * 0.8;
+                let (b, c) = (rig.node(&l.bones[1]).unwrap(), rig.node(&l.bones[2]).unwrap());
+                rig.nodes[b].translation[2] = side;
+                rig.nodes[c].translation[2] = -side;
+            }
+            let ground = Ground {
+                world: None,
+                origin: [0.0; 3],
+                up: [0.0, 1.0, 0.0],
+                probe: 1.0,
+            };
+            let mut state: Option<AnimGaitState> = None;
+            let mut pos = [0.0f32; 3];
+            for tick in 0..360 {
+                pos[2] += 3.5 * (tick as f32 / 180.0).min(1.0) * DT;
+                let mut local = LocalPose::rest(&rig);
+                let root = Root::new(pos, [0.0, 0.0, 0.0, 1.0]);
+                state = Some(step(&rig, &gait, state.as_ref(), root, &ground, &mut local, DT));
+                let m = local.model_space(&rig);
+                for l in &gait.legs {
+                    let [a, b, c] = [0, 1, 2].map(|i| {
+                        let n = rig.node(&l.bones[i]).unwrap();
+                        [m[n][12], m[n][13], m[n][14]]
+                    });
+                    let u = norm(sub(c, a)).unwrap();
+                    let v = sub(b, a);
+                    let off = sub(v, scale(u, dot(v, u)))[2];
+                    let side = if l.pair == 1 { 1.0 } else { -1.0 };
+                    assert!(
+                        off * side > -1e-3,
+                        "knee {knee}, tick {tick}, pair {}: {off} m",
+                        l.pair
+                    );
+                }
             }
         }
     }

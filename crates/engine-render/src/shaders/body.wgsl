@@ -8,21 +8,28 @@ struct BakeInfo {
     jobs: vec4<u32>,
     // Where each table starts in `bake` (in vec4s): nodes, slots, channels, local poses.
     at: vec4<u32>,
+    // Where the legs start in `bake` (0: none), then unused.
+    gait: vec4<u32>,
 };
 @group(0) @binding(0) var<uniform> info: BakeInfo;
 // Per node 4 vec4s: [parent (u32::MAX none), 0, 0, 0], axis (bits of f32), channels 0-3 plus
 // one, channels 4-7 plus one. Per slot 4: [node, 0, 0, 0] and the inverse bind's three rows.
 // Per channel 3: [kind, min, max, neutral byte], [axis xyz, depth], unused. Per frame and node
-// 3: rotation, translation and scale.
+// 3: rotation, translation and scale. Legs (decision 0838): [legs, hips, spine (u32::MAX none),
+// pairs in front of the back one], [forward, 0], then per leg 3: [upper, lower, end node, pairs
+// before the back one], [bits (1 half a stride later, 2 on the spine), ankle, rest scale, 0],
+// [bend, 0].
 @group(0) @binding(1) var<storage, read> bake: array<vec4<u32>>;
 // Twelve u32 per body: the set bits, 32 channel bytes, the stance.
 @group(0) @binding(2) var<storage, read> records: array<u32>;
-// Per job 3 vec4s: frames (A before, after, B before, after), blends (A, B, B's weight), and
-// [body, first palette entry, 0, 0].
+// Per job 6 vec4s: frames (A before, after, B before, after), blends (A, B, B's weight, 0),
+// [body, first palette entry, 1 when it walks, bob], and for a walk [cycle, stride, spin,
+// froude], [duty, shift, lift, crouch], [slope along x, along z, arms, stance].
 @group(0) @binding(3) var<storage, read> jobs: array<vec4<u32>>;
 @group(0) @binding(4) var<storage, read_write> palette: array<vec4<f32>>;
 
 const MAX_NODES: u32 = 64u;
+const JOB: u32 = 6u;
 
 fn fvec(i: u32) -> vec4<f32> {
     return bitcast<vec4<f32>>(bake[i]);
@@ -229,7 +236,7 @@ fn shape(@builtin(global_invocation_id) id: vec3<u32>) {
     if (id.x >= info.jobs.y) {
         return;
     }
-    let j = (info.jobs.x + id.x) * 3u;
+    let j = (info.jobs.x + id.x) * JOB;
     let frames = jobs[j];
     let k = bitcast<vec4<f32>>(jobs[j + 1u]);
     let body = jobs[j + 2u].x;
@@ -269,6 +276,368 @@ fn shape(@builtin(global_invocation_id) id: vec3<u32>) {
         let b2 = fvec(si + 3u);
         let bind = transpose(mat4x4<f32>(b0, b1, b2, vec4<f32>(0.0, 0.0, 0.0, 1.0)));
         let m = global[n] * own_scale(axis, s) * bind;
+        let e = (first + slot) * 4u;
+        palette[e] = vec4<f32>(m[0][0], m[1][0], m[2][0], m[3][0]);
+        palette[e + 1u] = vec4<f32>(m[0][1], m[1][1], m[2][1], m[3][1]);
+        palette[e + 2u] = vec4<f32>(m[0][2], m[1][2], m[2][2], m[3][2]);
+        palette[e + 3u] = vec4<f32>(s.f.w, 0.0, 0.0, 0.0);
+    }
+}
+
+// ---- Legs that step (decision 0838): the same math as `engine_assets::body_walk`. ----
+
+const PI: f32 = 3.14159265358979;
+const UP: vec3<f32> = vec3<f32>(0.0, 1.0, 0.0);
+const IDENTITY_Q: vec4<f32> = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+
+// Shaped local pose, and every node's model-space matrix and turn.
+var<private> lq: array<vec4<f32>, MAX_NODES>;
+var<private> lt: array<vec3<f32>, MAX_NODES>;
+var<private> ls: array<vec3<f32>, MAX_NODES>;
+var<private> gm: array<mat4x4<f32>, MAX_NODES>;
+var<private> gq: array<vec4<f32>, MAX_NODES>;
+var<private> nf: array<vec4<f32>, MAX_NODES>;
+var<private> na: array<vec3<f32>, MAX_NODES>;
+
+struct Leg {
+    nodes: vec3<u32>,
+    behind: u32,
+    other: bool,
+    on_spine: bool,
+    ankle: f32,
+    bend: vec3<f32>,
+};
+
+// What moves the body of one copy: the spine's turn about its joint, the hips' about theirs and
+// their lift.
+struct Lift {
+    rise: vec4<f32>,
+    spine_at: vec3<f32>,
+    roll: vec4<f32>,
+    hips_at: vec3<f32>,
+    up: f32,
+};
+
+fn unit(a: vec3<f32>, other: vec3<f32>) -> vec3<f32> {
+    let l = length(a);
+    if (l > 1e-6) {
+        return a / l;
+    }
+    return other;
+}
+
+fn qconj(q: vec4<f32>) -> vec4<f32> {
+    return vec4<f32>(-q.xyz, q.w);
+}
+
+fn qunit(q: vec4<f32>) -> vec4<f32> {
+    let l = length(q);
+    if (l > 0.0) {
+        return q / l;
+    }
+    return IDENTITY_Q;
+}
+
+fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
+    let t = cross(q.xyz, v) * 2.0;
+    return v + t * q.w + cross(q.xyz, t);
+}
+
+// A vector across `u`.
+fn across(u: vec3<f32>) -> vec3<f32> {
+    let o = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(u.x) < 0.9);
+    return unit(cross(u, o), vec3<f32>(0.0, 0.0, 1.0));
+}
+
+// The shortest turn from unit vector `a` onto `b`.
+fn arc(a: vec3<f32>, b: vec3<f32>) -> vec4<f32> {
+    let d = dot(a, b);
+    if (d < -0.99999) {
+        return vec4<f32>(across(a), 0.0);
+    }
+    return qunit(vec4<f32>(cross(a, b), 1.0 + d));
+}
+
+fn ease(t: f32) -> f32 {
+    let c = clamp(t, 0.0, 1.0);
+    return c * c * (3.0 - 2.0 * c);
+}
+
+fn joint(n: u32) -> vec3<f32> {
+    return gm[n][3].xyz;
+}
+
+fn parent_turn(n: u32) -> vec4<f32> {
+    let p = bake[info.at.x + n * 4u].x;
+    if (p < n) {
+        return gq[p];
+    }
+    return IDENTITY_Q;
+}
+
+fn leg_at(k: u32) -> Leg {
+    let i = info.gait.x + 2u + k * 3u;
+    let a = bake[i];
+    let b = bake[i + 1u];
+    var l: Leg;
+    l.nodes = a.xyz;
+    l.behind = a.w;
+    l.other = (b.x & 1u) != 0u;
+    l.on_spine = (b.x & 2u) != 0u;
+    l.ankle = bitcast<f32>(b.y) * length(gm[a.z][0].xyz) / bitcast<f32>(b.z);
+    l.bend = fvec(i + 2u).xyz;
+    return l;
+}
+
+fn raised(w: Lift, on_spine: bool, p: vec3<f32>) -> vec3<f32> {
+    if (on_spine) {
+        return w.spine_at + qrot(w.rise, p - w.spine_at);
+    }
+    return p;
+}
+
+// Where a point of the body is once the hips and spine have moved.
+fn placed(w: Lift, on_spine: bool, p: vec3<f32>) -> vec3<f32> {
+    return w.hips_at + qrot(w.roll, raised(w, on_spine, p) - w.hips_at) + UP * w.up;
+}
+
+// Where a foot planted under `hip` is, seen from the body, `s` strides after its hip passed it.
+fn swept(hip: vec3<f32>, forward: vec3<f32>, stride: f32, spin: f32, s: f32) -> vec3<f32> {
+    let a = -spin * s;
+    return qrot(axis_angle(UP, a), hip) + qrot(axis_angle(UP, 0.5 * a), forward) * (-stride * s);
+}
+
+fn step_legs(j: u32) {
+    let walk = bitcast<vec4<f32>>(jobs[j + 3u]);
+    let gait = bitcast<vec4<f32>>(jobs[j + 4u]);
+    let more = bitcast<vec4<f32>>(jobs[j + 5u]);
+    let bob_size = bitcast<f32>(jobs[j + 2u].w);
+    let cycle = walk.x;
+    let stride = walk.y;
+    let spin = walk.z;
+    let froude = walk.w;
+    let duty_all = gait.x;
+    let crouch = gait.w;
+    let arms = clamp(more.z, 0.0, 1.0);
+    let stance = more.w;
+    let head = bake[info.gait.x];
+    let legs = min(head.x, 8u);
+    let hips = head.y;
+    let spine = head.z;
+    let front = head.w;
+    let fwd = fvec(info.gait.x + 1u).xyz;
+    let side = unit(cross(fwd, UP), vec3<f32>(-1.0, 0.0, 0.0));
+    let slope = vec3<f32>(more.x, 0.0, more.y);
+    let climb = dot(slope, fwd);
+    let tilt = dot(slope, side);
+
+    // Means over the back and the front pair: length and ankle height, and the joint's place.
+    var back_sum = vec3<f32>(0.0);
+    var front_sum = vec3<f32>(0.0);
+    var back_at = vec3<f32>(0.0);
+    var front_at = vec3<f32>(0.0);
+    for (var k = 0u; k < legs; k = k + 1u) {
+        let l = leg_at(k);
+        let a = joint(l.nodes.x);
+        let b = joint(l.nodes.y);
+        let sum = vec3<f32>(distance(a, b) + distance(b, joint(l.nodes.z)), l.ankle, 1.0);
+        if (l.behind == 0u) {
+            back_sum = back_sum + sum;
+            back_at = back_at + a;
+        }
+        if (l.behind == front) {
+            front_sum = front_sum + sum;
+            front_at = front_at + a;
+        }
+    }
+    let nb = max(back_sum.z, 1.0);
+    let nfr = max(front_sum.z, 1.0);
+    let leg_back = max(back_sum.x / nb, 1e-3);
+    let ankle_back = back_sum.y / nb;
+    let leg_front = max(front_sum.x / nfr, 1e-3);
+    let ankle_front = front_sum.y / nfr;
+    let mid = back_at / nb;
+    var bend = stance / 0.8;
+    if (stance > 0.8) {
+        bend = (1.0 - stance) / 0.2;
+    }
+    let high = crouch * leg_back * (1.0 - 0.25 * bend) + ankle_back;
+
+    // The spine turns the front of the body up with the stance.
+    var w: Lift;
+    w.rise = IDENTITY_Q;
+    w.spine_at = vec3<f32>(0.0);
+    let has_spine = spine < MAX_NODES;
+    if (has_spine && front > 0u) {
+        w.spine_at = joint(spine);
+        let v = front_at / nfr - mid;
+        let z = dot(v, fwd);
+        let span = sqrt(v.y * v.y + z * z);
+        if (span > 1e-4) {
+            let low = asin(clamp((crouch * (leg_front - leg_back) + ankle_front - ankle_back) / span + climb, -1.0, 1.0));
+            let reach = max(asin(clamp((0.9 * leg_front + ankle_front - high) / span + climb, -1.0, 1.0)), low);
+            var want = low + (reach - low) * (stance / 0.8);
+            if (stance > 0.8) {
+                want = reach + (80.0 * PI / 180.0 - reach) * ((stance - 0.8) / 0.2);
+            }
+            w.rise = axis_angle(side, want - atan2(v.y, z));
+        }
+    }
+
+    // The hips lean into turns and go to their height over the ground.
+    w.hips_at = joint(hips);
+    var width = 1e-3;
+    var far = 1e-3;
+    for (var k = 0u; k < legs; k = k + 1u) {
+        let l = leg_at(k);
+        let p = raised(w, l.on_spine, joint(l.nodes.x));
+        width = max(width, abs(dot(p, side)));
+        far = max(far, length(p.xz));
+    }
+    let most = min(asin(min(0.03 * min(leg_back, leg_front) / width, 1.0)), 0.3);
+    let turned = spin * far;
+    let moved = max(stride * stride + turned * turned, 1e-8);
+    let lean = atan(froude * leg_back * spin * stride / moved) * 0.5;
+    w.roll = axis_angle(fwd, -clamp(lean, -most, most));
+    let bob = bob_size * leg_back * cos(4.0 * PI * cycle) * sqrt(min(froude, 1.0));
+    let drop = min(abs(tilt) * width + 0.5 * abs(climb) * stride * duty_all, 0.3 * leg_back);
+    w.up = high + bob + dot(slope, mid) - drop - mid.y;
+    let flat_foot = arc(UP, unit(vec3<f32>(-more.x, 1.0, -more.y), UP));
+    let carry_front = clamp((0.8 - stance) / 0.3, 0.0, 1.0);
+
+    for (var k = 0u; k < legs; k = k + 1u) {
+        let l = leg_at(k);
+        let carry = select(carry_front, 1.0, l.behind == 0u);
+        let hangs = carry <= 0.02;
+        let keep = select(0.0, arms, front > 0u && l.behind == front);
+        if (keep >= 1.0) {
+            continue;
+        }
+        var delta = w.roll;
+        if (l.on_spine) {
+            delta = qmul(w.roll, w.rise);
+        }
+        let a = l.nodes.x;
+        let b = l.nodes.y;
+        let c = l.nodes.z;
+        let pa = placed(w, l.on_spine, joint(a));
+        let pb = placed(w, l.on_spine, joint(b));
+        let pc = placed(w, l.on_spine, joint(c));
+        let l1 = distance(pa, pb);
+        let l2 = distance(pb, pc);
+        let whole = l1 + l2;
+        let offset = select(0.0, 0.5, l.other);
+        var goal: vec3<f32>;
+        if (hangs) {
+            let swing = sin(2.0 * PI * (cycle + offset));
+            goal = pa - UP * (0.9 * whole) + fwd * (0.15 * whole * swing * min(froude * 4.0, 1.0));
+        } else {
+            let duty = duty_all * carry;
+            let phase = fract(cycle + offset + gait.y * f32(l.behind));
+            let under = vec3<f32>(pa.x, 0.0, pa.z);
+            let s = phase - 0.5 * duty;
+            goal = swept(under, fwd, stride, spin, s);
+            if (phase >= duty) {
+                let t = (phase - duty) / max(1.0 - duty, 1e-3);
+                goal = mix(goal, swept(under, fwd, stride, spin, s - 1.0), ease(t));
+                goal.y = goal.y + gait.z * whole * sin(PI * t);
+            }
+            goal.y = goal.y + dot(slope, goal) + l.ankle;
+        }
+        // Two-bone reach, bending to the leg's own side.
+        let u = unit(goal - pa, -UP);
+        let knee_side = unit(l.bend - u * dot(l.bend, u), across(u));
+        let least = abs(l1 - l2) + 1e-5;
+        let d = clamp(distance(goal, pa), least, max(whole * 0.999, least));
+        let x = clamp((l1 * l1 - l2 * l2 + d * d) / (2.0 * d), -l1, l1);
+        let knee = pa + u * x + knee_side * sqrt(max(l1 * l1 - x * x, 0.0));
+        let end = pa + u * d;
+        let first = arc(unit(pb - pa, u), unit(knee - pa, u));
+        let second = arc(unit(qrot(first, pc - pb), u), unit(end - knee, u));
+        let bent = qmul(first, delta);
+        let low = qmul(second, bent);
+        var foot = delta;
+        if (!hangs) {
+            foot = qmul(flat_foot, delta);
+        }
+        let qa = qunit(qmul(qconj(qmul(delta, parent_turn(a))), qmul(bent, gq[a])));
+        let qb = qunit(qmul(qconj(qmul(bent, parent_turn(b))), qmul(low, gq[b])));
+        let qc = qunit(qmul(qconj(qmul(low, parent_turn(c))), qmul(foot, gq[c])));
+        lq[a] = nlerp(qa, lq[a], keep);
+        lq[b] = nlerp(qb, lq[b], keep);
+        lq[c] = nlerp(qc, lq[c], keep);
+    }
+    if (has_spine) {
+        lq[spine] = qunit(qmul(qconj(parent_turn(spine)), qmul(w.rise, gq[spine])));
+    }
+    let hq = parent_turn(hips);
+    var hs = vec3<f32>(1.0);
+    let hp = bake[info.at.x + hips * 4u].x;
+    if (hp < hips) {
+        hs = vec3<f32>(length(gm[hp][0].xyz), length(gm[hp][1].xyz), length(gm[hp][2].xyz));
+    }
+    lq[hips] = qunit(qmul(qconj(hq), qmul(w.roll, gq[hips])));
+    lt[hips] = lt[hips] + qrot(qconj(hq), UP * w.up) / max(hs, vec3<f32>(1e-6));
+}
+
+// [`shape`] for a bake with legs: poses the copy, steps its legs when it walks, then writes its
+// palette. Apart from `shape`, so bakes without legs pay nothing for it.
+@compute @workgroup_size(64)
+fn walk(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= info.jobs.y) {
+        return;
+    }
+    let j = (info.jobs.x + id.x) * JOB;
+    let frames = jobs[j];
+    let k = bitcast<vec4<f32>>(jobs[j + 1u]);
+    let body = jobs[j + 2u].x;
+    let first = jobs[j + 2u].y;
+    let walks = jobs[j + 2u].z != 0u;
+    let nodes = min(info.jobs.z, MAX_NODES);
+    for (var n = 0u; n < nodes; n = n + 1u) {
+        let s = node_shape(body, n);
+        nf[n] = s.f;
+        na[n] = s.girth_axis;
+        let l = local_pose(frames, k, n);
+        lq[n] = qmul(l.q, s.turn);
+        ls[n] = l.s * s.f.z;
+        let parent = bake[info.at.x + n * 4u].x;
+        if (parent < n) {
+            var ps: Shape;
+            ps.f = nf[parent];
+            ps.girth_axis = na[parent];
+            lt[n] = shaped_offset(l.t, fvec(info.at.x + parent * 4u + 1u).xyz, ps);
+            gm[n] = gm[parent] * trs(lt[n], lq[n], ls[n]);
+            gq[n] = qmul(gq[parent], lq[n]);
+        } else {
+            lt[n] = l.t;
+            gm[n] = trs(lt[n], lq[n], ls[n]);
+            gq[n] = lq[n];
+        }
+    }
+    if (walks) {
+        step_legs(j);
+        for (var n = 0u; n < nodes; n = n + 1u) {
+            let parent = bake[info.at.x + n * 4u].x;
+            if (parent < n) {
+                gm[n] = gm[parent] * trs(lt[n], lq[n], ls[n]);
+            } else {
+                gm[n] = trs(lt[n], lq[n], ls[n]);
+            }
+        }
+    }
+    for (var slot = 0u; slot < info.jobs.w; slot = slot + 1u) {
+        let si = info.at.y + slot * 4u;
+        let n = min(bake[si].x, nodes - 1u);
+        var s: Shape;
+        s.f = nf[n];
+        s.girth_axis = na[n];
+        let axis = fvec(info.at.x + n * 4u + 1u).xyz;
+        let b0 = fvec(si + 1u);
+        let b1 = fvec(si + 2u);
+        let b2 = fvec(si + 3u);
+        let bind = transpose(mat4x4<f32>(b0, b1, b2, vec4<f32>(0.0, 0.0, 0.0, 1.0)));
+        let m = gm[n] * own_scale(axis, s) * bind;
         let e = (first + slot) * 4u;
         palette[e] = vec4<f32>(m[0][0], m[1][0], m[2][0], m[3][0]);
         palette[e + 1u] = vec4<f32>(m[0][1], m[1][1], m[2][1], m[3][1]);

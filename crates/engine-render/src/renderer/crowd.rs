@@ -383,6 +383,132 @@ pub(super) struct GpuBake {
     pub(super) cards: Option<super::crowd_atlas::GpuCards>,
     /// The body section on the GPU (`anim_bake_body`), whose copies may be shaped.
     pub(super) body: Option<super::bodies::GpuBody>,
+    /// Per clip, the same clip at other stances ([`stance_bands`]).
+    bands: Vec<Vec<(f32, u32)>>,
+    /// A clip of each baked cycle: standing, walking, running.
+    cycles: [Option<u32>; 3],
+}
+
+impl GpuBake {
+    /// The legs its copies may step, when it was baked with them.
+    fn legs(&self) -> Option<&engine_assets::body_walk::BodyGait> {
+        self.bake.body.as_ref()?.gait.as_ref()
+    }
+
+    /// `copy` playing its clip at the two baked stances round its own (decision 0838), or `None`
+    /// when the clip has one stance only or the copy blends two clips already.
+    fn by_stance(&self, copy: &CrowdCopy, stance: f32) -> Option<CrowdCopy> {
+        let bands = self.bands.get(copy.clip as usize)?;
+        if bands.len() < 2 || copy.blend > 0.0 {
+            return None;
+        }
+        let above = bands.iter().position(|b| b.0 >= stance).unwrap_or(bands.len() - 1);
+        let (lo, hi) = (bands[above.saturating_sub(1)], bands[above]);
+        let span = hi.0 - lo.0;
+        let k = if span > 0.0 { ((stance - lo.0) / span).clamp(0.0, 1.0) } else { 1.0 };
+        Some(CrowdCopy {
+            clip: lo.1,
+            blend_clip: hi.1,
+            blend: k,
+            ..*copy
+        })
+    }
+
+    /// `copy` as a copy without a palette of its own shows it: a walking one plays the baked
+    /// cycle nearest to how it steps at the same place in the stride, any other its clip at the
+    /// nearest stance. `None`: as it is.
+    fn by_clip(&self, copy: &CrowdCopy, stance: f32) -> Option<CrowdCopy> {
+        let nearest = |clip: u32| {
+            self.bands.get(clip as usize)?.iter().min_by(|a, b| {
+                (a.0 - stance).abs().total_cmp(&(b.0 - stance).abs())
+            })
+        };
+        if let Some(w) = copy.walk.as_ref().filter(|_| self.legs().is_some()) {
+            let rank = usize::from(w.froude > 0.003) + usize::from(w.froude > 0.9);
+            let &(_, clip) = nearest(self.cycles[rank]?)?;
+            return Some(CrowdCopy {
+                clip,
+                blend: 0.0,
+                phase: w.cycle,
+                speed: 0.0,
+                ..*copy
+            });
+        }
+        let &(_, clip) = nearest(copy.clip)?;
+        (clip != copy.clip).then_some(CrowdCopy { clip, ..*copy })
+    }
+}
+
+/// Per clip, the clips that are the same one at other stances (`name@0`, `name@1`), by stance,
+/// itself among them; empty for a clip without a stance in its name.
+fn stance_bands(bake: &CrowdBake) -> Vec<Vec<(f32, u32)>> {
+    let parts = |name: &str| {
+        let (plain, at) = name.rsplit_once('@')?;
+        let at: f32 = at.parse().ok()?;
+        (0.0..=1.0).contains(&at).then(|| (plain.to_string(), at))
+    };
+    let named: Vec<Option<(String, f32)>> = bake.clips.iter().map(|c| parts(&c.name)).collect();
+    named
+        .iter()
+        .map(|me| {
+            let Some((plain, _)) = me else {
+                return Vec::new();
+            };
+            let mut list: Vec<(f32, u32)> = named
+                .iter()
+                .enumerate()
+                .filter_map(|(i, n)| n.as_ref().filter(|n| n.0 == *plain).map(|n| (n.1, i as u32)))
+                .collect();
+            list.sort_by(|a, b| a.0.total_cmp(&b.0));
+            list
+        })
+        .collect()
+}
+
+/// The stance of a copy with body `body`: the table's, or the bake's own.
+fn stance_of(bake: &GpuBake, table: Option<&std::sync::Arc<Vec<engine_core::spatial::Body>>>, body: u32) -> f32 {
+    match table.and_then(|t| t.get(body as usize)).filter(|_| body != 0) {
+        Some(b) => f32::from(b.stance) / 65535.0,
+        None => bake.legs().map_or(0.0, |g| g.stance),
+    }
+}
+
+/// How a copy that walks steps, as the shaping pass is told.
+fn walk_step(
+    copy: &CrowdCopy,
+    w: &engine_core::spatial::CrowdWalk,
+    weight: f32,
+    stance: f32,
+) -> engine_assets::body_walk::WalkStep {
+    let c = engine_core::gait::cycle_at(w.froude, weight);
+    engine_assets::body_walk::WalkStep {
+        cycle: w.cycle,
+        stride: w.stride,
+        spin: w.spin,
+        froude: w.froude,
+        duty: c.duty,
+        shift: c.shift,
+        lift: c.lift,
+        crouch: c.crouch,
+        bob: c.bob,
+        arms: w.arms,
+        stance,
+        slope: slope_of(copy, w.ground),
+    }
+}
+
+/// How the ground that faces `normal` in the world rises along the copy's own X and Z.
+fn slope_of(copy: &CrowdCopy, normal: engine_core::spatial::Vec3) -> [f32; 2] {
+    let n = glam::Vec3::new(normal.x, normal.y, normal.z);
+    if n == glam::Vec3::ZERO {
+        return [0.0; 2];
+    }
+    let [fx, fz] = engine_core::spatial::up_frame(copy.up).map(glam::Vec3::from);
+    let (x, y, z) = (n.dot(fx), n.dot(fz.cross(fx)), n.dot(fz));
+    let (sin, cos) = copy.yaw_degrees.to_radians().sin_cos();
+    // Ground steeper than 60 degrees counts as 60: no leg stands on more.
+    let y = y.max(0.5 * n.length());
+    [-(x * cos - z * sin) / y, -(x * sin + z * cos) / y]
 }
 
 /// The pipelines, built on the first frame that has a crowd.
@@ -627,6 +753,11 @@ impl Crowds {
             Ok(plan) => (Some(plan), None),
             Err(miss) => (None, Some(miss)),
         };
+        let bands = stance_bands(&bake);
+        let cycles = ["gait.stand@", "gait.walk@", "gait.run@"].map(|name| {
+            let i = bake.clips.iter().position(|c| c.name.starts_with(name))?;
+            Some(i as u32)
+        });
         // The GPU has it now; the clip table is all the frames need.
         bake.poses = Vec::new();
         if let Some(b) = bake.body.as_mut() {
@@ -644,6 +775,8 @@ impl Crowds {
             miss,
             cards: None,
             body,
+            bands,
+            cycles,
         })
     }
 }
@@ -1149,9 +1282,12 @@ pub(super) fn prepare(
     if frame.crowds.is_empty() {
         return;
     }
-    crowds
-        .bodies
-        .upload_records(&shared.device, &shared.queue, frame.bodies.as_ref());
+    let walkers = |c: &CrowdFrame| matches!(crowds.bakes.get(&c.bake), Some(Ok(b)) if b.legs().is_some());
+    if frame.bodies.is_some() || frame.crowds.iter().any(walkers) {
+        crowds
+            .bodies
+            .upload_records(&shared.device, &shared.queue, frame.bodies.as_ref());
+    }
     let table = frame.bodies.as_ref().map(|(_, list)| list);
     let eye = frame.eye_camera().map(|c| c.world.w_axis.truncate());
     for (ci, c) in frame.crowds.iter().enumerate() {
@@ -1200,6 +1336,8 @@ pub(super) fn prepare(
                 (3, Some(plan)) => crowds.built.extend(list.iter().map(|&(i, shown)| {
                     let copy = &c.copies[i as usize];
                     let look = look_lanes(copy, meaning, true);
+                    let flat = bake.by_clip(copy, stance_of(bake, table, copy.body));
+                    let copy = flat.as_ref().unwrap_or(copy);
                     card_instance(&crowds.clocks, plan, copy, frame.time_f64, shown, look)
                 })),
                 (3, None) => {}
@@ -1208,21 +1346,39 @@ pub(super) fn prepare(
                     let jobs_from = crowds.bodies.jobs.len() as u32;
                     for &(i, shown) in list {
                         let copy = &c.copies[i as usize];
-                        let mut inst = instance(&crowds.clocks, slots, copy, frame.time_f64, level, shown);
-                        inst.look = look_lanes(copy, meaning, false);
-                        // A copy with a body is shaped into palette entries of its own
-                        // (decision 0832); lane 3 then holds its first entry plus one.
-                        if let (Some(n), true) = (shaped, copy.body != 0)
+                        let look = look_lanes(copy, meaning, false);
+                        // A copy with a body, or one whose legs step, is shaped into palette
+                        // entries of its own (decisions 0832, 0838); lane 3 then holds its
+                        // first entry plus one.
+                        let walk = copy.walk.as_ref().zip(bake.legs());
+                        let stance = stance_of(bake, table, copy.body);
+                        if let Some(n) = shaped
+                            && (copy.body != 0 || walk.is_some())
                             && let Some(first) = crowds.bodies.take(table, copy.body, n)
                         {
+                            let both = bake.by_stance(copy, stance);
+                            let (at, l) = both.as_ref().map_or((copy, level), |b| (b, 0));
+                            let mut inst = instance(&crowds.clocks, slots, at, frame.time_f64, l, shown);
+                            inst.look = look;
                             inst.look[3] = first + 1;
                             let s = slots.max(1);
-                            crowds.bodies.jobs.push(super::bodies::Job {
+                            let job = super::bodies::Job {
                                 frames: inst.frames.map(|f| f / s),
                                 blends: [inst.motion[1], inst.motion[2], inst.motion[3], 0.0],
                                 body: [copy.body, first, 0, 0],
+                                ..Default::default()
+                            };
+                            crowds.bodies.jobs.push(match walk {
+                                Some((w, legs)) => job.walking(&walk_step(copy, w, legs.weight, stance)),
+                                None => job,
                             });
+                            crowds.built.push(inst);
+                            continue;
                         }
+                        let flat = bake.by_clip(copy, stance);
+                        let copy = flat.as_ref().unwrap_or(copy);
+                        let mut inst = instance(&crowds.clocks, slots, copy, frame.time_f64, level, shown);
+                        inst.look = look;
                         crowds.built.push(inst);
                     }
                     let jobs_to = crowds.bodies.jobs.len() as u32;

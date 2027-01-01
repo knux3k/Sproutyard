@@ -15,6 +15,7 @@
 
 pub mod blend;
 pub mod crowd;
+mod crowd_legs;
 pub mod events;
 pub mod gait;
 pub mod graph;
@@ -259,6 +260,7 @@ impl Module for AnimModule {
         r.register_component::<AnimEvents>();
         r.register_component::<engine_core::spatial::CrowdDraw>();
         r.register_component::<engine_core::spatial::CrowdFarMesh>();
+        r.register_component::<engine_core::spatial::CrowdGait>();
         r.register_component::<engine_core::spatial::CrowdLooks>();
         r.register_component::<engine_core::spatial::CrowdParts>();
         r.register_component::<engine_core::spatial::CrowdMidParts>();
@@ -267,7 +269,7 @@ impl Module for AnimModule {
     fn add_systems(&self, schedule: &mut Schedule) {
         // The graph sets the Animator's layers, then the same tick samples them.
         schedule.add_systems(
-            (graph::step, animate)
+            (graph::step, animate, crowd_legs::update)
                 .chain()
                 .in_set(engine_core::sets::EffectsSet::Anim),
         );
@@ -313,6 +315,7 @@ impl Module for AnimModule {
         world.insert_resource(Rigs(rigs));
         world.insert_resource(Graphs(graphs));
         world.insert_resource(ClipMarks(marks));
+        crowd_legs::load(world, &dir, None);
         // Pose straight away, so a loaded or restored scene renders posed before its first tick.
         write_poses(world, None);
         Ok(())
@@ -335,6 +338,7 @@ impl Module for AnimModule {
             .get_resource::<SceneDir>()
             .map(|d| d.0.clone())
             .unwrap_or_default();
+        crowd_legs::load(world, &dir, None);
         let mut errors = Vec::new();
         let mut any_animated = false;
         for (id, entity, asset, animated) in touched {
@@ -377,6 +381,7 @@ impl Module for AnimModule {
             .get_resource::<SceneDir>()
             .map(|d| d.0.clone())
             .unwrap_or_default();
+        crowd_legs::load(world, &dir, Some(changed));
         let Some(mut rigs) = world.remove_resource::<Rigs>() else {
             return Ok(());
         };

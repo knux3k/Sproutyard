@@ -824,6 +824,31 @@ pub struct CrowdCopy {
     /// 0832). Set by crowd hooks, like `up`.
     #[reflect(ignore)]
     pub body: u32,
+    /// Steps the copy's legs by themselves (decision 0838), with a bake made with `gait`; the
+    /// copy's clip then moves only the bones the walk leaves alone. `None` (the default) plays
+    /// clips alone. Set by crowd hooks, like `up`.
+    #[reflect(ignore)]
+    pub walk: Option<CrowdWalk>,
+}
+
+/// Where a crowd copy is in its stride (decision 0838), in its model's units; made by
+/// [`crate::gait::GaitClock::walk`].
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct CrowdWalk {
+    /// Share of the stride done, 0 to 1.
+    pub cycle: f32,
+    /// Ground covered forward, and radians turned, in one stride.
+    pub stride: f32,
+    pub spin: f32,
+    /// Froude number: picks how it steps, from standing to running.
+    pub froude: f32,
+    /// How much the front pair of legs plays the clip, 0 to 1, in place of stepping or swinging
+    /// with the stride: 1 for a copy that holds something. They still go along with the body.
+    pub arms: f32,
+    /// Which way the ground under the copy faces, in the world; zero (the default) is flat, along
+    /// the copy's `up`. Feet go onto that plane through the copy's position, so `up` stays free to
+    /// lean the body. Steps and edges are not seen.
+    pub ground: Vec3,
 }
 
 /// One body (package ANI-13, decision 0832): a byte per shape channel of the bake that draws
@@ -1031,6 +1056,7 @@ impl Default for CrowdCopy {
             patch_place: 0,
             hide: 0,
             body: 0,
+            walk: None,
         }
     }
 }
@@ -1076,6 +1102,12 @@ impl Default for CrowdDraw {
 /// renderer draws from the bake, cross-faded with the mid mesh just past `mid`.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
 pub struct CrowdFarMesh;
+
+/// Put beside a [`CrowdDraw`] whose bake was made with `gait` (decision 0838): its navigation
+/// rows step their own legs, at the length and stance of each one's body, and play their idle
+/// clip on the rest. Copies that game code adds do the same with `CrowdCopy::walk`.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct CrowdGait;
 
 /// Put beside a [`CrowdDraw`] to say what its copies' look values mean (decision 0824): which
 /// of the model's parts (glTF node names) take a copy's second colour, the parts each bit of a

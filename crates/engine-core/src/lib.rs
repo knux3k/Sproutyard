@@ -48,6 +48,7 @@ pub mod error;
 pub mod fields;
 #[allow(missing_docs)]
 pub mod frame;
+pub mod gait;
 #[allow(missing_docs)]
 pub mod game_data;
 #[allow(missing_docs)]

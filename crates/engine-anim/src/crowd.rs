@@ -7,10 +7,12 @@
 //! the step between baked frames, which the vertex stage blends across.
 
 use crate::AnimLayer;
-use crate::sample;
+use crate::gait::AnimGait;
+use crate::sample::{self, LocalPose};
 use engine_assets::crowd::{BakedClip, CrowdBake, MAX_ROWS};
 use engine_assets::rig::{Rig, mul};
 use engine_core::spatial::CrowdCopy;
+use engine_core::vmath::norm;
 
 /// Frames per second when the operation is not given one: smooth for walks and runs once the
 /// vertex stage blends between frames, and small (a 30-joint, 2-second clip is 87 KB).
@@ -169,14 +171,33 @@ pub struct ChannelSpec {
     pub depth: Option<f32>,
 }
 
+/// Legs that step by themselves, for [`bake_body`] (decision 0838).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct GaitSpec {
+    /// The legs, hips, spine, forward and heaviness as a full character names them; its
+    /// `stance` is that of copies without a body.
+    pub gait: AnimGait,
+    /// Per leg, the side its middle joint bends to in the model's axes; missing or `None`: as at
+    /// rest, or where the leg is straight then, knees forward (back pair) and elbows back.
+    pub bends: Vec<Option<[f32; 3]>>,
+    /// Stances the short cycles for far cards are baked at; empty: `gait.stance`.
+    pub stances: Vec<f32>,
+}
+
+/// Names of the baked cycles, with the Froude number each shows, before their `@stance`.
+pub const CYCLES: [(&str, f32); 3] = [("gait.stand", 0.0), ("gait.walk", 0.25), ("gait.run", 2.5)];
+/// Frames a baked cycle has (and one more that closes the loop).
+const CYCLE_FRAMES: u32 = 24;
+
 /// Bakes `model` for crowds as [`bake`] does, plus the body section (package ANI-13, decision
-/// 0831): the skeleton in parent-first order with each bone's own axis, the local pose image
+/// 0831) and, with `gait`, legs that step (decision 0838): the skeleton in parent-first order with each bone's own axis, the local pose image
 /// and the shape channels. Errors name the channel or bone that is wrong.
 pub fn bake_body(
     rig: &Rig,
     model: &str,
     settings: &BakeSettings,
     channels: &[ChannelSpec],
+    gait: Option<&GaitSpec>,
 ) -> Result<CrowdBake, String> {
     use engine_assets::body::{BodyBake, BodyNode, MAX_NODES, ShapeChannel, ShapeKind};
     let mut out = bake(rig, model, settings)?;
@@ -224,6 +245,16 @@ pub fn bake_body(
             nodes.push(n);
         }
         listed.push(nodes);
+    }
+    if let Some(g) = gait {
+        if let Some((why, field)) = crate::gait::problem(rig, &g.gait) {
+            return Err(format!("gait `{field}`: {why}"));
+        }
+        for b in g.gait.legs.iter().flat_map(|l| &l.bones).chain([&g.gait.hips, &g.gait.spine]) {
+            if let Some(n) = rig.node(b) {
+                mark(n, &mut wanted);
+            }
+        }
     }
     let order: Vec<usize> = rig.order().into_iter().filter(|&n| wanted[n]).collect();
     if order.len() > MAX_NODES {
@@ -315,16 +346,127 @@ pub fn bake_body(
             }
         }
     }
-    let body = BodyBake {
+    let mut body = BodyBake {
         nodes,
         slot_node: slot_rig.iter().map(|&n| index[n]).collect(),
         slot_bind,
         local,
         channels: shape,
+        gait: None,
     };
     body.check(out.slots(), out.frames())?;
+    if let Some(g) = gait {
+        add_gait(rig, &mut out, &mut body, g, &index)?;
+    }
     out.body = Some(body);
     Ok(out)
+}
+
+/// Puts `spec`'s legs into `body` and bakes their short cycles for far cards as clips of their
+/// own. `index` gives each rig node's body node.
+fn add_gait(
+    rig: &Rig,
+    out: &mut CrowdBake,
+    body: &mut engine_assets::body::BodyBake,
+    spec: &GaitSpec,
+    index: &[u32],
+) -> Result<(), String> {
+    use engine_assets::body_walk::{BodyGait, BodyLeg, WalkStep, bake_frame, leg_measures};
+    let g = &spec.gait;
+    let node = |name: &str| rig.node(name).ok_or_else(|| format!("gait: no bone `{name}`"));
+    let forward = norm([g.forward.x, 0.0, g.forward.z]).ok_or("gait: forward points straight up")?;
+    let rest = LocalPose::rest(rig).model_space(rig);
+    let back = g.legs.iter().map(|l| l.pair).max().unwrap_or(0);
+    let pairs: std::collections::BTreeSet<u32> = g.legs.iter().map(|l| l.pair).collect();
+    let spine = if g.spine.is_empty() { None } else { Some(node(&g.spine)?) };
+    let mut legs = Vec::with_capacity(g.legs.len());
+    for (i, l) in g.legs.iter().enumerate() {
+        let [a, b, c] = l.bones.as_slice() else {
+            return Err(format!("gait leg {i} needs three bones"));
+        };
+        let idx = [node(a)?, node(b)?, node(c)?];
+        let m = idx.map(|n| rest[n]);
+        let bend = match spec.bends.get(i).copied().flatten() {
+            Some(b) => norm(b).ok_or_else(|| format!("gait leg {i}: its bend is zero"))?,
+            None => crate::gait::rest_bend(m.map(|m| [m[12], m[13], m[14]]), forward, l.pair == back),
+        };
+        let scale = (m[2][0] * m[2][0] + m[2][1] * m[2][1] + m[2][2] * m[2][2]).sqrt();
+        legs.push(BodyLeg {
+            nodes: idx.map(|n| index[n]),
+            // Pairs are counted as they are, whatever numbers name them.
+            behind: pairs.iter().filter(|&&p| p > l.pair).count() as u32,
+            other: l.side >= 0.0,
+            on_spine: spine.is_some_and(|s| crate::ik::is_ancestor(rig, s, idx[0])),
+            ankle: m[2][13].max(0.0),
+            rest_scale: scale.max(1e-6),
+            bend,
+        });
+    }
+    let made = BodyGait {
+        hips: index[node(&g.hips)?],
+        spine: spine.map(|s| index[s]),
+        forward,
+        stance: g.stance,
+        weight: g.weight,
+        legs,
+    };
+    made.check(body).map_err(|m| format!("gait: {m}"))?;
+    let own = [g.stance];
+    let stances = if spec.stances.is_empty() {
+        &own[..]
+    } else {
+        &spec.stances[..]
+    };
+    let [l_back, l_front, far] = leg_measures(body, &made, &engine_assets::body::BodyRecord::default());
+    for &stance in stances {
+        if !(0.0..=1.0).contains(&stance) {
+            return Err(format!("gait stance {stance} is outside 0 to 1"));
+        }
+        let legs = engine_core::gait::BodyLegs {
+            back: l_back,
+            front: l_front,
+            far,
+            stance,
+        };
+        for (name, froude) in CYCLES {
+            let c = engine_core::gait::cycle_at(froude, g.weight);
+            let n = if froude > 0.0 { CYCLE_FRAMES } else { 0 };
+            let first = out.frames();
+            for f in 0..=n {
+                out.poses.extend(bake_frame(
+                    body,
+                    &made,
+                    &WalkStep {
+                        cycle: f as f32 / n.max(1) as f32,
+                        stride: legs.stride(&c, froude),
+                        froude,
+                        duty: c.duty,
+                        shift: c.shift,
+                        lift: c.lift,
+                        crouch: c.crouch,
+                        bob: c.bob,
+                        stance,
+                        ..WalkStep::default()
+                    },
+                ));
+            }
+            out.clips.push(BakedClip {
+                name: format!("{name}@{stance}"),
+                first,
+                frames: n + 1,
+                seconds: n as f32 / out.fps,
+            });
+        }
+    }
+    if out.poses.len() > MAX_ROWS {
+        return Err(format!(
+            "{} rows with the gait's cycles, more than {MAX_ROWS}: bake fewer clips or stances",
+            out.poses.len()
+        ));
+    }
+    body.check(out.slots(), out.frames())?;
+    body.gait = Some(made);
+    Ok(())
 }
 
 /// The first three rows of a column-major 4x4 matrix, as the vertex stage reads them.
@@ -507,7 +649,7 @@ mod tests {
             max: 2.0,
             ..Default::default()
         };
-        let b = bake_body(&rig, "arm.glb", &BakeSettings::default(), &[spec]).unwrap();
+        let b = bake_body(&rig, "arm.glb", &BakeSettings::default(), &[spec], None).unwrap();
         let body = b.body.as_ref().unwrap();
         for f in [0u32, 12, 30] {
             let p = engine_assets::body::pose(body, [f; 4], [0.0; 3], &Default::default());
@@ -526,9 +668,221 @@ mod tests {
             ..Default::default()
         };
         assert!(
-            bake_body(&rig, "arm.glb", &BakeSettings::default(), &[bad])
+            bake_body(&rig, "arm.glb", &BakeSettings::default(), &[bad], None)
                 .unwrap_err()
                 .contains("no bone `tail`")
         );
+    }
+
+    use engine_assets::body::{BodyRecord, pose};
+    use engine_assets::body_walk::{WalkStep, leg_measures, walk_pose};
+    use engine_core::gait::{BodyLegs, GaitClock, cycle_at};
+
+    /// The four-legged test body of the stepping tests, skinned, with a standing clip and a
+    /// length channel on its back and its front legs, baked with its legs.
+    fn walker() -> CrowdBake {
+        let (mut rig, gait) = crate::gait::tests::body(0.6);
+        let n = rig.nodes.len();
+        rig.skins = vec![Skin {
+            name: "skin".into(),
+            joints: (0..n).collect(),
+            inverse_bind: vec![engine_assets::rig::IDENTITY; n],
+        }];
+        rig.clips = vec![Clip {
+            name: "still".into(),
+            duration: 0.0,
+            channels: Vec::new(),
+        }];
+        let of = |prefix: &str| -> Vec<String> {
+            rig.nodes
+                .iter()
+                .filter(|n| n.name.starts_with(&format!("{prefix}_up")) || n.name.starts_with(&format!("{prefix}_low")))
+                .map(|n| n.name.clone())
+                .collect()
+        };
+        let long = |name: &str, bones| ChannelSpec {
+            name: name.into(),
+            kind: "length".into(),
+            bones,
+            min: 0.25,
+            max: 4.0,
+            ..Default::default()
+        };
+        let spec = GaitSpec {
+            gait,
+            ..Default::default()
+        };
+        let channels = [long("back", of("leg")), long("front", of("arm"))];
+        bake_body(&rig, "a.glb", &BakeSettings::default(), &channels, Some(&spec)).unwrap()
+    }
+
+    fn step_of(w: &engine_core::spatial::CrowdWalk, weight: f32, stance: f32, slope: [f32; 2]) -> WalkStep {
+        let c = cycle_at(w.froude, weight);
+        WalkStep {
+            cycle: w.cycle,
+            stride: w.stride,
+            spin: w.spin,
+            froude: w.froude,
+            duty: c.duty,
+            shift: c.shift,
+            lift: c.lift,
+            crouch: c.crouch,
+            bob: c.bob,
+            arms: w.arms,
+            stance,
+            slope,
+        }
+    }
+
+    /// Worst numbers of one run: metres a foot on the ground moved in a tick at a steady pace and
+    /// at any time, metres it was off the ground, and how far a knee went to its wrong side.
+    #[derive(Debug, Default)]
+    struct Worst {
+        steady: f32,
+        any: f32,
+        off: f32,
+        knee: f32,
+    }
+
+    /// Stands, walks, runs, turns a quarter circle and stops on a slope, as a game moves a copy.
+    fn walk_about(bake: &CrowdBake, record: &BodyRecord, slope: f32) -> Worst {
+        let body = bake.body.as_ref().unwrap();
+        let gait = body.gait.as_ref().unwrap();
+        let stance = f32::from(record.stance) / 65535.0;
+        let [back, front, far] = leg_measures(body, gait, record);
+        let legs = BodyLegs { back, front, far, stance };
+        let dt = 1.0 / 60.0;
+        let mut clock = GaitClock::default();
+        let mut pos = [0.0f32; 3];
+        let mut yaw = 0.0f32;
+        let mut last: Vec<Option<[f32; 3]>> = vec![None; gait.legs.len()];
+        let mut worst = Worst::default();
+        // Ground rising along the world's Z.
+        let (walk, run) = ((0.2 * 9.81 * back).sqrt(), (1.0 * 9.81 * back).sqrt());
+        for tick in 0..600 {
+            let t = tick as f32 * dt;
+            let ramp = |a: f32, b: f32, from: f32| a + (b - a) * (t - from).clamp(0.0, 1.0);
+            let speed = match t {
+                t if t < 1.0 => 0.0,
+                t if t < 3.0 => ramp(0.0, walk, 1.0),
+                t if t < 8.0 => ramp(walk, run, 3.0),
+                _ => ramp(run, 0.0, 8.0),
+            };
+            if (6.0..7.5).contains(&t) {
+                yaw += dt;
+            }
+            let (sin, cos) = yaw.sin_cos();
+            pos[0] += sin * speed * dt;
+            pos[2] += cos * speed * dt;
+            clock.advance(&legs, gait.weight, 1.0, speed * dt, (speed > 0.0).then_some(yaw), dt);
+            let w = clock.walk(&legs, gait.weight, 1.0, 0.0);
+            // The slope in the model's axes.
+            let s = step_of(&w, gait.weight, stance, [-sin * slope, cos * slope]);
+            let m = walk_pose(body, gait, [0; 4], [0.0; 3], record, &s);
+            let steady = (2.8..3.0).contains(&t) || (5.2..6.0).contains(&t) || (7.3..7.5).contains(&t);
+            for (k, leg) in gait.legs.iter().enumerate() {
+                let carry = if leg.behind == 0 { 1.0 } else { engine_core::gait::front_carry(stance) };
+                if carry <= 0.02 {
+                    continue;
+                }
+                let at = leg.nodes.map(|n| {
+                    let slot = body.slot_node.iter().position(|&x| x == n).unwrap();
+                    let m = &m[slot].0;
+                    [m[12], m[13], m[14]]
+                });
+                let u = norm(engine_core::vmath::sub(at[2], at[0])).unwrap();
+                let v = engine_core::vmath::sub(at[1], at[0]);
+                let d = engine_core::vmath::dot(v, u);
+                let side: f32 = (0..3).map(|i| (v[i] - u[i] * d) * leg.bend[i]).sum();
+                worst.knee = worst.knee.max(-side);
+                let f = at[2];
+                let world = [
+                    pos[0] + f[0] * cos + f[2] * sin,
+                    f[1] + pos[2] * slope,
+                    pos[2] - f[0] * sin + f[2] * cos,
+                ];
+                let phase = (w.cycle + if leg.other { 0.5 } else { 0.0 } + s.shift * leg.behind as f32).fract();
+                if phase < s.duty * carry {
+                    worst.off = worst.off.max((world[1] - world[2] * slope - leg.ankle).abs());
+                    if let Some(b) = last[k] {
+                        let d = engine_core::vmath::len(engine_core::vmath::sub(world, b));
+                        worst.any = worst.any.max(d);
+                        if steady {
+                            worst.steady = worst.steady.max(d);
+                        }
+                    }
+                    last[k] = Some(world);
+                } else {
+                    last[k] = None;
+                }
+            }
+        }
+        worst
+    }
+
+    #[test]
+    fn walking_copies_keep_their_feet_where_they_put_them() {
+        let bake = walker();
+        let body = bake.body.as_ref().unwrap();
+        assert_eq!(CrowdBake::from_bytes(&bake.to_bytes()).unwrap(), bake);
+        for (back, front) in [(1.0f32, 1.0f32), (0.5, 0.5), (2.0, 2.0), (1.0, 0.7)] {
+            for stance in [0.0f32, 0.4, 0.7, 1.0] {
+                for slope in [0.0f32, 0.2] {
+                    let mut r = BodyRecord {
+                        set: 3,
+                        stance: (stance * 65535.0) as u16,
+                        ..Default::default()
+                    };
+                    r.channels[0] = body.channels[0].byte(back);
+                    r.channels[1] = body.channels[1].byte(front);
+                    let w = walk_about(&bake, &r, slope);
+                    println!("legs {back}/{front} stance {stance} slope {slope}: {w:?}");
+                    // At a steady pace a foot stays put; while the speed or the turn changes,
+                    // or a walk becomes a trot, it may slip (a copy remembers no foot).
+                    let long = back * 0.6;
+                    assert!(w.steady < 0.003 * long, "{w:?}");
+                    assert!(w.any < 0.06 * long, "{w:?}");
+                    assert!(w.off < 1e-4 && w.knee < 1e-4, "{w:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn arms_that_follow_the_clip_move_only_with_the_body() {
+        let bake = walker();
+        let body = bake.body.as_ref().unwrap();
+        let gait = body.gait.as_ref().unwrap();
+        let r = BodyRecord::default();
+        let clip = pose(body, [0; 4], [0.0; 3], &r);
+        let arm = gait.legs.iter().find(|l| l.behind == 1).unwrap();
+        // The hand as its shoulder sees it, bone by bone: distances between the three joints.
+        let shape = |m: &[([f32; 16], f32)]| {
+            let at = arm.nodes.map(|n| {
+                let m = &m[body.slot_node.iter().position(|&x| x == n).unwrap()].0;
+                [m[12], m[13], m[14]]
+            });
+            engine_core::vmath::len(engine_core::vmath::sub(at[2], at[0]))
+        };
+        let step = |cycle: f32, arms: f32| {
+            let c = cycle_at(0.25, 0.5);
+            let w = WalkStep {
+                cycle,
+                stride: 0.5,
+                froude: 0.25,
+                duty: c.duty,
+                shift: c.shift,
+                lift: c.lift,
+                crouch: c.crouch,
+                arms,
+                stance: 0.0,
+                ..Default::default()
+            };
+            shape(&walk_pose(body, gait, [0; 4], [0.0; 3], &r, &w))
+        };
+        for i in 0..8 {
+            assert!((step(i as f32 / 8.0, 1.0) - shape(&clip)).abs() < 1e-5);
+        }
+        assert!((0..8).any(|i| (step(i as f32 / 8.0, 0.0) - shape(&clip)).abs() > 0.01));
     }
 }

@@ -186,6 +186,8 @@ pub struct BodyBake {
     /// `frames * nodes` rows: rotation x, y, z, w, translation x, y, z, scale x, y, z, 0, 0.
     pub local: Vec<[f32; 12]>,
     pub channels: Vec<ShapeChannel>,
+    /// Legs that step by themselves (decision 0838), when baked with them.
+    pub gait: Option<crate::body_walk::BodyGait>,
 }
 
 /// One body: a byte per channel and a stance (decision 0832). A channel whose bit in `set` is
@@ -306,6 +308,9 @@ impl BodyBake {
         for row in &self.local {
             row.iter().for_each(|&v| f(out, v));
         }
+        if let Some(g) = &self.gait {
+            g.write(out);
+        }
     }
 
     /// Reads the section (after its tag) for a bake of `slots` slots and `frames` frames. Every
@@ -373,6 +378,9 @@ impl BodyBake {
             out.local.push(row);
         }
         out.check(slots, frames)?;
+        if r.left() > 0 {
+            out.gait = Some(crate::body_walk::BodyGait::read(r, &out)?);
+        }
         Ok(out)
     }
 
@@ -428,11 +436,11 @@ impl Default for NodeShape {
     }
 }
 
-fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+pub(crate) fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn qmul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+pub(crate) fn qmul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
     [
         a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
         a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
@@ -441,7 +449,7 @@ fn qmul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
     ]
 }
 
-fn axis_angle(axis: [f32; 3], angle: f32) -> [f32; 4] {
+pub(crate) fn axis_angle(axis: [f32; 3], angle: f32) -> [f32; 4] {
     let l = dot(axis, axis).sqrt();
     if l <= 0.0 {
         return [0.0, 0.0, 0.0, 1.0];
@@ -494,7 +502,7 @@ pub fn own_scale(node: &BodyNode, shape: &NodeShape) -> [f32; 16] {
     m
 }
 
-fn nlerp(a: [f32; 4], b: [f32; 4], k: f32) -> [f32; 4] {
+pub(crate) fn nlerp(a: [f32; 4], b: [f32; 4], k: f32) -> [f32; 4] {
     let s = if a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0.0 {
         -1.0
     } else {
@@ -539,24 +547,48 @@ pub fn local_at(
     ([r[0], r[1], r[2], r[3]], [r[4], r[5], r[6]], [r[7], r[8], r[9]])
 }
 
-/// The palette of one shaped copy: per slot its skin matrix (column-major) and its swell. The
-/// renderer's shaping pass computes the same (decision 0831); tests compare the two.
-pub fn pose(body: &BodyBake, frames: [u32; 4], k: [f32; 3], record: &BodyRecord) -> Vec<([f32; 16], f32)> {
-    let shapes = body.node_shapes(record);
-    let mut global: Vec<[f32; 16]> = Vec::with_capacity(body.nodes.len());
+/// Every node's local pose with its body's shape in it (rotation, offset from its parent,
+/// scale), parents first.
+pub(crate) struct ShapedLocal {
+    pub q: Vec<[f32; 4]>,
+    pub t: Vec<[f32; 3]>,
+    pub s: Vec<[f32; 3]>,
+}
+
+pub(crate) fn shaped_local(
+    body: &BodyBake,
+    frames: [u32; 4],
+    k: [f32; 3],
+    shapes: &[NodeShape],
+) -> ShapedLocal {
+    let n = body.nodes.len();
+    let mut out = ShapedLocal {
+        q: Vec::with_capacity(n),
+        t: Vec::with_capacity(n),
+        s: Vec::with_capacity(n),
+    };
     for (i, node) in body.nodes.iter().enumerate() {
         let (q, t, s) = local_at(body, i, frames, k);
         let sh = &shapes[i];
-        let q = qmul(q, sh.turn);
-        let s = s.map(|v| v * sh.size);
-        let m = match node.parent {
-            Some(p) => {
-                let t = shaped_offset(t, &body.nodes[p as usize], &shapes[p as usize]);
-                mul(&global[p as usize], &trs(t, q, s))
-            }
-            None => trs(t, q, s),
-        };
-        global.push(m);
+        out.q.push(qmul(q, sh.turn));
+        out.s.push(s.map(|v| v * sh.size));
+        out.t.push(match node.parent {
+            Some(p) => shaped_offset(t, &body.nodes[p as usize], &shapes[p as usize]),
+            None => t,
+        });
+    }
+    out
+}
+
+/// The palette of a shaped local pose: per slot its skin matrix and its swell.
+pub(crate) fn palette(body: &BodyBake, local: &ShapedLocal, shapes: &[NodeShape]) -> Vec<([f32; 16], f32)> {
+    let mut global: Vec<[f32; 16]> = Vec::with_capacity(body.nodes.len());
+    for (i, node) in body.nodes.iter().enumerate() {
+        let m = trs(local.t[i], local.q[i], local.s[i]);
+        global.push(match node.parent {
+            Some(p) => mul(&global[p as usize], &m),
+            None => m,
+        });
     }
     body.slot_node
         .iter()
@@ -567,6 +599,13 @@ pub fn pose(body: &BodyBake, frames: [u32; 4], k: [f32; 3], record: &BodyRecord)
             (mul(&mul(&global[n], &own), bind), shapes[n].swell)
         })
         .collect()
+}
+
+/// The palette of one shaped copy: per slot its skin matrix (column-major) and its swell. The
+/// renderer's shaping pass computes the same (decision 0831); tests compare the two.
+pub fn pose(body: &BodyBake, frames: [u32; 4], k: [f32; 3], record: &BodyRecord) -> Vec<([f32; 16], f32)> {
+    let shapes = body.node_shapes(record);
+    palette(body, &shaped_local(body, frames, k, &shapes), &shapes)
 }
 
 #[cfg(test)]
@@ -637,6 +676,7 @@ mod tests {
                 trs([0.0, -2.0, 0.0], [0.0, 0.0, 0.0, 1.0], [1.0; 3]),
             ],
             local: vec![rest(0.0), rest(1.0), rest(1.0)],
+            gait: None,
             channels: vec![
                 ShapeChannel {
                     name: "upper".into(),

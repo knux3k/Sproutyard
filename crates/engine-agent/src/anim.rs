@@ -730,6 +730,67 @@ pub struct BakeCrowdInput {
     /// Shape channels (package ANI-13): with any, the bake gets a body section.
     #[serde(default)]
     pub channels: Vec<ChannelInput>,
+    /// Legs that step by themselves (decision 0838), for crowds with `CrowdGait`.
+    pub gait: Option<GaitInput>,
+}
+
+/// The legs of a bake, named as `AnimGait` names them.
+#[derive(Deserialize, JsonSchema)]
+pub struct GaitInput {
+    pub legs: Vec<GaitLegInput>,
+    pub hips: String,
+    #[serde(default)]
+    pub spine: String,
+    /// Default +Z.
+    pub forward: Option<[f32; 3]>,
+    /// Of copies without a body: 0 (all legs carry, the default) to 1 (only the back pair).
+    #[serde(default)]
+    pub stance: f32,
+    pub weight: Option<f32>,
+    /// Stances of the cycles baked for far cards (default: `stance`).
+    #[serde(default)]
+    pub stances: Vec<f32>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct GaitLegInput {
+    /// Upper, lower and end bone.
+    pub bones: Vec<String>,
+    /// 0 the front pair.
+    pub pair: u32,
+    /// Negative for one side.
+    pub side: f32,
+    /// Where its knee points (default: as at rest).
+    pub bend: Option<[f32; 3]>,
+}
+
+impl GaitInput {
+    fn spec(&self) -> engine_anim::crowd::GaitSpec {
+        let base = engine_anim::AnimGait::default();
+        engine_anim::crowd::GaitSpec {
+            gait: engine_anim::AnimGait {
+                legs: self
+                    .legs
+                    .iter()
+                    .map(|l| engine_anim::GaitLeg {
+                        bones: l.bones.clone(),
+                        pair: l.pair,
+                        side: l.side,
+                    })
+                    .collect(),
+                hips: self.hips.clone(),
+                spine: self.spine.clone(),
+                forward: self.forward.map_or(base.forward, |[x, y, z]| {
+                    engine_core::spatial::Vec3::new(x, y, z)
+                }),
+                stance: self.stance,
+                weight: self.weight.unwrap_or(base.weight),
+                probe: base.probe,
+            },
+            bends: self.legs.iter().map(|l| l.bend).collect(),
+            stances: self.stances.clone(),
+        }
+    }
 }
 
 /// One shape channel of a body bake (decision 0831).
@@ -854,10 +915,11 @@ fn bake_crowd(agent: &mut Agent, input: BakeCrowdInput) -> Result<BakeCrowdOutpu
             depth: c.depth,
         })
         .collect();
-    let made = if specs.is_empty() {
+    let gait = input.gait.as_ref().map(GaitInput::spec);
+    let made = if specs.is_empty() && gait.is_none() {
         engine_anim::crowd::bake(&rig, &model, &settings)
     } else {
-        engine_anim::crowd::bake_body(&rig, &model, &settings, &specs)
+        engine_anim::crowd::bake_body(&rig, &model, &settings, &specs, gait.as_ref())
     };
     let bake = made.map_err(|m| {
         Errors::from(
