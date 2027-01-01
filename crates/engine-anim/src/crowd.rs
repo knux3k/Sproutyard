@@ -409,7 +409,7 @@ fn add_gait(
             behind: pairs.iter().filter(|&&p| p > l.pair).count() as u32,
             other: l.side >= 0.0,
             on_spine: spine.is_some_and(|s| crate::ik::is_ancestor(rig, s, idx[0])),
-            ankle: m[2][13].max(0.0),
+            ankle: crate::gait::rest_ankle(rig, &idx),
             rest_scale: scale.max(1e-6),
             bend,
         });

@@ -221,6 +221,13 @@ fn rest_point(rig: &Rig, i: usize) -> [f32; 3] {
     p
 }
 
+/// How high a leg's end bone stands over its sole at rest: no more than half a leg, for a model
+/// at rest with its arms out.
+pub(crate) fn rest_ankle(rig: &Rig, leg: &[usize; 3]) -> f32 {
+    let [a, b, c] = leg.map(|n| rest_point(rig, n));
+    c[1].clamp(0.0, 0.5 * (len(sub(b, a)) + len(sub(c, b))))
+}
+
 /// Which way a leg's middle joint bends, from its joints at rest: to the side it bends to then,
 /// or where it stands nearly straight, forward for a back leg (a knee) and back for a front one
 /// (an elbow). Unit length, across the leg.
