@@ -32,8 +32,12 @@ pub mod sample;
 pub mod spring;
 
 pub use blend::{AnimOverlay, AnimOverlays, BlendPoint, BlendSpace, BlendSpaces};
+pub use crowd_legs::measure as body_legs;
 pub use events::{AnimEvent, AnimEvents, ClipMarks};
-pub use gait::{AnimGait, AnimGaitRelease, AnimGaitState, GaitFoot, GaitKind, GaitLeg, GaitPairRelease};
+pub use gait::{
+    AnimGait, AnimGaitLegs, AnimGaitRelease, AnimGaitState, GaitFoot, GaitKind, GaitLeg, GaitLegLength,
+    GaitPairRelease,
+};
 pub use graph::{AnimGraph, AnimGraphLayer, AnimGraphState, AnimParam, AnimParams, Graphs};
 pub use hand_pose::{HandFinger, HandGrip, HandPose, HandPoseState};
 pub use ik::{AnimIk, IkChain, IkKind};
@@ -270,6 +274,7 @@ impl Module for AnimModule {
         r.register_component::<engine_core::spatial::CrowdMidParts>();
         r.register_component::<engine_core::spatial::BodyCharacter>();
         r.register_component::<AnimGaitRelease>();
+        r.register_component::<AnimGaitLegs>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -950,6 +955,7 @@ fn write_poses_with(world: &mut World, rigs: &BTreeMap<String, Arc<Rig>>, dt: Op
             let manner = gait::Manner {
                 stance: shaped.as_ref().map(|s| s.stance),
                 release: world.get::<AnimGaitRelease>(entity),
+                legs: world.get::<AnimGaitLegs>(entity),
             };
             let state = gait::apply(
                 world,

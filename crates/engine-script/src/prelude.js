@@ -478,7 +478,7 @@
     crowdPose: (crowd, row, pose) => h.crowd_pose(idOf(crowd), row, pose ? Number(pose.clip) : -1, Number(pose?.yaw_degrees ?? 0)),
     // A body (ANI-13): a byte per shape channel (null or undefined leaves it at the bake's own
     // value) and a stance 0 to 1.
-    bodySet: (index, channels, stance) => h.body_set(Number(index), (channels ?? []).map((v) => (v === null || v === undefined ? -1 : Number(v))), Number(stance ?? 0)),
+    bodySet: (index, channels, stance, legs) => h.body_set(Number(index), (channels ?? []).map((v) => (v === null || v === undefined ? -1 : Number(v))), Number(stance ?? 0), (legs ?? []).map(Number)),
     // Who stands near whom (NAV-9): one list of rows per row asked.
     crowdNear: (crowd, rows, radius, max) => h.crowd_near(idOf(crowd), (rows ?? []).map(Number), Number(radius), Number(max)),
     crowdPace: (crowd, row, pace) => h.crowd_pace(idOf(crowd), row, pace),

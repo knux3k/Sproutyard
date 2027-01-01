@@ -8,10 +8,11 @@ use engine_anim::body::character_of;
 use engine_anim::crowd::{BakeSettings, ChannelSpec, GaitSpec, bake_body, swap_layers};
 use engine_anim::{
     AnimGait, AnimGaitRelease, AnimIk, AnimModule, Animator, GaitLeg, GaitPairRelease, IkChain, IkKind,
+    body_legs,
 };
 use engine_assets::ModelData;
 use engine_assets::body::{BodyRecord, own_scale};
-use engine_assets::body_walk::{WalkStep, leg_measures, walk_pose};
+use engine_assets::body_walk::{WalkStep, plan_of, walk_pose};
 use engine_assets::crowd::CrowdBake;
 use engine_assets::rig::mul;
 use engine_core::builtin::SceneRef;
@@ -138,6 +139,7 @@ fn body(k: &Knight, values: &[(&str, f32)], stance: f32) -> Body {
         set: r.set,
         channels: r.channels,
         stance: r.stance,
+        legs: [0; 8],
     }
 }
 
@@ -146,6 +148,7 @@ fn record(b: &Body) -> BodyRecord {
         set: b.set,
         channels: b.channels,
         stance: b.stance,
+        legs: b.legs,
     }
 }
 
@@ -208,14 +211,8 @@ struct Walker {
 impl Walker {
     fn new(k: &Knight, body: Body, scale: f32, arms: f32) -> Self {
         let b = k.bake.body.as_ref().unwrap();
-        let [back, front, far] = leg_measures(b, b.gait.as_ref().unwrap(), &record(&body));
         Self {
-            legs: BodyLegs {
-                back,
-                front,
-                far,
-                stance: f32::from(body.stance) / 65535.0,
-            },
+            legs: body_legs(b, &record(&body), f32::from(body.stance) / 65535.0),
             body,
             clock: GaitClock::default(),
             copy: CrowdCopy {
@@ -273,6 +270,7 @@ impl Walker {
                 arms: w.arms,
                 stance: self.legs.stance,
                 slope: [0.0; 2],
+                plan: plan_of(b.gait.as_ref().unwrap(), &record(&self.body), self.legs.stance),
             },
         )
         .into_iter()
@@ -322,6 +320,9 @@ impl Walker {
         if let Some(r) = c.release {
             e.insert(r);
         }
+        if let Some(l) = c.legs {
+            e.insert(l);
+        }
         e.id()
     }
 }
@@ -347,6 +348,67 @@ fn character_vertices(k: &Knight, sim: &Sim, e: Entity, at: &Transform) -> Vec<[
         })
         .collect();
     vertices(k, &palette)
+}
+
+/// How far a character's vertices are from its copy's at the swap and in the time after.
+fn swapped(k: &Knight, body: Body, scale: f32, speed: f32, turn: f32, arms: f32) -> (f32, f32) {
+    let mut w = Walker::new(k, body, scale, arms);
+    for _ in 0..240 {
+        w.step(speed, turn);
+    }
+    let (mut at_swap, mut after) = (0.0f32, 0.0f32);
+    // Several moments of the stride.
+    for _ in 0..3 {
+        for _ in 0..11 {
+            w.step(speed, turn);
+        }
+        let mut sim = sim(k);
+        let e = w.swap(k, &mut sim);
+        let (clock, copy, seconds) = (w.clock, w.copy, w.seconds);
+        for tick in 0..46 {
+            w.step(speed, turn);
+            let at = w.transform();
+            sim.world.entity_mut(e).insert(at);
+            sim.step();
+            // Lifts and landings fall on any tick, the feet that follow are wrong till the next.
+            if tick % 5 != 0 {
+                continue;
+            }
+            let d = farthest(&w.vertices(k), &character_vertices(k, &sim, e, &at));
+            if tick == 0 {
+                at_swap = at_swap.max(d);
+            }
+            after = after.max(d);
+        }
+        (w.clock, w.copy, w.seconds) = (clock, copy, seconds);
+    }
+    (at_swap, after)
+}
+
+#[test]
+fn a_character_takes_over_from_a_copy_with_a_peg_or_a_leg_gone() {
+    let k = knight();
+    let four = [("legs", 1.4), ("arms", 1.9)];
+    // Arms first, as `gait` lists them.
+    for (name, values, stance, legs, speed) in [
+        ("peg", &[("legs", 1.3)][..], 1.0, [0, 0, 70, 0], 1.0),
+        ("hop", &[("legs", 0.8)], 1.0, [0, 0, 0, 255], 1.0),
+        ("one arm gone", &[("legs", 1.1)], 1.0, [255, 0, 0, 0], 1.0),
+        ("three of four", &four, 0.0, [0, 0, 255, 0], 1.0),
+        ("three, a front one gone", &four, 0.0, [0, 255, 0, 0], 1.2),
+        ("two across", &four, 0.0, [255, 0, 0, 255], 1.0),
+    ] {
+        let mut b = body(&k, values, stance);
+        b.legs[..4].copy_from_slice(&legs);
+        let (at_swap, after) = swapped(&k, b, 1.0, speed, 0.3, 0.0);
+        println!(
+            "{name}: {:.2} mm at the swap, {:.2} mm in the time after",
+            at_swap * 1e3,
+            after * 1e3
+        );
+        assert!(at_swap < 1e-3, "{name}: a vertex jumps {at_swap} m at the swap");
+        assert!(after < 3e-3, "{name}: a vertex parts by {after} m after the swap");
+    }
 }
 
 #[test]
@@ -394,36 +456,7 @@ fn a_character_takes_over_from_a_walking_copy_without_a_jump() {
             0.0,
         ),
     ] {
-        let mut w = Walker::new(&k, body(&k, values, stance), scale, arms);
-        for _ in 0..240 {
-            w.step(speed, turn);
-        }
-        let (mut at_swap, mut after) = (0.0f32, 0.0f32);
-        // Several moments of the stride.
-        for _ in 0..3 {
-            for _ in 0..11 {
-                w.step(speed, turn);
-            }
-            let mut sim = sim(&k);
-            let e = w.swap(&k, &mut sim);
-            let (clock, copy, seconds) = (w.clock, w.copy, w.seconds);
-            for tick in 0..46 {
-                w.step(speed, turn);
-                let at = w.transform();
-                sim.world.entity_mut(e).insert(at);
-                sim.step();
-                // Lifts and landings fall on any tick, the feet that follow are wrong till the next.
-                if tick % 5 != 0 {
-                    continue;
-                }
-                let d = farthest(&w.vertices(&k), &character_vertices(&k, &sim, e, &at));
-                if tick == 0 {
-                    at_swap = at_swap.max(d);
-                }
-                after = after.max(d);
-            }
-            (w.clock, w.copy, w.seconds) = (clock, copy, seconds);
-        }
+        let (at_swap, after) = swapped(&k, body(&k, values, stance), scale, speed, turn, arms);
         println!(
             "{name}: {:.2} mm at the swap, {:.2} mm in the time after",
             at_swap * 1e3,

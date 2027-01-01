@@ -530,9 +530,9 @@ pub fn solve(
         let Some(target) = target else { continue };
         let pole = chain.pole.map(|p| root.to_model(v3(p)));
         match chain.kind {
-            IkKind::Reach => reach(&mut g, local, idx, target, pole),
+            IkKind::Reach => reach(&mut g, local, idx, target, pole, 1.0),
             IkKind::Foot => {
-                reach(&mut g, local, idx, target, pole);
+                reach(&mut g, local, idx, target, pole, 1.0);
                 if let Some(gr) = gr {
                     let up = norm(root.dir_to_model(root.up())).unwrap_or([0.0, 1.0, 0.0]);
                     g.turn(local, idx[2], arc(up, gr.normal));
@@ -583,16 +583,19 @@ fn probe(
     })
 }
 
-/// Two-bone reach: `idx` = upper, lower, end.
+/// Two-bone reach: `idx` = upper, lower, end. What reaches `target` is the point `tip` of the
+/// way down the lower bone: 1, or less where a leg ends in a peg.
 pub(crate) fn reach(
     g: &mut Globals,
     local: &mut LocalPose,
     idx: &[usize],
     target: [f32; 3],
     pole: Option<[f32; 3]>,
+    tip: f32,
 ) {
     let (a, b, c) = (idx[0], idx[1], idx[2]);
-    let (pa, pb, pc) = (g.pos(a), g.pos(b), g.pos(c));
+    let (pa, pb) = (g.pos(a), g.pos(b));
+    let pc = add(pb, scale(sub(g.pos(c), pb), tip));
     let (l1, l2) = (len(sub(pb, pa)), len(sub(pc, pb)));
     let to = sub(target, pa);
     let d = len(to);

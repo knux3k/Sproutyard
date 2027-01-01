@@ -38,12 +38,13 @@ use crate::ik::{self, Globals, Root};
 use crate::sample::LocalPose;
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
+use engine_assets::body_walk::{Plan, hop, peg_share, plan, support};
 use engine_assets::rig::Rig;
 use engine_core::gait::{BodyLegs, Cycle, back_bend, cycle, cycle_at, front_carry};
 use engine_core::hierarchy::ChildOf;
 use engine_core::module::{RayCaster, RayFilter};
 use engine_core::scene::SceneId;
-use engine_core::spatial::Vec3;
+use engine_core::spatial::{Body, Vec3};
 use engine_core::vmath::{add, cross, dot, len, norm, qconj, qmul, qnorm, qrot, scale, sub};
 
 const G: f32 = engine_core::gait::GRAVITY;
@@ -116,6 +117,39 @@ pub struct GaitPairRelease {
     pub pair: u32,
     /// 0 steps, 1 follows the clip.
     pub clip: f32,
+}
+
+/// Put beside an [`AnimGait`] whose legs are not all whole (decision 0846): pegs and missing
+/// legs. The legs left share the steps evenly, the body moves over them and leans less; a leg
+/// beside a peg stays down longer (a limp); a body left with one leg that carries hops on it.
+/// Write it on the tick: how the body then stands is in the saved and hashed [`AnimGaitState`].
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct AnimGaitLegs {
+    /// Legs not listed are whole.
+    pub legs: Vec<GaitLegLength>,
+}
+
+/// One leg of an [`AnimGaitLegs`].
+#[derive(Reflect, Debug, Clone, PartialEq, Default)]
+pub struct GaitLegLength {
+    /// Its place in [`AnimGait::legs`].
+    pub leg: u32,
+    /// 1 whole, 0 gone, between them a peg: where on the leg's own bones it touches the ground,
+    /// as a share of the whole leg (kept to a hundredth). Nothing rests on one under 0.6.
+    pub length: f32,
+}
+
+impl AnimGaitLegs {
+    /// As [`engine_core::spatial::Body::legs`].
+    pub fn bytes(&self) -> [u8; MAX_LEGS] {
+        let mut out = [0; MAX_LEGS];
+        for l in &self.legs {
+            if let Some(b) = out.get_mut(l.leg as usize) {
+                *b = Body::leg_byte(l.length);
+            }
+        }
+        out
+    }
 }
 
 /// Which gait an [`AnimGaitState`] is in.
@@ -237,6 +271,7 @@ pub(crate) struct Manner<'a> {
     /// as the copies of its crowd do, so the two change places without a jump.
     pub(crate) stance: Option<f32>,
     pub(crate) release: Option<&'a AnimGaitRelease>,
+    pub(crate) legs: Option<&'a AnimGaitLegs>,
 }
 
 /// Where node `i` is at rest, in the model's axes.
@@ -475,7 +510,7 @@ pub(crate) fn step(
     st.heading = vec3(heading);
 
     // Leg lengths, and which pairs are front and back.
-    let length: Vec<f32> = legs
+    let mut length: Vec<f32> = legs
         .iter()
         .map(|&[a, b, c]| len(sub(g.pos(b), g.pos(a))) + len(sub(g.pos(c), g.pos(b))))
         .collect();
@@ -483,7 +518,7 @@ pub(crate) fn step(
     let front = gait.legs.iter().map(|l| l.pair).min().unwrap_or(0);
     // The end bone's height over the ground in the clip (an ankle stands above its sole); it
     // keeps that height when planted.
-    let ankle: Vec<f32> = legs
+    let mut ankle: Vec<f32> = legs
         .iter()
         .zip(&length)
         .map(|(idx, &l)| {
@@ -496,18 +531,35 @@ pub(crate) fn step(
             }
         })
         .collect();
-    let mean = |values: &[f32], pair: u32| {
-        let (sum, n) = gait
-            .legs
-            .iter()
-            .zip(values)
-            .filter(|(l, _)| l.pair == pair)
-            .fold((0.0, 0.0), |(s, n), (_, &v)| (s + v, n + 1.0));
-        if n > 0.0 { sum / n } else { 0.0 }
+    // Legs that are not whole, and how the others share their work.
+    let plan = manner.legs.and_then(|own| {
+        let legs = gait.legs.iter().map(|l| (back - l.pair, l.side >= 0.0));
+        plan(legs, &own.bytes(), stance)
+    });
+    let plan = plan.as_ref();
+    let hold = |pair: u32| {
+        let legs = gait.legs.iter().zip(&length).zip(&ankle);
+        let legs = legs.map(|((leg, &l), &a)| (back - leg.pair, l, a));
+        let (l, a) = support(legs, back - pair, plan);
+        (l.max(1e-3), a)
     };
-    let leg_back = mean(&length, back).max(1e-3);
-    let leg_front = mean(&length, front).max(1e-3);
-    let (ankle_back, ankle_front) = (mean(&ankle, back), mean(&ankle, front));
+    let (leg_back, ankle_back) = hold(back);
+    let (leg_front, ankle_front) = hold(front);
+    // How far down its lower bone each leg ends (1: at its end bone).
+    let mut tips = [1.0f32; MAX_LEGS];
+    for (k, l) in plan
+        .iter()
+        .flat_map(|p| p.legs.iter().enumerate().take(legs.len()))
+    {
+        let whole = gait.legs[k].pair != back && front_carry(stance) <= 0.02;
+        if l.length < 1.0 && l.carries && !whole {
+            let [a, b, c] = legs[k].map(|n| g.pos(n));
+            let (l1, l2) = (len(sub(b, a)), len(sub(c, b)));
+            tips[k] = peg_share(l1, l2, l.length);
+            length[k] = l1 + l2 * tips[k];
+            ankle[k] = 0.0;
+        }
+    }
     if clip_body >= 1.0 {
         // The clip has it all: the feet wait where it puts them, and step from there later.
         let at = legs.iter().map(|idx| vec3(root.to_world(g.pos(idx[2]))));
@@ -554,6 +606,8 @@ pub(crate) fn step(
             })
             .fold(0.0, f32::max),
         stance,
+        contact: plan.map_or(1.0, Plan::contact),
+        share: plan.map_or(1.0, Plan::stride),
     });
     let pace = own.map_or(st.speed, |b| {
         let side = st.turn * b.far * big;
@@ -569,7 +623,10 @@ pub(crate) fn step(
     let p = numbers(st.gait, fr);
     let stride = match own {
         Some(b) => b.stride(&p, fr).max(1e-3),
-        None => (leg_back * 2.3 * libm::powf(fr.max(1e-6), 0.3)).clamp(0.35 * leg_back, 4.0 * leg_back),
+        None => {
+            let law = leg_back * 2.3 * libm::powf(fr.max(1e-6), 0.3);
+            law.clamp(0.35 * leg_back, 4.0 * leg_back) * plan.map_or(1.0, Plan::stride)
+        }
     } * big;
     // How much the front pairs carry, from the stance.
     let carry_front = front_carry(stance);
@@ -619,6 +676,14 @@ pub(crate) fn step(
         st.phase = frac(st.phase + (covered * covered + side * side).sqrt() / stride);
     }
 
+    // The body goes over the legs it has left.
+    let aside = plan.map_or(0.0, |p| {
+        let carry = legs.iter().zip(&p.legs).filter(|(_, l)| l.carries);
+        let (sum, n) = carry.fold((0.0, 0.0), |(s, n), (idx, _)| {
+            (s + dot(g.pos(idx[0]), side_m), n + 1.0f32)
+        });
+        -p.over * sum / n.max(1.0)
+    });
     // The ground's height under the back hips, in the model's axes (one ray a tick).
     let mut ground_y = 0.0f32;
     // Lean into turns, no more than lifts the outer hips by 3 % of a leg (so both still
@@ -632,20 +697,30 @@ pub(crate) fn step(
             })
             .fold(1e-3f32, f32::max);
         let most = libm::asinf((0.03 * leg_back.min(leg_front) / width).min(1.0)).min(0.3);
-        let roll = (libm::atanf(st.speed * st.turn / G) * 0.5).clamp(-most, most);
+        let roll = (libm::atanf(st.speed * st.turn / G) * Plan::lean(plan)).clamp(-most, most);
         // The back hips' middle before the roll: a roll about the middle keeps its height.
         let mid = anchor(&g, back);
         g.turn_later(local, h, axis_angle(fwd_m, -roll));
         let under = root.to_model(ground.at(root.to_world(mid)));
         ground_y = dot(under, up_m);
-        let bob = p.bob * leg_back * libm::cosf(4.0 * std::f32::consts::PI * st.phase) * fr.min(1.0).sqrt();
+        let bob = match plan.filter(|p| p.hop) {
+            Some(_) if st.gait == GaitKind::Stand => 0.0,
+            Some(l) => hop(l, st.phase, p.duty, fr) * leg_back,
+            None if plan.is_some_and(|p| p.spaced) => 0.0,
+            None => p.bob * leg_back * libm::cosf(4.0 * std::f32::consts::PI * st.phase) * fr.min(1.0).sqrt(),
+        };
         let want = ground_y + h_back + bob;
         let d = want - dot(mid, up_m);
-        g.shift_later(local, h, scale(up_m, d));
+        g.shift_later(local, h, add(scale(up_m, d), scale(side_m, aside)));
     }
     // One recompute for the spine, the roll and the height together.
     g.recompute(local);
 
+    let carries = |k: usize| plan.is_none_or(|p| p.legs[k].carries);
+    let footfall = |k: usize, leg: &GaitLeg, phase: f32| {
+        let (other, behind) = (leg.side >= 0.0, back - leg.pair);
+        Plan::step(plan, k, other, behind, phase, p.duty, p.shift)
+    };
     // Quick enough steps that no carrying foot is left beyond reach: a foot is down while
     // its hip passes over `2 * c`, where `c` is how far ahead or behind the hip a leg of
     // that length reaches at the hip's height. A turning body moves its far hips faster.
@@ -657,8 +732,9 @@ pub(crate) fn step(
     // A copy's stride is never too long for its legs already.
     if st.gait != GaitKind::Stand && !as_copies {
         for (k, (leg, idx)) in gait.legs.iter().zip(&legs).enumerate() {
-            let duty = p.duty * carry(leg.pair);
-            if duty <= 0.02 || clip_pair(leg.pair) >= 1.0 {
+            let (duty, _) = footfall(k, leg, st.phase);
+            let duty = duty * carry(leg.pair);
+            if duty <= 0.02 || clip_pair(leg.pair) >= 1.0 || !carries(k) {
                 continue;
             }
             // The hip's height over the body's ground, as the body now stands.
@@ -691,10 +767,12 @@ pub(crate) fn step(
     for (k, (leg, idx)) in gait.legs.iter().zip(&legs).enumerate() {
         let carry = carry(leg.pair);
         let keep = clip_pair(leg.pair);
-        if keep >= 1.0 {
+        // A stump or nothing goes along too; an arm that is there still hangs.
+        let none = !carries(k) && (carry > 0.02 || plan.is_some_and(|p| p.legs[k].length == 0.0));
+        if keep >= 1.0 || none {
             // Its bones play the clip and go along with the body.
             st.feet[k] = GaitFoot {
-                planted: carry > 0.02,
+                planted: carry > 0.02 && !none,
                 at: vec3(root.to_world(g.pos(idx[2]))),
                 ..GaitFoot::default()
             };
@@ -704,7 +782,8 @@ pub(crate) fn step(
         let hip = g.pos(idx[0]);
         let below = sub(hip, scale(up_m, dot(hip, up_m)));
         let neutral = root.to_world(below);
-        let duty = p.duty * carry;
+        let (duty, phase) = footfall(k, leg, st.phase);
+        let duty = duty * carry;
         // Where the hip will be half a contact from now: carried along and turned about the
         // entity's origin.
         let tau = duty * period * 0.5;
@@ -738,8 +817,6 @@ pub(crate) fn step(
             // start from standing, a sharp turn). Standing, a foot steps when it is too far
             // from under its hip, one foot at a time.
             let moving = st.gait != GaitKind::Stand;
-            let offset = if leg.side < 0.0 { 0.0 } else { 0.5 };
-            let phase = frac(st.phase + offset + p.shift * (back - leg.pair) as f32);
             let down = phase < duty;
             // The quickest a step is made: a late step, or one while standing.
             let quick = 1.0 / (0.15 + 0.1 * l);
@@ -804,9 +881,11 @@ pub(crate) fn step(
         // just now: a leg swinging past that line would turn its knee round.
         let rest = idx.map(|n| rest_point(rig, n));
         let pole = add(hip, rest_bend(rest, fwd_m, leg.pair == back));
-        ik::reach(&mut g, local, idx, root.to_model(target_w), Some(pole));
-        let end_now = g.rot(idx[2]);
-        g.turn_later(local, idx[2], qnorm(qmul(end_before, qconj(end_now))));
+        ik::reach(&mut g, local, idx, root.to_model(target_w), Some(pole), tips[k]);
+        if tips[k] >= 1.0 {
+            let end_now = g.rot(idx[2]);
+            g.turn_later(local, idx[2], qnorm(qmul(end_before, qconj(end_now))));
+        }
     }
     if let Some((turns, hips_was, spine_was)) = clip {
         for ((leg, idx), was) in gait.legs.iter().zip(&legs).zip(turns) {
@@ -964,6 +1043,25 @@ pub(crate) mod tests {
 
     /// [`run`], stepping as a crowd copy does when `copies`.
     fn run_as(leg: f32, stance: f32, copies: bool) -> (Run, AnimGaitState) {
+        run_on(leg, stance, copies, &[])
+    }
+
+    /// [`run_as`] on legs of which some are pegs or gone: their places and lengths.
+    fn run_on(leg: f32, stance: f32, copies: bool, own: &[(u32, f32)]) -> (Run, AnimGaitState) {
+        let lengths = AnimGaitLegs {
+            legs: own
+                .iter()
+                .map(|&(leg, length)| GaitLegLength { leg, length })
+                .collect(),
+        };
+        // Where a leg touches the ground: its end, or a peg's.
+        let tip = |k: usize, [a, b, c]: [[f32; 3]; 3]| match own.iter().find(|o| o.0 as usize == k) {
+            Some(&(_, l)) if l > 0.0 => {
+                let share = peg_share(len(sub(b, a)), len(sub(c, b)), l);
+                add(b, scale(sub(c, b), share))
+            }
+            _ => c,
+        };
         let (rig, mut gait) = body(leg);
         gait.stance = stance;
         let ground = Ground {
@@ -1014,6 +1112,7 @@ pub(crate) mod tests {
                 DT,
                 Manner {
                     stance: copies.then_some(stance),
+                    legs: Some(&lengths),
                     ..Manner::default()
                 },
             );
@@ -1058,7 +1157,7 @@ pub(crate) mod tests {
                     out.clearance = out.clearance.min(segment_distance(world(j), a, b));
                 }
                 let foot = &next.feet[k];
-                let at = world(i[2]);
+                let at = tip(k, i.map(world));
                 if let Some(before) = last_feet[k] {
                     let d = len(sub(at, before));
                     out.jump = out.jump.max(d);
@@ -1088,6 +1187,34 @@ pub(crate) mod tests {
         let ab = sub(b, a);
         let t = (dot(sub(p, a), ab) / dot(ab, ab).max(1e-9)).clamp(0.0, 1.0);
         len(sub(p, add(a, scale(ab, t))))
+    }
+
+    #[test]
+    fn pegs_and_missing_legs_walk_and_stop_on_planted_feet() {
+        // `body` lists its front pair first.
+        for (name, stance, own) in [
+            ("peg", 1.0f32, &[(2u32, 0.7f32)][..]),
+            ("hop", 1.0, &[(3, 0.0)]),
+            ("hop on a peg", 1.0, &[(2, 0.0), (3, 0.8)]),
+            ("peg of four", 0.0, &[(1, 0.7)]),
+            ("three, a back one gone", 0.0, &[(2, 0.0)]),
+            ("three, a front one a stump", 0.0, &[(1, 0.3)]),
+            ("two across", 0.0, &[(0, 0.0), (3, 0.0)]),
+        ] {
+            for (leg, copies) in [(0.35f32, false), (1.2, false), (0.35, true), (1.2, true)] {
+                let (r, last) = run_on(leg, stance, copies, own);
+                println!(
+                    "{name}, leg {leg} copies {copies}: slide {:.4} m, float {:.4} m, jump {:.3} m, hips {:.2} of leg, {} strides",
+                    r.slide, r.float, r.jump, r.height, r.strides
+                );
+                assert!(r.slide < 1e-3 && r.float < 1e-3, "{name} {r:?}");
+                assert!(r.jump <= 8.0 * (G * leg).sqrt() * DT + 0.02, "{name} {r:?}");
+                let down = last.feet.iter().filter(|f| f.planted).count();
+                let gone = own.iter().filter(|o| o.1 < 0.6).count();
+                let carry = if stance > 0.8 { 2 } else { 4 } - gone;
+                assert_eq!(down, carry, "{name}: every leg left stands at the end");
+            }
+        }
     }
 
     #[test]

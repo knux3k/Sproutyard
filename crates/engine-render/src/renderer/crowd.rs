@@ -511,6 +511,8 @@ fn walk_step(
         arms: w.arms,
         stance,
         slope: copy.slope(w.ground),
+        // The pass makes it from the body's own record.
+        plan: None,
     }
 }
 

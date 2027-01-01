@@ -429,7 +429,7 @@ fn add_gait(
     } else {
         &spec.stances[..]
     };
-    let [l_back, l_front, far] = leg_measures(body, &made, &engine_assets::body::BodyRecord::default());
+    let [l_back, l_front, far] = leg_measures(body, &made, &engine_assets::body::BodyRecord::default(), None);
     for &stance in stances {
         if !(0.0..=1.0).contains(&stance) {
             return Err(format!("gait stance {stance} is outside 0 to 1"));
@@ -439,6 +439,7 @@ fn add_gait(
             front: l_front,
             far,
             stance,
+            ..Default::default()
         };
         for (name, froude) in CYCLES {
             let c = engine_core::gait::cycle_at(froude, g.weight);
@@ -571,6 +572,7 @@ pub(crate) fn posed(
         set: b.set,
         channels: b.channels,
         stance: b.stance,
+        legs: b.legs,
     });
     let gait = bake.body.as_ref().and_then(|b| b.gait.as_ref());
     let mut clips = (copy.clip, copy.blend_clip, copy.blend.clamp(0.0, 1.0));
@@ -590,9 +592,10 @@ pub(crate) fn posed(
     let has_b = clips.2 > 0.0 && (clips.1 as usize) < bake.clips.len();
     let (b0, b1, kb) = if has_b { at(clips.1) } else { (a0, a1, 0.0) };
     let blend = if has_b { clips.2 } else { 0.0 };
-    let step = gait
-        .zip(copy.walk.as_ref())
-        .map(|(g, w)| walk_step(copy, w, g.weight, stance));
+    let step = gait.zip(copy.walk.as_ref()).map(|(g, w)| WalkStep {
+        plan: engine_assets::body_walk::plan_of(g, &record, stance),
+        ..walk_step(copy, w, g.weight, stance)
+    });
     ([a0, a1, b0, b1], [ka, kb, blend], record, step)
 }
 
@@ -612,6 +615,7 @@ fn walk_step(copy: &CrowdCopy, w: &CrowdWalk, weight: f32, stance: f32) -> WalkS
         arms: w.arms,
         stance,
         slope: copy.slope(w.ground),
+        plan: None,
     }
 }
 
@@ -783,8 +787,8 @@ mod tests {
     }
 
     use engine_assets::body::{BodyRecord, pose};
-    use engine_assets::body_walk::{WalkStep, leg_measures, walk_pose};
-    use engine_core::gait::{BodyLegs, GaitClock, cycle_at};
+    use engine_assets::body_walk::{WalkStep, walk_pose};
+    use engine_core::gait::{GaitClock, cycle_at};
 
     /// The four-legged test body of the stepping tests, skinned, with a standing clip and a
     /// length channel on its back and its front legs, baked with its legs.
@@ -842,13 +846,9 @@ mod tests {
         let body = bake.body.as_ref().unwrap();
         let gait = body.gait.as_ref().unwrap();
         let stance = f32::from(record.stance) / 65535.0;
-        let [back, front, far] = leg_measures(body, gait, record);
-        let legs = BodyLegs {
-            back,
-            front,
-            far,
-            stance,
-        };
+        let legs = crate::crowd_legs::measure(body, record, stance);
+        let plan = engine_assets::body_walk::plan_of(gait, record, stance);
+        let back = legs.back;
         let dt = 1.0 / 60.0;
         let mut clock = GaitClock::default();
         let mut pos = [0.0f32; 3];
@@ -884,6 +884,7 @@ mod tests {
             // The slope in the model's axes.
             let s = WalkStep {
                 slope: [-sin * slope, cos * slope],
+                plan,
                 ..walk_step(&CrowdCopy::default(), &w, gait.weight, stance)
             };
             let m = walk_pose(body, gait, [0; 4], [0.0; 3], record, &s);
@@ -894,14 +895,23 @@ mod tests {
                 } else {
                     engine_core::gait::front_carry(stance)
                 };
-                if carry <= 0.02 {
+                let own = plan.map(|p| p.legs[k]);
+                if carry <= 0.02 || own.is_some_and(|l| !l.carries) {
                     continue;
                 }
-                let at = leg.nodes.map(|n| {
+                let mut at = leg.nodes.map(|n| {
                     let slot = body.slot_node.iter().position(|&x| x == n).unwrap();
                     let m = &m[slot].0;
                     [m[12], m[13], m[14]]
                 });
+                let peg = own.filter(|l| l.length < 1.0);
+                if let Some(l) = peg {
+                    use engine_core::vmath::{add, len, scale, sub};
+                    let low = sub(at[2], at[1]);
+                    let share =
+                        engine_assets::body_walk::peg_share(len(sub(at[1], at[0])), len(low), l.length);
+                    at[2] = add(at[1], scale(low, share));
+                }
                 let u = norm(engine_core::vmath::sub(at[2], at[0])).unwrap();
                 let v = engine_core::vmath::sub(at[1], at[0]);
                 let d = engine_core::vmath::dot(v, u);
@@ -913,10 +923,18 @@ mod tests {
                     f[1] + pos[2] * slope,
                     pos[2] - f[0] * sin + f[2] * cos,
                 ];
-                let phase =
-                    (w.cycle + if leg.other { 0.5 } else { 0.0 } + s.shift * leg.behind as f32).fract();
-                if phase < s.duty * carry {
-                    worst.off = worst.off.max((world[1] - world[2] * slope - leg.ankle).abs());
+                let (duty, phase) = engine_assets::body_walk::Plan::step(
+                    plan.as_ref(),
+                    k,
+                    leg.other,
+                    leg.behind,
+                    w.cycle,
+                    s.duty,
+                    s.shift,
+                );
+                if phase < duty * carry {
+                    let sole = if peg.is_some() { 0.0 } else { leg.ankle };
+                    worst.off = worst.off.max((world[1] - world[2] * slope - sole).abs());
                     if let Some(b) = last[k] {
                         let d = engine_core::vmath::len(engine_core::vmath::sub(world, b));
                         worst.any = worst.any.max(d);
@@ -961,6 +979,41 @@ mod tests {
         }
     }
 
+    #[test]
+    fn copies_with_pegs_and_missing_legs_keep_the_others_down() {
+        let bake = walker();
+        let body = bake.body.as_ref().unwrap();
+        // The front pair first (`walker`): upright bodies, then bodies on all fours.
+        let cases: [(&str, [u8; 4], f32); 8] = [
+            ("peg", [0, 0, 70, 0], 1.0),
+            ("hop", [0, 0, 0, 255], 1.0),
+            ("hop on a peg", [0, 0, 255, 80], 1.0),
+            ("peg of four", [0, 70, 0, 0], 0.0),
+            ("three, a back one gone", [0, 0, 255, 0], 0.0),
+            ("three, a front one gone", [0, 255, 0, 0], 0.0),
+            ("two across", [255, 0, 0, 255], 0.0),
+            ("two on a side", [255, 0, 255, 0], 0.0),
+        ];
+        for (name, legs, stance) in cases {
+            for (back, front) in [(1.0f32, 1.0f32), (0.5, 0.7), (2.0, 2.0)] {
+                let mut r = BodyRecord {
+                    set: 3,
+                    stance: (stance * 65535.0) as u16,
+                    ..Default::default()
+                };
+                r.channels[0] = body.channels[0].byte(back);
+                r.channels[1] = body.channels[1].byte(front);
+                r.legs[..4].copy_from_slice(&legs);
+                let w = walk_about(&bake, &r, 0.0);
+                println!("{name}, legs {back}/{front}: {w:?}");
+                let long = back * 0.6;
+                assert!(w.steady < 0.003 * long, "{name} {w:?}");
+                assert!(w.any < 0.08 * long, "{name} {w:?}");
+                assert!(w.off < 1e-4 && w.knee < 1e-4, "{name} {w:?}");
+            }
+        }
+    }
+
     /// Largest distance between a hand that follows the clip on a walking copy and the same
     /// hand of the clip alone, past the height the walk stands at.
     #[test]
@@ -982,14 +1035,10 @@ mod tests {
                 set: 1,
                 channels: body.channels,
                 stance: body.stance,
+                legs: [0; 8],
             };
-            let [back, front, far] = leg_measures(bake.body.as_ref().unwrap(), gait, &record);
-            let legs = BodyLegs {
-                back,
-                front,
-                far,
-                stance: 1.0,
-            };
+            let legs = crate::crowd_legs::measure(bake.body.as_ref().unwrap(), &record, 1.0);
+            let back = legs.back;
             let place = |copy: &CrowdCopy| {
                 let m = copy_bone(&bake, copy, Some(&body), 0.4, hand).unwrap();
                 [m[12], m[13], m[14]]

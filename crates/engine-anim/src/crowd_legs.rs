@@ -8,7 +8,7 @@
 
 use bevy_ecs::prelude::*;
 use engine_assets::body::{BodyBake, BodyRecord};
-use engine_assets::body_walk::leg_measures;
+use engine_assets::body_walk::{leg_measures, plan_of};
 use engine_core::gait::{BodyLegs, CrowdGaits, CrowdLegs};
 use engine_core::reload::AssetChanges;
 use engine_core::scene::SceneId;
@@ -66,16 +66,20 @@ pub(crate) fn load(world: &mut World, dir: &Path, changed: Option<&AssetChanges>
     update(world);
 }
 
-fn measure(bake: &BodyBake, record: &BodyRecord, stance: f32) -> BodyLegs {
+/// What the stride of the body `record` of `bake` depends on, at `stance`.
+pub fn measure(bake: &BodyBake, record: &BodyRecord, stance: f32) -> BodyLegs {
     let Some(gait) = bake.gait.as_ref() else {
         return BodyLegs::default();
     };
-    let [back, front, far] = leg_measures(bake, gait, record);
+    let plan = plan_of(gait, record, stance);
+    let [back, front, far] = leg_measures(bake, gait, record, plan.as_ref());
     BodyLegs {
         back,
         front,
         far,
         stance,
+        contact: plan.as_ref().map_or(1.0, |p| p.contact()),
+        share: plan.as_ref().map_or(1.0, |p| p.stride()),
     }
 }
 
@@ -146,6 +150,7 @@ pub(crate) fn update(world: &mut World) {
             set: u32::MAX,
             channels: [0; 32],
             stance: 1,
+            legs: [0; 8],
         };
         seen.bodies.resize(bodies.len(), UNSEEN);
         legs.bodies.resize(bodies.len(), legs.plain);
@@ -163,6 +168,7 @@ pub(crate) fn update(world: &mut World) {
                 set: b.set,
                 channels: b.channels,
                 stance: b.stance,
+                legs: b.legs,
             };
             *out = measure(bake, &record, f32::from(b.stance) / 65535.0);
             *was = *b;

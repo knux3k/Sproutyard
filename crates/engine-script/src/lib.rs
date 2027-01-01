@@ -2737,9 +2737,15 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "body_set",
         Function::new(
             ctx.clone(),
-            move |ctx: Ctx<'_>, index: f64, channels: Vec<f64>, stance: f64| -> rquickjs::Result<f64> {
+            move |ctx: Ctx<'_>,
+                  index: f64,
+                  channels: Vec<f64>,
+                  stance: f64,
+                  legs: Vec<f32>|
+                  -> rquickjs::Result<f64> {
                 try_world(&ctx, &b, |world, _| {
                     let body = body_of(&channels, stance)
+                        .and_then(|mut b| b.set_legs(&legs).map(|()| b))
                         .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
                     world
                         .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)

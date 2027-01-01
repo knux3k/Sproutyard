@@ -12,7 +12,9 @@
 //! Ownership: [`Bodies`] owns one [`Skeleton`] per bake file behind an `Arc` (a counted pointer),
 //! which a tick borrows; [`Shaped`] is one character's shape for one tick, freed after it.
 
-use crate::gait::{self, AnimGaitRelease, AnimGaitState, GaitFoot, GaitPairRelease};
+use crate::gait::{
+    self, AnimGaitLegs, AnimGaitRelease, AnimGaitState, GaitFoot, GaitLegLength, GaitPairRelease,
+};
 use crate::sample::LocalPose;
 use bevy_ecs::prelude::*;
 use engine_assets::body::{BodyBake, BodyRecord, NodeShape, qmul, shaped_offset};
@@ -329,6 +331,8 @@ pub struct Character {
     pub gait: Option<AnimGaitState>,
     /// Arms that follow the clip, as the copy's do.
     pub release: Option<AnimGaitRelease>,
+    /// Pegs and missing legs, when it has any.
+    pub legs: Option<AnimGaitLegs>,
 }
 
 /// The character that carries on `copy` of the crowd drawn by entity `crowd`, at presentation
@@ -368,6 +372,20 @@ pub fn character_of(
             hide: copy.hide,
         },
         gait: gait_state(bake, copy, body, stance, seconds),
+        legs: body.filter(|b| b.legs != [0; 8]).map(|b| AnimGaitLegs {
+            legs: (0..)
+                .zip(b.legs)
+                .filter(|(_, b)| *b != 0)
+                .map(|(leg, b)| GaitLegLength {
+                    leg,
+                    length: if b == Body::GONE {
+                        0.0
+                    } else {
+                        f32::from(b) / 100.0
+                    },
+                })
+                .collect(),
+        }),
         release: copy
             .walk
             .filter(|w| w.arms > 0.0 && front > 0)
@@ -394,12 +412,13 @@ fn gait_state(
     let legs = b.gait.as_ref()?;
     let walk = copy.walk.as_ref()?;
     let (frames, k, record, step) = crate::crowd::posed(bake, copy, body, stance, seconds);
-    let feet = engine_assets::body_walk::feet_now(b, frames, k, &record, &step?);
+    let step = step?;
+    let feet = engine_assets::body_walk::feet_now(b, frames, k, &record, &step);
     let m = copy.transform();
     let world = |p: [f32; 3]| -> [f32; 3] {
         std::array::from_fn(|r| m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r])
     };
-    let [back, _, far] = engine_assets::body_walk::leg_measures(b, legs, &record);
+    let [back, _, far] = engine_assets::body_walk::leg_measures(b, legs, &record, step.plan.as_ref());
     // Model units a second, from the Froude number (`GaitClock::walk` the other way round).
     let pace = (walk.froude * engine_core::gait::GRAVITY / copy.scale.max(1e-6) * back).sqrt();
     let turned = walk.spin * far;

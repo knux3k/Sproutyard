@@ -1225,6 +1225,9 @@ pub struct BodySetInput {
     pub bytes: Vec<i32>,
     /// 0 (all legs carry) to 1 (only the back pair).
     pub stance: Option<f32>,
+    /// Length of each `gait` leg of the bake, in order: 1 whole, 0 gone, between a peg.
+    #[serde(default)]
+    pub legs: Vec<f32>,
     /// Variant byte per place of a part library (decision 0834): 0 the surface, `k` the
     /// place's `k`-th variant as `anim_bake_parts` lists them, 255 nothing (decision 0847).
     /// Then one byte per place for the under layer and one for the over layer (0 none).
@@ -1294,6 +1297,7 @@ fn body_set(agent: &mut Agent, input: BodySetInput) -> Result<BodySetOutput, Err
         return Err(bad(format!("stance {stance} is outside 0 to 1")));
     }
     body.stance = (stance * 65535.0).round() as u16;
+    body.set_legs(&input.legs).map_err(bad)?;
     let rows = [
         (&input.parts, &input.library),
         (&input.mid_parts, &input.mid_library),

@@ -608,8 +608,10 @@ declare const engine: {
   /** Sets body `index` (1 to 65,535) of the body table (ANI-13): one byte (0 to 255) per shape
    *  channel of the bake that draws it, in the bake's channel order (`null` leaves a channel at
    *  the bake's own value), and a stance from 0 (all legs carry) to 1 (only the back pair).
-   *  `anim_bake_body` lists what each byte means. Presentation only. Returns 1. */
-  bodySet(index: number, channels: (number | null)[], stance?: number): number;
+   *  `legs` is the length of each leg of the bake's `gait` in its order: 1 whole, 0 gone, between
+   *  them a peg (ANI-17); the legs left share the steps. `anim_bake_body` lists what each byte
+   *  means. Presentation only. Returns 1. */
+  bodySet(index: number, channels: (number | null)[], stance?: number, legs?: number[]): number;
   /** Who stands near whom (NAV-9): for each of `rows` (at most 4,096), up to `max` (at most
    *  256) rows of the crowd within `radius` metres, straight through space, nearest first, the
    *  lower row first at equal distance. The row itself, empty slots and taken-out rows are left

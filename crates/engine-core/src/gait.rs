@@ -98,7 +98,7 @@ pub fn back_bend(stance: f32) -> f32 {
 }
 
 /// What the stride of one body depends on, in its model's units.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BodyLegs {
     /// Mean length of its back legs.
     pub back: f32,
@@ -108,25 +108,44 @@ pub struct BodyLegs {
     pub far: f32,
     /// 0 all legs carry, 1 only the back pair.
     pub stance: f32,
+    /// Longest contact of its legs, as a share of that of a body whose legs are all whole
+    /// (decision 0846).
+    pub contact: f32,
+    /// Its stride, the same way.
+    pub share: f32,
+}
+
+impl Default for BodyLegs {
+    fn default() -> Self {
+        Self {
+            back: 0.0,
+            front: 0.0,
+            far: 0.0,
+            stance: 0.0,
+            contact: 1.0,
+            share: 1.0,
+        }
+    }
 }
 
 impl BodyLegs {
     /// Ground a hip covers in one stride at `froude`: the relative stride law, but never so far
     /// that a foot on the ground is left out of reach.
     pub fn stride(&self, c: &Cycle, froude: f32) -> f32 {
-        let law = 2.3 * self.back * libm::powf(froude.max(0.0), 0.3);
+        let law = 2.3 * self.share * self.back * libm::powf(froude.max(0.0), 0.3);
+        let duty = (c.duty * self.contact).max(0.05);
         // A leg `l` long whose hip is `h` up reaches this far ahead and behind.
         let ahead = |l: f32, h: f32| {
             let r = REACH * l;
             (r * r - h * h).max(0.0).sqrt().max(0.05 * l)
         };
         let h = c.crouch * self.back * (1.0 - 0.25 * back_bend(self.stance));
-        let mut most = 1.8 * ahead(self.back, h) / c.duty.max(0.05);
+        let mut most = 1.8 * ahead(self.back, h) / duty;
         let carry = front_carry(self.stance);
         if self.front > 0.0 && carry > 0.02 {
             let up = self.stance / 0.8;
             let h = self.front * (c.crouch + (0.9 - c.crouch) * up);
-            most = most.min(1.8 * ahead(self.front, h) / (c.duty * carry).max(0.05));
+            most = most.min(1.8 * ahead(self.front, h) / (duty * carry).max(0.05));
         }
         law.min(most)
     }
@@ -274,6 +293,8 @@ mod tests {
         front: 0.0,
         far: 0.1,
         stance: 1.0,
+        contact: 1.0,
+        share: 1.0,
     };
 
     #[test]

@@ -201,6 +201,8 @@ pub struct BodyRecord {
     pub channels: [u8; MAX_CHANNELS],
     /// 0 all legs carry, 65,535 only the back pair (read by the stepping packages).
     pub stance: u16,
+    /// Per leg: 0 whole, 1 to 99 a peg of that many percent, 255 gone (decision 0846).
+    pub legs: [u8; 8],
 }
 
 impl BodyRecord {

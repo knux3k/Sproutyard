@@ -316,6 +316,7 @@ struct Lift {
     roll: vec4<f32>,
     hips_at: vec3<f32>,
     up: f32,
+    beside: vec3<f32>,
 };
 
 fn unit(a: vec3<f32>, other: vec3<f32>) -> vec3<f32> {
@@ -398,13 +399,99 @@ fn raised(w: Lift, on_spine: bool, p: vec3<f32>) -> vec3<f32> {
 
 // Where a point of the body is once the hips and spine have moved.
 fn placed(w: Lift, on_spine: bool, p: vec3<f32>) -> vec3<f32> {
-    return w.hips_at + qrot(w.roll, raised(w, on_spine, p) - w.hips_at) + UP * w.up;
+    return w.hips_at + qrot(w.roll, raised(w, on_spine, p) - w.hips_at) + UP * w.up + w.beside;
 }
 
 // Where a foot planted under `hip` is, seen from the body, `s` strides after its hip passed it.
 fn swept(hip: vec3<f32>, forward: vec3<f32>, stride: f32, spin: f32, s: f32) -> vec3<f32> {
     let a = -spin * s;
     return qrot(axis_angle(UP, a), hip) + qrot(axis_angle(UP, 0.5 * a), forward) * (-stride * s);
+}
+
+// How the legs of a body that are not all whole share the stride
+// (`engine_assets::body_walk::plan`): per leg its length as a share of the whole leg (0 gone),
+// its contact as a share of a whole body's, where in the stride that begins, and 1 if it carries.
+var<private> plan_legs: array<vec4<f32>, 8>;
+
+struct Plan {
+    any: bool,
+    // A leg is missing: the others touch down evenly round the stride.
+    spaced: bool,
+    hop: bool,
+    // Leg a hopping body stands on.
+    on: u32,
+};
+
+fn plan_of(body: u32, legs: u32, carry_front: f32) -> Plan {
+    var p: Plan;
+    let w0 = records[body * 12u + 10u];
+    let w1 = records[body * 12u + 11u];
+    if ((w0 | w1) == 0u) {
+        return p;
+    }
+    var total = 0u;
+    var left = 0u;
+    for (var i = 0u; i < legs; i = i + 1u) {
+        let word = select(w0, w1, i >= 4u);
+        let byte = (word >> (8u * (i % 4u))) & 255u;
+        var size = 1.0;
+        if (byte == 255u) {
+            size = 0.0;
+        } else if (byte != 0u) {
+            size = f32(min(byte, 99u)) / 100.0;
+        }
+        let l = leg_at(i);
+        let steps = l.behind == 0u || carry_front > 0.02;
+        let carries = steps && size >= 0.6;
+        total = total + u32(steps);
+        p.any = p.any || (steps && byte != 0u);
+        // As in a walk, whatever the gait, so their order never changes.
+        let at = fract(select(0.0, 0.5, l.other) + 0.25 * f32(l.behind));
+        plan_legs[i] = vec4<f32>(size, 1.0, at, select(0.0, 1.0, carries));
+        if (carries) {
+            left = left + 1u;
+            p.on = i;
+        }
+    }
+    if (!p.any) {
+        return p;
+    }
+    p.spaced = left < total;
+    p.hop = p.spaced && left == 1u;
+    var duty: array<f32, 8>;
+    var start: array<f32, 8>;
+    for (var i = 0u; i < legs; i = i + 1u) {
+        let own = plan_legs[i];
+        var d = 1.0;
+        // A limp: short on the peg, long on the leg beside it.
+        if (own.w > 0.0 && own.x < 1.0) {
+            d = 0.8;
+        }
+        let pair = leg_at(i).behind;
+        var rank = 0u;
+        var earliest = own.z;
+        for (var k = 0u; k < legs; k = k + 1u) {
+            let o = plan_legs[k];
+            if (k == i || o.w == 0.0) {
+                continue;
+            }
+            if (own.x == 1.0 && o.x < 1.0 && leg_at(k).behind == pair) {
+                d = d * 1.15;
+            }
+            rank = rank + u32(o.z < own.z || (o.z == own.z && k < i));
+            earliest = min(earliest, o.z);
+        }
+        if (p.spaced) {
+            d = d * select(1.15, 0.85, p.hop);
+        }
+        duty[i] = d;
+        start[i] = select(0.0, earliest + f32(rank) / f32(max(left, 1u)), p.spaced && own.w > 0.0);
+    }
+    for (var i = 0u; i < legs; i = i + 1u) {
+        plan_legs[i].y = duty[i];
+        plan_legs[i].z = start[i];
+    }
+    return p;
 }
 
 fn step_legs(j: u32) {
@@ -430,6 +517,12 @@ fn step_legs(j: u32) {
     let slope = vec3<f32>(more.x, 0.0, more.y);
     let climb = dot(slope, fwd);
     let tilt = dot(slope, side);
+    let carry_front = clamp((0.8 - stance) / 0.3, 0.0, 1.0);
+    let plan = plan_of(jobs[j + 2u].x, legs, carry_front);
+    // With a plan each pair stands on its lowest leg that carries: length and ankle height.
+    var back_low = vec2<f32>(1e9, 0.0);
+    var front_low = vec2<f32>(1e9, 0.0);
+    var left_at = vec2<f32>(0.0);
 
     // Means over the back and the front pair: length and ankle height, and the joint's place.
     var back_sum = vec3<f32>(0.0);
@@ -449,13 +542,37 @@ fn step_legs(j: u32) {
             front_sum = front_sum + sum;
             front_at = front_at + a;
         }
+        if (plan.any && plan_legs[k].w > 0.0) {
+            left_at = left_at + vec2<f32>(dot(a, side), 1.0);
+            let own = select(vec2<f32>(sum.x * plan_legs[k].x, 0.0), sum.xy, plan_legs[k].x == 1.0);
+            if (l.behind == 0u && own.x + own.y < back_low.x + back_low.y) {
+                back_low = own;
+            }
+            if (l.behind == front && own.x + own.y < front_low.x + front_low.y) {
+                front_low = own;
+            }
+        }
     }
     let nb = max(back_sum.z, 1.0);
     let nfr = max(front_sum.z, 1.0);
-    let leg_back = max(back_sum.x / nb, 1e-3);
-    let ankle_back = back_sum.y / nb;
-    let leg_front = max(front_sum.x / nfr, 1e-3);
-    let ankle_front = front_sum.y / nfr;
+    var holds_back = back_sum.xy / nb;
+    var holds_front = front_sum.xy / nfr;
+    if (plan.any) {
+        if (back_low.x < 1e8) {
+            holds_back = back_low;
+        } else {
+            holds_back = vec2<f32>(0.25 * holds_back.x, 0.0);
+        }
+        if (front_low.x < 1e8) {
+            holds_front = front_low;
+        } else if (front == 0u) {
+            holds_front = holds_back;
+        }
+    }
+    let leg_back = max(holds_back.x, 1e-3);
+    let ankle_back = holds_back.y;
+    let leg_front = max(holds_front.x, 1e-3);
+    let ankle_front = holds_front.y;
     let mid = back_at / nb;
     var bend = stance / 0.8;
     if (stance > 0.8) {
@@ -498,20 +615,38 @@ fn step_legs(j: u32) {
     let most = min(asin(min(0.03 * min(leg_back, leg_front) / width, 1.0)), 0.3);
     let turned = spin * far;
     let moved = max(stride * stride + turned * turned, 1e-8);
-    let lean = atan(froude * leg_back * spin * stride / moved) * 0.5;
+    let lean = atan(froude * leg_back * spin * stride / moved) * select(0.5, 0.25, plan.any);
     w.roll = axis_angle(fwd, -clamp(lean, -most, most));
-    let bob = bob_size * leg_back * cos(4.0 * PI * cycle) * sqrt(min(froude, 1.0));
+    var bob = bob_size * leg_back * cos(4.0 * PI * cycle) * sqrt(min(froude, 1.0));
+    if (plan.hop) {
+        let on = plan_legs[plan.on];
+        let half = 0.5 * min(duty_all * on.y, max(0.8, duty_all));
+        bob = 0.05 * min(froude * 10.0, 1.0) * leg_back
+            * (cos(2.0 * PI * half) - cos(2.0 * PI * (cycle + on.z - half)));
+    } else if (plan.any && plan.spaced) {
+        // Steps spaced evenly leave no moment at which every hip may rise.
+        bob = 0.0;
+    }
+    // The body goes over the legs it has left.
+    w.beside = vec3<f32>(0.0);
+    if (plan.any && plan.spaced) {
+        w.beside = side * (-select(0.4, 0.8, plan.hop) * left_at.x / max(left_at.y, 1.0));
+    }
     let drop = min(abs(tilt) * width + 0.5 * abs(climb) * stride * duty_all, 0.3 * leg_back);
     w.up = high + bob + dot(slope, mid) - drop - mid.y;
     let flat_foot = arc(UP, unit(vec3<f32>(-more.x, 1.0, -more.y), UP));
-    let carry_front = clamp((0.8 - stance) / 0.3, 0.0, 1.0);
 
     for (var k = 0u; k < legs; k = k + 1u) {
         let l = leg_at(k);
         let carry = select(carry_front, 1.0, l.behind == 0u);
         let hangs = carry <= 0.02;
         let keep = select(0.0, arms, front > 0u && l.behind == front);
-        if (keep >= 1.0) {
+        var own = vec4<f32>(1.0, 1.0, 0.0, 1.0);
+        if (plan.any) {
+            own = plan_legs[k];
+        }
+        // An arm of a length of its own still hangs; a stump or nothing goes with the body.
+        if (keep >= 1.0 || (own.w == 0.0 && (!hangs || own.x == 0.0))) {
             continue;
         }
         var delta = w.roll;
@@ -523,8 +658,16 @@ fn step_legs(j: u32) {
         let c = l.nodes.z;
         let pa = placed(w, l.on_spine, joint(a));
         let pb = placed(w, l.on_spine, joint(b));
-        let pc = placed(w, l.on_spine, joint(c));
+        var pc = placed(w, l.on_spine, joint(c));
         let l1 = distance(pa, pb);
+        // A peg ends on the lower bone.
+        let peg = own.x != 1.0 && !hangs;
+        var sole = l.ankle;
+        if (peg) {
+            let low = distance(pb, pc);
+            pc = mix(pb, pc, max(own.x * (l1 + low) - l1, 0.05 * (l1 + low)) / max(low, 1e-6));
+            sole = 0.0;
+        }
         let l2 = distance(pb, pc);
         let whole = l1 + l2;
         let offset = select(0.0, 0.5, l.other);
@@ -533,8 +676,8 @@ fn step_legs(j: u32) {
             let swing = sin(2.0 * PI * (cycle + offset));
             goal = pa - UP * (0.9 * whole) + fwd * (0.15 * whole * swing * min(froude * 4.0, 1.0));
         } else {
-            let duty = duty_all * carry;
-            let phase = fract(cycle + offset + gait.y * f32(l.behind));
+            let duty = min(duty_all * own.y, max(0.8, duty_all)) * carry;
+            let phase = fract(cycle + select(offset + gait.y * f32(l.behind), own.z, plan.spaced));
             let under = vec3<f32>(pa.x, 0.0, pa.z);
             let s = phase - 0.5 * duty;
             goal = swept(under, fwd, stride, spin, s);
@@ -543,12 +686,12 @@ fn step_legs(j: u32) {
                 goal = mix(goal, swept(under, fwd, stride, spin, s - 1.0), ease(t));
                 goal.y = goal.y + gait.z * whole * sin(PI * t);
             }
-            goal.y = goal.y + dot(slope, goal) + l.ankle;
+            goal.y = goal.y + dot(slope, goal) + sole;
         }
         // Two-bone reach, bending to the leg's own side.
         let u = unit(goal - pa, -UP);
         let knee_side = unit(l.bend - u * dot(l.bend, u), across(u));
-        let least = abs(l1 - l2) + 1e-5;
+        let least = abs(l1 - l2) + 0.01 * whole;
         let d = clamp(distance(goal, pa), least, max(whole * 0.999, least));
         let x = clamp((l1 * l1 - l2 * l2 + d * d) / (2.0 * d), -l1, l1);
         let knee = pa + u * x + knee_side * sqrt(max(l1 * l1 - x * x, 0.0));
@@ -566,7 +709,9 @@ fn step_legs(j: u32) {
         let qc = qunit(qmul(qconj(qmul(low, parent_turn(c))), qmul(foot, gq[c])));
         lq[a] = nlerp(qa, lq[a], keep);
         lq[b] = nlerp(qb, lq[b], keep);
-        lq[c] = nlerp(qc, lq[c], keep);
+        if (!peg) {
+            lq[c] = nlerp(qc, lq[c], keep);
+        }
     }
     if (has_spine) {
         lq[spine] = qunit(qmul(qconj(parent_turn(spine)), qmul(w.rise, gq[spine])));
@@ -578,7 +723,7 @@ fn step_legs(j: u32) {
         hs = vec3<f32>(length(gm[hp][0].xyz), length(gm[hp][1].xyz), length(gm[hp][2].xyz));
     }
     lq[hips] = qunit(qmul(qconj(hq), qmul(w.roll, gq[hips])));
-    lt[hips] = lt[hips] + qrot(qconj(hq), UP * w.up) / max(hs, vec3<f32>(1e-6));
+    lt[hips] = lt[hips] + qrot(qconj(hq), UP * w.up + w.beside) / max(hs, vec3<f32>(1e-6));
 }
 
 // [`shape`] for a bake with legs: poses the copy, steps its legs when it walks, then writes its

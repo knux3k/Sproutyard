@@ -166,6 +166,180 @@ impl BodyGait {
     }
 }
 
+/// A leg shorter than this share of the whole one is a stump: nothing rests on it.
+const STUMP: f32 = 0.6;
+/// Longest share of a stride one foot is down when the legs left take longer contact.
+const MOST_DUTY: f32 = 0.8;
+
+/// What one leg does on a body whose legs are not all whole (decision 0846).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct LegPlan {
+    /// It steps and carries. Else its bones go along with the body: an arm, a stump, no leg.
+    pub carries: bool,
+    /// 1, or the length of its peg as a share of the whole leg.
+    pub length: f32,
+    /// Its contact as a share of a whole body's.
+    pub duty: f32,
+    /// Where in the stride its contact begins, when [`Plan::spaced`].
+    pub offset: f32,
+}
+
+/// How the legs left share the stride.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Plan {
+    pub legs: [LegPlan; MAX_LEGS],
+    /// A leg is missing: those left touch down evenly round the stride.
+    pub spaced: bool,
+    /// Only one is left: the body hops on it.
+    pub hop: bool,
+    /// How far the body moves over the legs left, as a share of how far they are to one side.
+    pub over: f32,
+}
+
+impl Plan {
+    /// Longest contact of the legs as a share of a whole body's.
+    pub fn contact(&self) -> f32 {
+        let carry = self.legs.iter().filter(|l| l.carries);
+        carry.map(|l| l.duty).fold(0.0, f32::max).max(0.1)
+    }
+
+    /// Its stride as a share of a whole body's: a hop is short, a limp a little shorter.
+    pub fn stride(&self) -> f32 {
+        match (self.hop, self.spaced) {
+            (true, _) => 0.5,
+            (_, true) => 0.85,
+            _ => 0.9,
+        }
+    }
+
+    /// How far the body leans into a turn, as a share of what balance asks.
+    pub fn lean(plan: Option<&Self>) -> f32 {
+        if plan.is_some() { 0.25 } else { 0.5 }
+    }
+
+    /// Contact of leg `i`, and where in the stride it is at `cycle`, for a gait whose legs are
+    /// down `duty` and whose pairs step `shift` apart.
+    pub fn step(
+        plan: Option<&Self>,
+        i: usize,
+        other: bool,
+        behind: u32,
+        cycle: f32,
+        duty: f32,
+        shift: f32,
+    ) -> (f32, f32) {
+        let usual = cycle + if other { 0.5 } else { 0.0 } + shift * behind as f32;
+        let (duty, phase) = match plan {
+            Some(p) => {
+                let l = &p.legs[i.min(MAX_LEGS - 1)];
+                let d = (duty * l.duty).min(MOST_DUTY.max(duty));
+                (d, if p.spaced { cycle + l.offset } else { usual })
+            }
+            None => (duty, usual),
+        };
+        (duty, phase - libm::floorf(phase))
+    }
+}
+
+/// The plan for legs (pairs before the back one, half a stride later) in the states `legs` (as
+/// [`BodyRecord::legs`]) at `stance`, or `None` when all that carry are whole. It does not
+/// depend on the speed, so nothing jumps when the gait changes.
+pub fn plan(of: impl Iterator<Item = (u32, bool)>, legs: &[u8; MAX_LEGS], stance: f32) -> Option<Plan> {
+    if *legs == [0; MAX_LEGS] {
+        return None;
+    }
+    let front = carry_front(stance);
+    let mut out = Plan::default();
+    let mut order: [(f32, usize); MAX_LEGS] = [(f32::MAX, 0); MAX_LEGS];
+    let mut pair = [u32::MAX; MAX_LEGS];
+    let (mut all, mut left, mut whole) = (0usize, 0usize, true);
+    for (i, (behind, other)) in of.take(MAX_LEGS).enumerate() {
+        let steps = behind == 0 || front > 0.02;
+        let length = match legs[i] {
+            0 => 1.0,
+            255 => 0.0,
+            b => f32::from(b.min(99)) / 100.0,
+        };
+        let carries = steps && length >= STUMP;
+        all += usize::from(steps);
+        whole &= !steps || legs[i] == 0;
+        pair[i] = behind;
+        out.legs[i] = LegPlan {
+            carries,
+            length,
+            duty: 1.0,
+            offset: 0.0,
+        };
+        if carries {
+            // As in a walk, whatever the gait, so their order never changes.
+            let at = if other { 0.5 } else { 0.0 } + 0.25 * behind as f32;
+            order[left] = (at - at.floor(), i);
+            left += 1;
+        }
+    }
+    if whole {
+        return None;
+    }
+    for i in 0..MAX_LEGS {
+        if !out.legs[i].carries || legs[i] == 0 {
+            continue;
+        }
+        // A limp: short on the peg, long on the leg beside it.
+        out.legs[i].duty *= 0.8;
+        for k in (0..MAX_LEGS).filter(|&k| k != i && pair[k] == pair[i] && legs[k] == 0) {
+            out.legs[k].duty *= 1.15;
+        }
+    }
+    if left < all {
+        out.spaced = true;
+        out.hop = left == 1;
+        order[..left].sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        for (r, &(_, i)) in order[..left].iter().enumerate() {
+            out.legs[i].offset = order[0].0 + r as f32 / left as f32;
+            out.legs[i].duty *= if out.hop { 0.85 } else { 1.15 };
+        }
+        out.over = if out.hop { 0.8 } else { 0.4 };
+    }
+    Some(out)
+}
+
+/// How much the front legs carry at `stance` (`engine_core::gait::front_carry`).
+fn carry_front(stance: f32) -> f32 {
+    ((0.8 - stance) / 0.3).clamp(0.0, 1.0)
+}
+
+/// Length and end bone height of the pair `behind` the body stands on: the legs' mean, or with a
+/// plan those of its lowest leg that carries, so the longer ones bend. A back pair that carries
+/// nothing leaves the body sitting.
+pub fn support(legs: impl Iterator<Item = (u32, f32, f32)>, behind: u32, plan: Option<&Plan>) -> (f32, f32) {
+    let (mut sum, mut n) = ((0.0f32, 0.0f32), 0.0f32);
+    let mut low: Option<(f32, f32)> = None;
+    for (i, (pair, length, ankle)) in legs.enumerate() {
+        if pair != behind {
+            continue;
+        }
+        sum = (sum.0 + length, sum.1 + ankle);
+        n += 1.0;
+        let Some(l) = plan.and_then(|p| p.legs.get(i)).filter(|l| l.carries) else {
+            continue;
+        };
+        let own = if l.length == 1.0 {
+            (length, ankle)
+        } else {
+            (length * l.length, 0.0)
+        };
+        if low.is_none_or(|b| own.0 + own.1 < b.0 + b.1) {
+            low = Some(own);
+        }
+    }
+    let n = n.max(1.0);
+    match (plan, low) {
+        (Some(_), Some(low)) => low,
+        (Some(_), None) if behind == 0 => (0.25 * sum.0 / n, 0.0),
+        _ => (sum.0 / n, sum.1 / n),
+    }
+}
+
 /// How one copy steps in one frame: where it is in its stride and its gait's numbers
 /// (`engine_core::gait`), as the shaping pass is given them.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -190,6 +364,8 @@ pub struct WalkStep {
     pub slope: [f32; 2],
     /// 0 all legs carry, 1 only the back pair.
     pub stance: f32,
+    /// For a body whose legs are not all whole.
+    pub plan: Option<Plan>,
 }
 
 type V3 = [f32; 3];
@@ -311,17 +487,20 @@ fn mean(gait: &BodyGait, behind: u32, value: impl Fn(&BodyLeg) -> f32) -> f32 {
     if n > 0.0 { sum / n } else { 0.0 }
 }
 
-/// What a body's stride depends on, in model units: the mean length of its back and front legs
-/// (0: one pair only) and how far its farthest hip is from its middle. From frame 0 of the
-/// bake, whose bone lengths every frame shares.
-pub fn leg_measures(body: &BodyBake, gait: &BodyGait, record: &BodyRecord) -> [f32; 3] {
+/// What a body's stride depends on, in model units: the length of its back and front legs (as
+/// [`support`]; 0: one pair only) and how far its farthest hip is from its middle. From frame 0
+/// of the bake, whose bone lengths every frame shares. `plan` is the record's own ([`plan_of`]).
+pub fn leg_measures(body: &BodyBake, gait: &BodyGait, record: &BodyRecord, plan: Option<&Plan>) -> [f32; 3] {
     let shapes = body.node_shapes(record);
     let g = places(body, &shaped_local(body, [0; 4], [0.0; 3], &shapes));
     let front = gait.front();
-    let length = |l: &BodyLeg| leg_length(&g, l);
+    let of = |behind: u32| {
+        let legs = gait.legs.iter().map(|l| (l.behind, leg_length(&g, l), 0.0));
+        support(legs, behind, plan).0
+    };
     [
-        mean(gait, 0, length),
-        if front > 0 { mean(gait, front, length) } else { 0.0 },
+        of(0),
+        if front > 0 { of(front) } else { 0.0 },
         gait.legs
             .iter()
             .map(|l| {
@@ -330,6 +509,33 @@ pub fn leg_measures(body: &BodyBake, gait: &BodyGait, record: &BodyRecord) -> [f
             })
             .fold(0.0, f32::max),
     ]
+}
+
+/// The plan of a body of this bake at its own stance.
+pub fn plan_of(gait: &BodyGait, record: &BodyRecord, stance: f32) -> Option<Plan> {
+    plan(
+        gait.legs.iter().map(|l| (l.behind, l.other)),
+        &record.legs,
+        stance,
+    )
+}
+
+/// How far down a leg's lower bone (upper `l1`, lower `l2` long) a peg `share` of the whole leg
+/// long ends, as a share of that bone.
+pub fn peg_share(l1: f32, l2: f32, share: f32) -> f32 {
+    (share * (l1 + l2) - l1).max(0.05 * (l1 + l2)) / l2.max(1e-6)
+}
+
+/// How far a hopping body is above where it touches down, in leg lengths: lowest as its hip
+/// passes over the foot, highest in the air, so the foot is never out of reach on the ground.
+pub fn hop(plan: &Plan, cycle: f32, duty: f32, froude: f32) -> f32 {
+    let Some(l) = plan.legs.iter().find(|l| l.carries) else {
+        return 0.0;
+    };
+    let half = 0.5 * (duty * l.duty).min(MOST_DUTY.max(duty));
+    let at = 2.0 * std::f32::consts::PI * (cycle + l.offset - half);
+    let down = libm::cosf(2.0 * std::f32::consts::PI * half);
+    0.05 * (froude * 10.0).min(1.0) * (down - libm::cosf(at))
 }
 
 /// Where a foot planted under `hip` (on the ground) is, seen from the body, `s` strides after
@@ -368,11 +574,19 @@ fn step(
     let fwd = gait.forward;
     let side = unit(cross(fwd, UP), [-1.0, 0.0, 0.0]);
     let ankle = |leg: &BodyLeg| leg.ankle * g.s[leg.nodes[2] as usize][0] / leg.rest_scale;
-    let length = |leg: &BodyLeg| leg_length(&g, leg);
-    let (leg_back, ankle_back) = (mean(gait, 0, length).max(1e-3), mean(gait, 0, ankle));
+    let plan = w.plan.as_ref();
+    let hold = |behind: u32| {
+        let legs = gait
+            .legs
+            .iter()
+            .map(|leg| (leg.behind, leg_length(&g, leg), ankle(leg)));
+        let (l, a) = support(legs, behind, plan);
+        (l.max(1e-3), a)
+    };
+    let (leg_back, ankle_back) = hold(0);
     let ground = |p: V3| w.slope[0] * p[0] + w.slope[1] * p[2];
     let (climb, tilt) = (ground(fwd), ground(side));
-    let (leg_front, ankle_front) = (mean(gait, front, length).max(1e-3), mean(gait, front, ankle));
+    let (leg_front, ankle_front) = hold(front);
     let anchor = |behind: u32| -> V3 {
         std::array::from_fn(|k| mean(gait, behind, |leg| g.p[leg.nodes[0] as usize][k]))
     };
@@ -429,9 +643,23 @@ fn step(
     let most = (0.03 * leg_back.min(leg_front) / width).min(1.0).asin().min(0.3);
     let turned = w.spin * far;
     let moved = (w.stride * w.stride + turned * turned).max(1e-8);
-    let lean = (w.froude * leg_back * w.spin * w.stride / moved).atan() * 0.5;
+    let lean = (w.froude * leg_back * w.spin * w.stride / moved).atan() * Plan::lean(plan);
     let roll = axis_angle(fwd, -lean.clamp(-most, most));
-    let bob = w.bob * leg_back * (4.0 * std::f32::consts::PI * w.cycle).cos() * w.froude.min(1.0).sqrt();
+    let bob = match plan.filter(|p| p.hop) {
+        Some(p) => hop(p, w.cycle, w.duty, w.froude) * leg_back,
+        // Steps spaced evenly leave no moment at which every hip may rise.
+        None if plan.is_some_and(|p| p.spaced) => 0.0,
+        None => w.bob * leg_back * (4.0 * std::f32::consts::PI * w.cycle).cos() * w.froude.min(1.0).sqrt(),
+    };
+    // The body goes over the legs it has left.
+    let aside = plan.map_or(0.0, |p| {
+        let legs = gait.legs.iter().zip(&p.legs).filter(|(_, l)| l.carries);
+        let (sum, n) = legs.fold((0.0, 0.0), |(s, n), (leg, _)| {
+            (s + dot(g.p[leg.nodes[0] as usize], side), n + 1.0f32)
+        });
+        -p.over * sum / n.max(1.0)
+    });
+    let beside = scale(side, aside);
     // On a slope the hips go down by what the lower feet are out of reach.
     let drop = (tilt.abs() * width + 0.5 * climb.abs() * w.stride * w.duty).min(0.3 * leg_back);
     let up = high + bob + ground(mid) - drop - mid[1];
@@ -440,10 +668,11 @@ fn step(
     // Where a point of the body is now, and how it turned.
     let now = |leg: &BodyLeg, p: V3| {
         let p = add(hips_at, qrot(roll, sub(place(leg, p), hips_at)));
-        [p[0], p[1] + up, p[2]]
+        add([p[0], p[1] + up, p[2]], beside)
     };
-    let carry_front = ((0.8 - w.stance) / 0.3).clamp(0.0, 1.0);
-    for leg in &gait.legs {
+    let carry_front = carry_front(w.stance);
+    for (i, leg) in gait.legs.iter().enumerate() {
+        let own = plan.and_then(|p| p.legs.get(i));
         let [a, b, c] = leg.nodes.map(|n| n as usize);
         let carry = if leg.behind == 0 { 1.0 } else { carry_front };
         let hangs = carry <= 0.02;
@@ -455,14 +684,28 @@ fn step(
         } else {
             0.0
         };
-        if keep >= 1.0 {
+        // An arm of a length of its own still hangs; a stump or nothing goes with the body.
+        let none = own.is_some_and(|l| !l.carries && (!hangs || l.length == 0.0));
+        if keep >= 1.0 || none {
             continue; // its bones play the clip and go along with the body
         }
         let delta = if leg.on_spine { qmul(roll, rise) } else { roll };
         let (pa, pb, pc) = (now(leg, g.p[a]), now(leg, g.p[b]), now(leg, g.p[c]));
+        let peg = own.filter(|l| l.length != 1.0 && !hangs);
+        let pc = match peg {
+            Some(l) => add(
+                pb,
+                scale(
+                    sub(pc, pb),
+                    peg_share(len(sub(pb, pa)), len(sub(pc, pb)), l.length),
+                ),
+            ),
+            None => pc,
+        };
         let (l1, l2) = (len(sub(pb, pa)), len(sub(pc, pb)));
         let length = l1 + l2;
         let offset = if leg.other { 0.5 } else { 0.0 };
+        let sole = if peg.is_some() { 0.0 } else { ankle(leg) };
         let target = if hangs {
             // An arm hangs below its shoulder and swings against the back legs.
             let swing = (2.0 * std::f32::consts::PI * (w.cycle + offset)).sin();
@@ -471,9 +714,8 @@ fn step(
                 scale(fwd, 0.15 * length * swing * (w.froude * 4.0).min(1.0)),
             )
         } else {
-            let duty = w.duty * carry;
-            let phase = w.cycle + offset + w.shift * leg.behind as f32;
-            let phase = phase - phase.floor();
+            let (duty, phase) = Plan::step(plan, i, leg.other, leg.behind, w.cycle, w.duty, w.shift);
+            let duty = duty * carry;
             let under = [pa[0], 0.0, pa[2]];
             // Strides since the hip was over this foot.
             let s = phase - 0.5 * duty;
@@ -484,7 +726,7 @@ fn step(
                 let air = phase >= duty;
                 *foot = FootNow {
                     planted: !air,
-                    at: [at[0], at[1] + ground(at) + ankle(leg), at[2]],
+                    at: [at[0], at[1] + ground(at) + sole, at[2]],
                     swing: if air {
                         (phase - duty) / (1.0 - duty).max(1e-3)
                     } else {
@@ -499,7 +741,7 @@ fn step(
                 at = add(at, scale(sub(to, at), smooth(t)));
                 at[1] += w.lift * length * (std::f32::consts::PI * t).sin();
             }
-            at[1] += ground(at) + ankle(leg);
+            at[1] += ground(at) + sole;
             at
         };
         // Two-bone reach, bending to the leg's own side.
@@ -509,10 +751,9 @@ fn step(
         let flat = |v: V3| sub(v, scale(u, dot(v, u)));
         let side = unit(flat(leg.bend), across(u));
         // Never quite straight: there a knee jumps centimetres for micrometres of reach.
-        let d = far.clamp(
-            (l1 - l2).abs() + 1e-5,
-            (length * 0.999).max((l1 - l2).abs() + 1e-5),
-        );
+        // Nor folded flat, as a short peg would be: there it has no one way to turn.
+        let least = (l1 - l2).abs() + 0.01 * length;
+        let d = far.clamp(least, (length * 0.999).max(least));
         let x = ((l1 * l1 - l2 * l2 + d * d) / (2.0 * d)).clamp(-l1, l1);
         let h = (l1 * l1 - x * x).max(0.0).sqrt();
         let knee = add(add(pa, scale(u, x)), scale(side, h));
@@ -535,7 +776,8 @@ fn step(
             // The foot keeps the turn it had before the leg bent, and lies along the ground.
             (c, qmul(qconj(qmul(low, parent(c))), qmul(foot, g.q[c]))),
         ];
-        for (n, q) in local {
+        // Below the end of a peg the bones go straight on.
+        for (n, q) in local.into_iter().take(if peg.is_some() { 2 } else { 3 }) {
             l.q[n] = nlerp(qnorm(q), l.q[n], keep);
         }
     }
@@ -546,7 +788,7 @@ fn step(
     }
     let (q, s) = above(hips).map_or(([0.0, 0.0, 0.0, 1.0], [1.0; 3]), |p| (g.q[p], g.s[p]));
     l.q[hips] = qnorm(qmul(qconj(q), qmul(roll, g.q[hips])));
-    let shift = qrot(qconj(q), [0.0, up, 0.0]);
+    let shift = qrot(qconj(q), add([0.0, up, 0.0], beside));
     l.t[hips] = std::array::from_fn(|k| l.t[hips][k] + shift[k] / s[k].max(1e-6));
 }
 

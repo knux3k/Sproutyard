@@ -110,7 +110,7 @@ export function update(self: Entity): void {
   engine.crowdPose(5, row, null);
   engine.crowdBody(5, row, 3);
   engine.log(engine.crowdPace(5, row, 1.5), crowdRow?.pace ?? 1);
-  engine.bodySet(3, [128, null, 200], 0.5);
+  engine.bodySet(3, [128, null, 200], 0.5, [1, 0.7, 0]);
   engine.bodyParts(3, [1, 255, 0, 0, 1, 0]);
   engine.bodyMidParts(3, [1, 0]);
   engine.log(crowdRow, sent, engine.crowdGoalRow(5, row, 1) + engine.crowdSetData(5, row, 3, [1, 2]) + engine.crowdSend(5, row, { x: 4, y: 0, z: 1 }) + engine.crowdSend(5, row, { row: 2 }) + engine.crowdSend(5, row, { entity: taken }), engine.crowdPut(taken), engine.crowdRemove(5, row));

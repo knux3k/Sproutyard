@@ -908,6 +908,41 @@ pub struct Body {
     pub set: u32,
     pub channels: [u8; 32],
     pub stance: u16,
+    /// Per leg of a bake made with `gait`, in its order (decision 0846): 0 whole, 1 to 99 a peg
+    /// that long in percent of the whole leg, [`Self::GONE`] no leg. The others share its work.
+    /// What the body shows there is its parts' matter.
+    pub legs: [u8; 8],
+}
+
+impl Body {
+    /// No leg there.
+    pub const GONE: u8 = 255;
+
+    /// The byte of [`Self::legs`] for a leg `length` of its whole self long: 1 whole, 0 gone.
+    pub fn leg_byte(length: f32) -> u8 {
+        if length >= 1.0 {
+            0
+        } else if length > 0.0 {
+            (length * 100.0).round().clamp(1.0, 99.0) as u8
+        } else {
+            Self::GONE
+        }
+    }
+
+    /// Sets [`Self::legs`] from lengths, 0 to 1 each; legs past the list are whole.
+    pub fn set_legs(&mut self, lengths: &[f32]) -> std::result::Result<(), String> {
+        if lengths.len() > self.legs.len() {
+            return Err(format!("at most {} legs", self.legs.len()));
+        }
+        self.legs = [0; 8];
+        for (b, &l) in self.legs.iter_mut().zip(lengths) {
+            if !(0.0..=1.0).contains(&l) {
+                return Err(format!("leg length {l} is outside 0 to 1"));
+            }
+            *b = Self::leg_byte(l);
+        }
+        Ok(())
+    }
 }
 
 /// Every body by index (package ANI-13, decision 0832). Presentation, like the copies that
