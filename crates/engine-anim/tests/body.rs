@@ -772,7 +772,6 @@ fn a_ray_and_a_point_find_the_part_that_is_drawn_there() {
     println!("{seen:?}");
     assert!(seen.len() == 6 && seen.values().sum::<i32>() > 390);
 
-    // A fingertip a centimetre from the left arm's first vertex along nothing in particular.
     let pick = |sim: &mut Sim, from: [f32; 3], way: [f32; 3]| {
         body_part_at(&mut sim.world, e, v(from), v(way), 10.0).unwrap()
     };
@@ -818,7 +817,8 @@ fn a_ray_and_a_point_find_the_part_that_is_drawn_there() {
     // A swollen chest is there at once (the pose is the same: only the swell moved it).
     let chest = {
         let m = sim.world.get::<Pose>(e).unwrap().nodes[node(&k, "chest")];
-        [2.0 + 1.3 * m[12], 0.5 + 1.3 * m[13], 3.0]
+        // Beside the middle, where the mesh has a hard edge that a swell opens.
+        [2.1 + 1.3 * m[12], 0.5 + 1.3 * m[13], 3.0]
     };
     let before = pick(&mut sim, chest, [0.0, 0.0, -1.0]).unwrap();
     sim.world
