@@ -744,8 +744,8 @@ pub struct BulkDrawContext {
     /// from the tick before to the latest tick; a hook that keeps its copies' previous places
     /// blends them the same way. Without it frames draw the latest tick and `alpha` is 1.
     pub alpha: f32,
-    /// World position of the camera the frame is drawn from (the first camera by scene id;
-    /// the head for a headset), or `None` without a camera. Lets a hook skip far copies,
+    /// World position of the camera the frame is drawn from (the one named to the tool, else
+    /// the first by scene id that draws into the window, decision 1002), or `None` without a camera. Lets a hook skip far copies,
     /// pick a level of detail or turn flat copies toward the viewer.
     pub eye: Option<[f32; 3]>,
     /// The direction that camera looks (unit length), when there is one.
@@ -1121,7 +1121,8 @@ pub struct WorldQuads {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct QuadContext {
     pub alpha: f32,
-    /// World position of the first camera (the viewer), for sorting and range checks.
+    /// World position of the camera the frame is drawn from (as
+    /// [`BulkDrawContext::eye`]; zero without one), for sorting and range checks.
     pub eye: [f32; 3],
 }
 

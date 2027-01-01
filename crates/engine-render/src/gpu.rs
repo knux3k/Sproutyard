@@ -186,11 +186,7 @@ impl Gpu {
 pub fn pick_camera(frame: &FrameData, camera: Option<u64>) -> Result<CameraData, Errors> {
     let found = match camera {
         Some(id) => frame.cameras.iter().find(|c| c.entity == id),
-        None => frame
-            .cameras
-            .iter()
-            .find(|c| !frame.is_target_camera(c.entity))
-            .or_else(|| frame.cameras.first()),
+        None => frame.window_camera(),
     };
     found.copied().ok_or_else(|| {
         let ids: Vec<String> = frame.cameras.iter().map(|c| c.entity.to_string()).collect();
