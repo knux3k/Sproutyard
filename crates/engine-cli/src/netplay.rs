@@ -7,15 +7,18 @@
 //! one report with its state hash at the last tick, and equal hashes mean every copy stayed
 //! in step.
 //!
-//! Ownership: each process owns one `Sim` and one `Endpoint<Conditioned<UdpDatagram>>`
-//! (the socket, the reliability layer's buffers and the held datagrams all live in it). The
+//! With `--relay` the peers meet in a room on a relay, by join code, instead of at an address
+//! (decision 0818, [`crate::netlink`]).
+//!
+//! Ownership: each process owns one `Sim` and one `Endpoint<Wire>` (the socket, the reliability layer's buffers and the held datagrams all live in it). The
 //! session objects (`Host`, `Client`) borrow the endpoint for each call (`&mut dyn
 //! Transport`), the way a C library takes a context pointer per call. Nothing is shared
 //! between threads. The clock is read here only: `engine-net` takes `now` as an argument.
 //!
 //! Output is bounded: one JSON report on stdout, at most [`MAX_EVENTS`] events in it, and
-//! nothing on stderr except a refusal.
+//! nothing on stderr except a refusal and, for `netplay host --relay`, each join code.
 
+use crate::netlink::{self, Wire};
 use engine_agent::Agent;
 use engine_core::{Diagnostic, Errors, Sim};
 use engine_core::{Registry, StateCapture};
@@ -23,8 +26,8 @@ use engine_net::desync::{self, DesyncRecorder};
 use engine_net::sim::pack_snapshot;
 use engine_net::stream::{StreamSpec, test_stream_values, test_streams};
 use engine_net::{
-    Client, Conditioned, Endpoint, Host, HostPace, LinkConditions, LockstepConfig, Micros, PeerId,
-    RosterEvent, SessionEvent, Transport, UdpDatagram, apply_frame, restore_snapshot, udp,
+    Client, Endpoint, Host, HostPace, LinkConditions, LockstepConfig, Micros, PeerId, RosterEvent,
+    SessionEvent, Transport, apply_frame, restore_snapshot, udp,
 };
 use engine_save::{Pending, SaveInfo, SaveStore, SaveWriter, WriteResult};
 use serde_json::{Value, json};
@@ -96,6 +99,10 @@ pub struct SessionFlags {
     /// `net_simulate` does with `streams`: a test input. Every peer passes it, or none.
     #[arg(long)]
     pub streams: bool,
+    /// With a relay: never use a direct path, as if every home router refused one (a test
+    /// input).
+    #[arg(long)]
+    pub relay_only: bool,
 }
 
 impl SessionFlags {
@@ -286,17 +293,8 @@ impl Mix {
     }
 }
 
-/// The socket stack of one peer: UDP, then the bad network, then reliability.
-type Net = Endpoint<Conditioned<UdpDatagram>>;
-
-fn open(bind: &str, link: LinkConditions, seed: u64) -> Result<(Net, SocketAddr), Errors> {
-    let addr: SocketAddr = bind.parse().map_err(|e| err(format!("--bind `{bind}`: {e}")))?;
-    let socket = UdpDatagram::bind(addr).map_err(|e| err(e.to_string()))?;
-    let local = socket
-        .local_addr()
-        .ok_or_else(|| err("the socket has no local address"))?;
-    Ok((Endpoint::new(Conditioned::new(socket, link, seed)), local))
-}
+/// The socket stack of one peer: UDP or a room on a relay, the bad network, then reliability.
+type Net = Endpoint<Wire>;
 
 /// Microseconds since `start`; the one clock read of a peer.
 fn micros(start: Instant) -> Micros {
@@ -350,6 +348,40 @@ pub struct HostRun<'a> {
     pub plays: bool,
     /// Start from this save instead of the scene's start (decision 0814).
     pub load: Option<&'a SaveSpot>,
+    /// A relay to open a room on: players join by its code instead of an address (0818).
+    pub relay: Option<&'a str>,
+    /// File that gets each join code.
+    pub code_file: Option<&'a str>,
+}
+
+/// Says each new join code once: a line of its own from a server, on stderr from a host.
+/// A relay that restarts opens a room with another code (decision 0818).
+#[derive(Default)]
+struct CodeTeller {
+    said: Option<String>,
+    rooms: u32,
+}
+
+impl CodeTeller {
+    fn look(&mut self, wire: &Wire, serve: &mut Option<ServeRun>, file: Option<&str>) -> Result<(), Errors> {
+        let Some(code) = wire.code() else {
+            return Ok(());
+        };
+        if self.said.as_deref() == Some(code.as_str()) {
+            return Ok(());
+        }
+        if let Some(file) = file {
+            engine_host::write_replacing(Path::new(file), code.as_bytes(), None)
+                .map_err(|e| err(format!("--code-file {file}: {e}")))?;
+        }
+        match serve.as_mut() {
+            Some(s) => (s.log)(json!({"status": "room", "code": code})),
+            None => eprintln!("join code: {code}"),
+        }
+        self.rooms += 1;
+        self.said = Some(code);
+        Ok(())
+    }
 }
 
 /// A save slot in a folder: where a session starts from, or where a server keeps its world.
@@ -405,7 +437,17 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
     if let Some(m) = mods.as_mut() {
         cfg.content = std::mem::take(&mut m.content);
     }
-    let (mut t, local) = open(run.bind, flags.link()?, flags.seed ^ 0x686f_7374)?;
+    let (wire, local) = netlink::open(&netlink::Open {
+        bind: run.bind,
+        link: flags.link()?,
+        seed: flags.seed ^ 0x686f_7374,
+        relay: run.relay,
+        code: None,
+        relay_only: flags.relay_only,
+    })?;
+    let mut t: Net = Endpoint::new(wire);
+    let mut codes = CodeTeller::default();
+    codes.look(t.socket(), &mut serve, run.code_file)?;
     if let Some(file) = run.addr_file {
         // Written whole and renamed, so a reader never sees half an address.
         engine_host::write_replacing(std::path::Path::new(file), local.to_string().as_bytes(), None)
@@ -449,9 +491,9 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                 run.wait_s
             )));
         }
-        t.socket_mut().set_now(now);
         host.poll(&mut t, now);
         host.flush(&mut t);
+        codes.look(t.socket(), &mut serve, run.code_file)?;
         pause();
     }
     let gathered_us = micros(clock);
@@ -486,8 +528,8 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
             stop_reason = "signal";
             break;
         }
-        t.socket_mut().set_now(now);
         host.poll(&mut t, now);
+        codes.look(t.socket(), &mut serve, run.code_file)?;
         let mut stepped = 0;
         pace.turn(now);
         while host.next_tick() < end && pace.due(micros(clock), &sim.world) {
@@ -598,6 +640,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
             (s.log)(json!({
                 "status": "serving",
                 "addr": local.to_string(),
+                "room": t.socket().report(),
                 "tick": host.next_tick(),
                 "players": host.remote_players(),
                 "players_joined": joined,
@@ -631,6 +674,8 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
         }
         pause();
     }
+    let room = t.socket().report(); // before leaving: a room that closed has no players
+    t.socket_mut().leave();
     let saved = keeper.map(|k| k.stop(&mut sim));
     let desyncs = events.kept.iter().filter(|e| e.get("desync").is_some()).count();
     Ok(json!({
@@ -639,6 +684,8 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
         "saves": saved,
         "stopped_by": stop_reason,
         "addr": local.to_string(),
+        "room": room,
+        "rooms_opened": codes.rooms,
         "final_tick": sim.tick(),
         "final_hash": sim.state_hash(),
         "players_joined": joined,
@@ -758,7 +805,10 @@ impl Keeper {
 
 pub struct JoinRun<'a> {
     pub scene: &'a str,
+    /// The host's address, or the code of its room on `relay`.
     pub host: &'a str,
+    /// `host` is a join code for this relay (decision 0818).
+    pub relay: Option<&'a str>,
     pub bind: &'a str,
     /// Leave without a word at this tick (as if the game crashed): the host frees the slot
     /// after its time-out.
@@ -771,18 +821,28 @@ pub struct JoinRun<'a> {
 /// Runs a client until the last tick (or `vanish_at`), says goodbye, and reports.
 pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
     let flags = run.flags;
-    let host_addr: SocketAddr = run
-        .host
-        .parse()
-        .map_err(|e| err(format!("--host `{}`: {e}", run.host)))?;
-    let host_id: PeerId = udp::peer_of(host_addr);
+    // The host of a room is its first member.
+    let host_id: PeerId = match run.relay {
+        Some(_) => PeerId(1),
+        None => {
+            let addr: SocketAddr = run
+                .host
+                .parse()
+                .map_err(|e| err(format!("--host `{}`: {e}", run.host)))?;
+            udp::peer_of(addr)
+        }
+    };
     // Two clients with the same flags must not lose the same datagrams: the process id
     // tells them apart.
-    let (mut t, local) = open(
-        run.bind,
-        flags.link()?,
-        flags.seed ^ u64::from(std::process::id()),
-    )?;
+    let (wire, local) = netlink::open(&netlink::Open {
+        bind: run.bind,
+        link: flags.link()?,
+        seed: flags.seed ^ u64::from(std::process::id()),
+        relay: run.relay,
+        code: run.relay.map(|_| run.host),
+        relay_only: flags.relay_only,
+    })?;
+    let mut t: Net = Endpoint::new(wire);
     // The scene is loaded once up front for the action list and the start tick; the welcome
     // decides whether it is used as is or replaced by the host's snapshot.
     let mut mods = flags.mods(agent, run.scene)?;
@@ -803,8 +863,10 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
     let mut recorder = flags.recorder();
     loop {
         let now = micros(clock);
-        t.socket_mut().set_now(now);
         client.poll(&mut t, now);
+        if done_at.is_none() {
+            t.socket().check()?;
+        }
         while let Some(e) = client.event() {
             match e {
                 SessionEvent::Welcomed {
@@ -863,8 +925,8 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
         }
         if p.welcomed.is_none() && now > wait_us {
             return Err(err(format!(
-                "no welcome from {host_addr} within {} s",
-                run.wait_s
+                "no welcome from {} within {} s",
+                run.host, run.wait_s
             )));
         }
         let mut ran = 0;
@@ -913,7 +975,9 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
             // Stay until the host has every reliable message (the goodbye, the last hashes),
             // at most two seconds.
             if t.pending_reliable(host_id) == 0 || now.saturating_sub(at) > 2_000_000 {
-                return Ok(report(&mut sim, local, &p, &t, "finished", now));
+                let r = report(&mut sim, local, &p, &t, "finished", now);
+                t.socket_mut().leave();
+                return Ok(r);
             }
         }
         pause();
@@ -936,6 +1000,7 @@ fn report(sim: &mut Sim, local: SocketAddr, p: &Progress, t: &Net, end: &str, no
         "role": "client",
         "end": end,
         "addr": local.to_string(),
+        "room": t.socket().report(),
         "slot": slot,
         "start_tick": start_tick,
         "joined_by_snapshot": snapshot,

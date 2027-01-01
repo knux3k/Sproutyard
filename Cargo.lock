@@ -1922,6 +1922,7 @@ dependencies = [
  "engine-path",
  "engine-physics",
  "engine-providers",
+ "engine-relay",
  "engine-render",
  "engine-save",
  "engine-settings",
@@ -2291,7 +2292,9 @@ version = "0.9.1"
 dependencies = [
  "clap",
  "ctrlc",
+ "engine-core",
  "engine-host",
+ "engine-input",
  "engine-net",
  "getrandom 0.3.4",
  "serde_json",

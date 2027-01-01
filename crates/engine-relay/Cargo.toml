@@ -19,7 +19,9 @@ serde_json.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
+engine-core.workspace = true
 engine-host.workspace = true
+engine-input = { path = "../engine-input" }
 serde_json.workspace = true
 engine-net = { path = "../engine-net", features = ["join-code"] }
 snow = "0.10"

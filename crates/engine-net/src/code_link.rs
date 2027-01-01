@@ -12,6 +12,11 @@
 //! (star) and rollback (mesh) sessions both work. Peer ids above this link are member
 //! numbers plus one: the host is `PeerId(1)`.
 //!
+//! A relay that restarts forgets its rooms (decision 0818). The link then asks for a new room
+//! by itself: a host stays [`LinkState::Ready`], [`CodeLink::code`] is `None` until the new
+//! room is open and a new code from then on, and players with a direct path play on without
+//! noticing. Those who were reached through the relay are gone and join again.
+//!
 //! Like the rest of the crate it never reads the clock; [`KeySource`] is the only door to
 //! the OS random source, and tests pass a fixed seed instead.
 //!
@@ -48,6 +53,11 @@ pub const DIRECT_LOST: Micros = 3_500_000;
 pub const INBOX: usize = 1024;
 /// Datagrams to a member whose handshake is not done yet.
 pub const PENDING: usize = 64;
+
+/// While a host asks for a new room: a resend this often, for as long as it takes.
+pub const REOPEN_RESEND: Micros = 2_000_000;
+/// A player of a room the relay forgot, whose direct path is gone too, is dropped after this.
+pub const STRAY_LOST: Micros = 30_000_000;
 
 const APP: u8 = 0;
 const PROBE: u8 = 1;
@@ -125,7 +135,8 @@ pub enum LinkState {
     /// [`CodeLink::leave`] was called.
     Closed,
     /// A stable code: `net.join.unreachable` (no answer, or busy, for [`GIVE_UP`]),
-    /// `net.join.closed` (the host left), or a relay refusal ([`Refusal::code`]).
+    /// `net.join.closed` (the host left), or a relay refusal ([`Refusal::code`]). For a player
+    /// in a room, `net.join.no_room`: the relay forgot it and no direct path is left.
     Failed(&'static str),
 }
 
@@ -169,6 +180,12 @@ enum Shake {
 /// One other member of the room.
 struct Remote {
     addr: MemberAddr,
+    /// The room it is a member of: an earlier one than the link's when the relay forgot that
+    /// one and this member plays on over its direct path (a host only).
+    room: u32,
+    /// Its id above this link: the member number plus one, plus a multiple of
+    /// [`MAX_MEMBERS`] while a member of an earlier room holds that one.
+    id: PeerId,
     shake: Shake,
     /// As responder: the last first message and our answer, to answer a resend the same way.
     answered: Option<(Vec<u8>, Vec<u8>)>,
@@ -181,9 +198,11 @@ struct Remote {
 }
 
 impl Remote {
-    fn new(addr: MemberAddr) -> Self {
+    fn new(addr: MemberAddr, room: u32, id: PeerId) -> Self {
         Self {
             addr,
+            room,
+            id,
             shake: Shake::Idle,
             answered: None,
             session: None,
@@ -209,6 +228,11 @@ pub struct CodeLink<D: Datagram> {
     me: u8,
     max_members: u8,
     state: LinkState,
+    /// The relay forgot our room. A host is asking for a new one; a player has nothing to ask
+    /// for and lives on its direct paths.
+    roomless: bool,
+    /// Every datagram goes through the relay ([`CodeLink::relay_only`]).
+    relay_only: bool,
     started: Option<Micros>,
     next_control: Micros,
     now: Micros,
@@ -253,6 +277,8 @@ impl<D: Datagram> CodeLink<D> {
             me: 0,
             max_members: max_members.clamp(2, MAX_MEMBERS as u8),
             state,
+            roomless: false,
+            relay_only: false,
             started: None,
             next_control: 0,
             now: 0,
@@ -274,30 +300,45 @@ impl<D: Datagram> CodeLink<D> {
         Self::with(socket, relay, keys, Some(code), MAX_MEMBERS as u8)
     }
 
+    /// Never tries a direct path and ignores the others' tries: for tests, and for a network
+    /// where direct paths are found and then fail. Call it before the first tick.
+    pub fn relay_only(mut self) -> Self {
+        self.relay_only = true;
+        self
+    }
+
     pub fn state(&self) -> LinkState {
         self.state
     }
 
-    /// The code to show other players: known once a host's room is open.
+    /// The code to show other players: known once a host's room is open. It changes when the
+    /// relay forgot the room and opened another, and is `None` in between.
     pub fn code(&self) -> Option<JoinCode> {
         match self.state {
             LinkState::Opening => None,
+            _ if self.roomless => None,
             _ => Some(JoinCode::new(self.room, self.secret)),
         }
     }
 
-    /// Members we have a session with, in member order.
+    /// Whether this member is of a room the relay forgot and its direct path is gone too.
+    fn stray(&self, r: &Remote) -> bool {
+        r.direct.is_none() && (self.roomless || r.room != self.room)
+    }
+
+    /// Members we have a session with and a way to, in the order they came.
     pub fn peers(&self) -> Vec<PeerId> {
         self.remotes
             .iter()
-            .filter(|r| r.session.is_some())
-            .map(|r| PeerId(u64::from(r.addr.member) + 1))
+            .filter(|r| r.session.is_some() && !self.stray(r))
+            .map(|r| r.id)
             .collect()
     }
 
-    /// How datagrams to `peer` travel now; `None` for an unknown peer.
+    /// How datagrams to `peer` travel now; `None` for an unknown peer and one there is no way to
+    /// since the relay restarted.
     pub fn path(&self, peer: PeerId) -> Option<Path> {
-        let r = self.remote(peer)?;
+        let r = self.remote(peer).filter(|r| !self.stray(r))?;
         Some(match (&r.session, r.direct) {
             (None, _) => Path::Handshake,
             (Some(_), Some(_)) => Path::Direct,
@@ -325,12 +366,24 @@ impl<D: Datagram> CodeLink<D> {
     }
 
     fn remote(&self, peer: PeerId) -> Option<&Remote> {
-        let m = peer.0.checked_sub(1)?;
-        self.remotes.iter().find(|r| u64::from(r.addr.member) == m)
+        self.remotes.iter().find(|r| r.id == peer)
     }
 
-    fn index_of(&self, member: u8) -> Option<usize> {
-        self.remotes.iter().position(|r| r.addr.member == member)
+    /// The member with this number in `room`.
+    fn index_of(&self, room: u32, member: u8) -> Option<usize> {
+        self.remotes
+            .iter()
+            .position(|r| r.addr.member == member && r.room == room)
+    }
+
+    /// The id for a new member: its number plus one, unless a player of an earlier room has it.
+    fn free_id(&self, member: u8) -> PeerId {
+        let mut id = PeerId(u64::from(member) + 1);
+        // Ends: every step past a taken id uses up one of the few remotes.
+        while self.remotes.iter().any(|r| r.id == id) {
+            id.0 += MAX_MEMBERS as u64;
+        }
+        id
     }
 
     fn send_relay(&mut self, msg: &ToRelay) {
@@ -363,11 +416,11 @@ impl<D: Datagram> CodeLink<D> {
         self.out = packet;
     }
 
-    fn header(&mut self, kind: u8, to: u8) {
+    fn header(&mut self, kind: u8, room: u32, to: u8) {
         self.out.clear();
         PeerHeader {
             kind,
-            room: self.room,
+            room,
             from: self.me,
             to,
         }
@@ -377,8 +430,15 @@ impl<D: Datagram> CodeLink<D> {
     /// Seals `[inner] + data` for remote `i` and sends it by `via` (or the best path).
     fn seal_to(&mut self, i: usize, inner: u8, data: &[u8], via: Option<Option<PeerId>>) {
         let Some(r) = self.remotes.get(i) else { return };
-        let (member, best) = (r.addr.member, r.direct);
-        self.header(kind::SEALED, member);
+        let (member, room) = (r.addr.member, r.room);
+        let via = via.unwrap_or(r.direct);
+        if via.is_none() && (self.roomless || room != self.room) {
+            // The relay does not know the room this member is in; the number may be another
+            // player's in the new one.
+            self.stats.dropped += 1;
+            return;
+        }
+        self.header(kind::SEALED, room, member);
         let mut plain = std::mem::take(&mut self.wrap);
         plain.clear();
         plain.push(inner);
@@ -391,18 +451,18 @@ impl<D: Datagram> CodeLink<D> {
         ad.copy_from_slice(&self.out[..PeerHeader::LEN]);
         session.seal(&ad, &plain, &mut self.out);
         self.wrap = plain;
-        self.send_out(member, via.unwrap_or(best));
+        self.send_out(member, via);
     }
 
     fn add_remote(&mut self, addr: MemberAddr) -> Option<usize> {
         if addr.member == self.me || usize::from(addr.member) >= MAX_MEMBERS {
             return None;
         }
-        match self.index_of(addr.member) {
+        match self.index_of(self.room, addr.member) {
             Some(i) => {
                 // Same member number: the addresses can change (a new player in a freed slot).
                 if self.remotes[i].addr.public != addr.public && addr.public != PeerId(0) {
-                    self.remotes[i] = Remote::new(addr);
+                    self.remotes[i] = Remote::new(addr, self.room, self.remotes[i].id);
                 }
                 if self.remotes[i].addr.public == PeerId(0) {
                     self.remotes[i].addr = addr;
@@ -410,10 +470,26 @@ impl<D: Datagram> CodeLink<D> {
                 Some(i)
             }
             None => {
-                self.remotes.push(Remote::new(addr));
+                let id = self.free_id(addr.member);
+                self.remotes.push(Remote::new(addr, self.room, id));
                 Some(self.remotes.len() - 1)
             }
         }
+    }
+
+    /// The relay forgot our room (it restarted, or did not hear from us for too long).
+    fn room_lost(&mut self) {
+        if self.roomless {
+            return;
+        }
+        // Without the relay only a direct path still reaches anyone.
+        self.remotes.retain(|r| r.session.is_some() && r.direct.is_some());
+        if self.me != 0 && self.remotes.is_empty() {
+            self.state = LinkState::Failed(Refusal::NoRoom.code());
+            return;
+        }
+        self.roomless = true;
+        self.next_control = self.now;
     }
 
     fn session_ready(&mut self, i: usize) {
@@ -433,10 +509,14 @@ impl<D: Datagram> CodeLink<D> {
             return;
         };
         match msg {
-            FromRelay::Opened { room, token, .. } if self.state == LinkState::Opening => {
+            FromRelay::Opened { room, token, .. }
+                if self.state == LinkState::Opening
+                    || (self.state == LinkState::Ready && self.roomless && self.me == 0) =>
+            {
                 self.room = room;
                 self.token = token;
                 self.me = 0;
+                self.roomless = false;
                 self.state = LinkState::Ready;
                 self.next_control = self.now + KEEP_EVERY;
             }
@@ -461,7 +541,10 @@ impl<D: Datagram> CodeLink<D> {
                 // The relay's copy of a peer packet: same handling, no direct address. The
                 // relay vouches for the sender's member number, so a member cannot speak
                 // for another one even in a handshake.
-                if payload.get(6) != Some(&from) {
+                // The room is checked too: a number is vouched for in this room only.
+                if payload.get(6) != Some(&from)
+                    || PeerHeader::read(payload).is_none_or(|(h, _)| h.room != self.room)
+                {
                     self.stats.dropped += 1;
                     return;
                 }
@@ -469,7 +552,7 @@ impl<D: Datagram> CodeLink<D> {
                 self.handle_peer(&payload, None);
             }
             FromRelay::Gone { member } => {
-                if let Some(i) = self.index_of(member) {
+                if let Some(i) = self.index_of(self.room, member) {
                     self.remotes.remove(i);
                 }
                 if member == 0 && self.me != 0 {
@@ -481,9 +564,12 @@ impl<D: Datagram> CodeLink<D> {
                 reason: Refusal::Busy,
                 ..
             } => {}
+            FromRelay::Refused {
+                reason: Refusal::NoRoom,
+                ..
+            } if self.state == LinkState::Ready => self.room_lost(),
             FromRelay::Refused { reason, .. }
-                if matches!(self.state, LinkState::Opening | LinkState::Joining)
-                    || (self.state == LinkState::Ready && reason == Refusal::NoRoom) =>
+                if matches!(self.state, LinkState::Opening | LinkState::Joining) =>
             {
                 self.state = LinkState::Failed(reason.code());
             }
@@ -496,21 +582,23 @@ impl<D: Datagram> CodeLink<D> {
             self.stats.dropped += 1;
             return;
         };
-        if self.state != LinkState::Ready || h.room != self.room || h.to != self.me || h.from == self.me {
+        if self.state != LinkState::Ready || h.to != self.me || h.from == self.me {
             self.stats.dropped += 1;
             return;
         }
-        let i = match self.index_of(h.from) {
+        let i = match self.index_of(h.room, h.from) {
             Some(i) => i,
             // A first message can beat the relay's notice about its sender.
-            None if h.kind == kind::HELLO && direct.is_none() => match self.add_remote(MemberAddr {
-                member: h.from,
-                public: PeerId(0),
-                local: PeerId(0),
-            }) {
-                Some(i) => i,
-                None => return,
-            },
+            None if h.kind == kind::HELLO && direct.is_none() && h.room == self.room => {
+                match self.add_remote(MemberAddr {
+                    member: h.from,
+                    public: PeerId(0),
+                    local: PeerId(0),
+                }) {
+                    Some(i) => i,
+                    None => return,
+                }
+            }
             None => {
                 self.stats.dropped += 1;
                 return;
@@ -557,7 +645,7 @@ impl<D: Datagram> CodeLink<D> {
                 }
             }
         };
-        self.header(kind::WELCOME, h.from);
+        self.header(kind::WELCOME, self.room, h.from);
         self.out.extend_from_slice(&welcome);
         self.send_out(h.from, None);
     }
@@ -588,6 +676,8 @@ impl<D: Datagram> CodeLink<D> {
 
     fn on_sealed(&mut self, i: usize, packet: &[u8], direct: Option<PeerId>) {
         let now = self.now;
+        // With `relay_only` no address counts as a way to a member.
+        let direct = direct.filter(|_| !self.relay_only);
         let r = &mut self.remotes[i];
         let Some(session) = r.session.as_mut() else {
             self.stats.dropped += 1;
@@ -619,8 +709,7 @@ impl<D: Datagram> CodeLink<D> {
                     self.inbox.pop_front();
                     self.stats.dropped += 1;
                 }
-                let from = PeerId(u64::from(r.addr.member) + 1);
-                self.inbox.push_back((from, data.to_vec()));
+                self.inbox.push_back((r.id, data.to_vec()));
             }
             PROBE => {
                 if let Some(a) = direct {
@@ -669,11 +758,34 @@ impl<D: Datagram> CodeLink<D> {
             }
             LinkState::Ready => {
                 if now >= self.next_control {
-                    self.send_relay(&ToRelay::Keep {
-                        room: self.room,
-                        token: self.token,
-                    });
-                    self.next_control = now + KEEP_EVERY;
+                    match (self.roomless, self.me) {
+                        (false, _) => {
+                            self.send_relay(&ToRelay::Keep {
+                                room: self.room,
+                                token: self.token,
+                            });
+                            self.next_control = now + KEEP_EVERY;
+                        }
+                        (true, 0) => {
+                            let local = self.socket.local();
+                            self.send_relay(&ToRelay::Open {
+                                tag: self.tag,
+                                local,
+                                max_members: self.max_members,
+                            });
+                            self.next_control = now + REOPEN_RESEND;
+                        }
+                        (true, _) => {}
+                    }
+                }
+                let (room, roomless) = (self.room, self.roomless);
+                self.remotes.retain(|r| {
+                    let stray = roomless || r.room != room;
+                    !stray || r.direct.is_some() || now.saturating_sub(r.probing_since) < STRAY_LOST
+                });
+                if roomless && self.me != 0 && self.remotes.is_empty() {
+                    self.state = LinkState::Failed(Refusal::NoRoom.code());
+                    return;
                 }
                 for i in 0..self.remotes.len() {
                     self.remote_timers(i);
@@ -706,13 +818,13 @@ impl<D: Datagram> CodeLink<D> {
         {
             *next = now + HANDSHAKE_RESEND;
             let hello = hello.clone(); // 48 bytes; `self` is borrowed again to send.
-            self.header(kind::HELLO, member);
+            self.header(kind::HELLO, self.room, member);
             self.out.extend_from_slice(&hello);
             self.send_out(member, None);
             return;
         }
         let Some(r) = self.remotes.get_mut(i) else { return };
-        if r.session.is_none() || now < r.next_probe {
+        if self.relay_only || r.session.is_none() || now < r.next_probe {
             return;
         }
         match r.direct {
@@ -759,11 +871,11 @@ impl<D: Datagram> Datagram for CodeLink<D> {
                 ),
             ));
         }
-        let i =
-            to.0.checked_sub(1)
-                .and_then(|m| u8::try_from(m).ok())
-                .and_then(|m| self.index_of(m))
-                .ok_or_else(|| NetError::new(codes::UNKNOWN_PEER, format!("{to} is not in this room")))?;
+        let i = self
+            .remotes
+            .iter()
+            .position(|r| r.id == to)
+            .ok_or_else(|| NetError::new(codes::UNKNOWN_PEER, format!("{to} is not in this room")))?;
         let r = &mut self.remotes[i];
         if r.session.is_none() {
             if r.pending.len() >= PENDING {

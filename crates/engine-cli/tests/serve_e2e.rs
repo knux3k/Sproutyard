@@ -148,12 +148,12 @@ fn server_stops_cleanly_on_sigterm_and_prints_status_lines() {
     assert!(status[0]["live_bytes"].as_u64().unwrap() > 0);
 }
 
-/// A config with a relay or a typo is refused with a sentence, never a half start.
+/// A config with a relay that has no address or a typo is refused with a sentence, never a half start.
 #[test]
 fn bad_config_is_refused() {
     let dir = engine_host::temp_dir("serve-e2e-bad").unwrap();
     for (config, word) in [
-        (json!({"scene": SCENE, "relay": "relay.example:1"}), "relay"),
+        (json!({"scene": SCENE, "relay": "no port"}), "relay"),
         (json!({"scene": SCENE, "prot": 1}), "unknown field"),
         (json!({"scene": SCENE, "players": 9}), "players"),
         (json!({"scene": "no/such.scene.json"}), "no/such"),

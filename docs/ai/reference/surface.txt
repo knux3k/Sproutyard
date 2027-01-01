@@ -65,6 +65,7 @@ cli mcp: command
 cli netplay host --actions?: value
 cli netplay host --addr-file?: value
 cli netplay host --bind?: value
+cli netplay host --code-file?: value
 cli netplay host --desync-dir?: value
 cli netplay host --duplicate?: value
 cli netplay host --hash-interval?: value
@@ -73,6 +74,8 @@ cli netplay host --jitter-ms?: value
 cli netplay host --latency-ms?: value
 cli netplay host --load?: value
 cli netplay host --loss?: value
+cli netplay host --relay-only?: switch
+cli netplay host --relay?: value
 cli netplay host --save-dir?: value
 cli netplay host --seed?: value
 cli netplay host --settings?: value
@@ -86,14 +89,17 @@ cli netplay host <scene>: value
 cli netplay host: command
 cli netplay join --actions?: value
 cli netplay join --bind?: value
+cli netplay join --code?: value
 cli netplay join --desync-dir?: value
 cli netplay join --duplicate?: value
 cli netplay join --hash-interval?: value
-cli netplay join --host: value
+cli netplay join --host?: value
 cli netplay join --input-change?: value
 cli netplay join --jitter-ms?: value
 cli netplay join --latency-ms?: value
 cli netplay join --loss?: value
+cli netplay join --relay-only?: switch
+cli netplay join --relay?: value
 cli netplay join --seed?: value
 cli netplay join --settings?: value
 cli netplay join --streams?: switch
