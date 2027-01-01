@@ -41,7 +41,7 @@ use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScroll
 /// The event loop [`run_windowed_on`] takes (an Android app builds it from its activity).
 pub use winit::event_loop::EventLoop;
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
-use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
+use winit::keyboard::{Key, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
 /// How finished frames reach the screen (decision 0170).
@@ -223,10 +223,11 @@ pub fn key_name(key: PhysicalKey) -> Option<String> {
 
 /// Android's Back button as the Escape key (decision 0992): it opens a pause menu bound to
 /// `key:Escape`, or closes the game, as Escape does on a desktop. Any other key is left alone.
+#[cfg(not(target_arch = "wasm32"))]
 fn back_is_escape(logical: &mut Key, physical: &mut PhysicalKey) {
     if *logical == Key::Named(NamedKey::BrowserBack) {
         *logical = Key::Named(NamedKey::Escape);
-        *physical = PhysicalKey::Code(KeyCode::Escape);
+        *physical = PhysicalKey::Code(winit::keyboard::KeyCode::Escape);
     }
 }
 
