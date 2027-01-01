@@ -188,6 +188,17 @@ impl Registry {
     /// ignored, so a module registered twice splits once; a name that is not 1 to 32 of
     /// `a-z 0-9 _ -` is a registration problem.
     pub fn add_parts(&mut self, fns: crate::parts::PartFns) {
+        self.insert_parts(self.parts.len(), fns);
+    }
+
+    /// [`Self::add_parts`], but `split` runs before that of every module added so far, the
+    /// built-in ones among them (decision 1003): for a game that takes data out of a built-in
+    /// component before the module that owns it does.
+    pub fn add_parts_first(&mut self, fns: crate::parts::PartFns) {
+        self.insert_parts(0, fns);
+    }
+
+    fn insert_parts(&mut self, at: usize, fns: crate::parts::PartFns) {
         if !crate::parts::valid_name(fns.name, 32) {
             self.problems.push(Diagnostic::error(
                 codes::REGISTRY_BAD_NAME,
@@ -199,11 +210,11 @@ impl Registry {
             return;
         }
         if self.parts.iter().all(|p| p.name != fns.name) {
-            self.parts.push(fns);
+            self.parts.insert(at, fns);
         }
     }
 
-    /// Save part functions, in the order modules added them.
+    /// Save part functions, in the order their `split` runs.
     pub fn parts(&self) -> &[crate::parts::PartFns] {
         &self.parts
     }
@@ -447,5 +458,27 @@ impl Registry {
             .get(name)
             .ok_or_else(|| format!("`{name}` is not registered"))?;
         downcast(self.from_json(entry, value)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_part_function_can_go_ahead_of_those_already_added() {
+        fn split(_: &mut crate::scene::Scene, _: &mut Vec<crate::parts::Part>) {}
+        fn join(
+            _: &mut crate::scene::Scene,
+            _: Vec<crate::parts::Part>,
+            _: &crate::parts::PartMigrate,
+        ) -> crate::error::Result<()> {
+            Ok(())
+        }
+        let fns = |name| crate::parts::PartFns { name, split, join };
+        let mut r = super::Registry::default();
+        r.add_parts(fns("built-in"));
+        r.add_parts_first(fns("game"));
+        r.add_parts_first(fns("built-in"));
+        let names: Vec<_> = r.parts().iter().map(|p| p.name).collect();
+        assert_eq!(names, ["game", "built-in"]);
     }
 }

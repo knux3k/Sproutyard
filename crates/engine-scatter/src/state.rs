@@ -12,7 +12,8 @@
 //!   numbers: millimetres from the scatter's entity, a turn in 65,536ths, a size in
 //!   thousandths), every list sorted by id, so one state has one text.
 //! - The text is written into the component only for cells that changed, when the world is read
-//!   as a scene (state hash, snapshot, save), and save parts `scatter_state` hold one cell each.
+//!   as a scene (state hash, snapshot, save), and save parts `scatter_state` hold
+//!   the changed cells in groups (decision 1003).
 //!
 //! Ownership: the component owns the saved text; the module's `ScatterWorld` owns one
 //! [`Rows`] per scatter, parsed from that text when the scatter is first built and written
@@ -505,10 +506,17 @@ fn unbase64(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-// --- Save parts (SHP-10): one part per changed cell, key `<entity>_<cell>`. ---
+// --- Save parts (SHP-10): changed cells in groups, key `<entity>_g<group>` (decision 1003). ---
 
-/// The scatter state's part functions (decision 0581): a save after changes in ten cells
-/// writes ten parts.
+/// Neighbouring cell indexes that share a group, and the most groups one scatter writes. A
+/// part is a file flushed by itself, so a part per cell made a save of a few thousand cells
+/// take seconds. Fixed numbers, so a cell stays in its group and unchanged groups are not
+/// written again.
+const GROUP_CELLS: u64 = 32;
+const GROUPS: u64 = 64;
+
+/// The scatter state's part functions (decision 0581): a save after a change writes only
+/// the groups that hold a changed cell.
 pub const PARTS: PartFns = PartFns {
     name: "scatter_state",
     split,
@@ -526,15 +534,18 @@ fn cell_lists(scene: &mut Scene) -> impl Iterator<Item = (u64, &mut Vec<Value>)>
     })
 }
 
-fn part_key(id: u64, cell: &Value) -> Option<String> {
-    Some(format!("{id}_{}", cell.get("cell")?.as_u64()?))
+fn cell_index(cell: &Value) -> Option<u64> {
+    cell.get("cell")?.as_u64()
 }
 
-/// Moves each cell's text into a part, leaving the cell with empty rows.
+/// Moves each cell's text into its group's part, one line `<cell> <rows>` per cell, leaving
+/// the cell with empty rows. A cell whose rows are already empty is skipped.
 fn split(scene: &mut Scene, out: &mut Vec<Part>) {
     for (id, list) in cell_lists(scene) {
+        // Owns each group's text until it moves into its part.
+        let mut groups: BTreeMap<u64, String> = BTreeMap::new();
         for cell in list.iter_mut() {
-            let Some(key) = part_key(id, cell) else {
+            let Some(index) = cell_index(cell) else {
                 continue;
             };
             let Some(Value::String(text)) = cell.get_mut("rows") else {
@@ -543,44 +554,71 @@ fn split(scene: &mut Scene, out: &mut Vec<Part>) {
             if text.is_empty() {
                 continue;
             }
-            out.push(Part {
-                key,
-                version: 0,
-                bytes: std::mem::take(text).into_bytes(),
-            });
+            let group = groups.entry(index / GROUP_CELLS % GROUPS).or_default();
+            group.push_str(&index.to_string());
+            group.push(' ');
+            group.push_str(text);
+            group.push('\n');
+            text.clear();
         }
+        out.extend(groups.into_iter().map(|(g, text)| Part {
+            key: format!("{id}_g{g}"),
+            version: 0,
+            bytes: text.into_bytes(),
+        }));
     }
 }
 
-/// Puts each part's text back into its cell; the text is the same at every save version.
+fn part_error(key: &str, why: &str) -> engine_core::Errors {
+    Diagnostic::error(crate::codes::STATE, format!("scatter state part `{key}` {why}")).into()
+}
+
+/// Puts each part's text back into its cells; the text is the same at every save version.
+/// Reads both a group's part and the one-cell part `<entity>_<cell>` of older saves.
 fn join(scene: &mut Scene, parts: Vec<Part>, _migrate: &PartMigrate) -> engine_core::Result<()> {
-    // The map's key is a copy of the part's short key; the bytes move, never copied.
-    let mut by_key: BTreeMap<String, Part> = parts.into_iter().map(|p| (p.key.clone(), p)).collect();
+    // (entity, cell) to its rows and the key of the part that held them (for errors).
+    let mut rows: BTreeMap<(u64, u64), (String, String)> = BTreeMap::new();
+    for part in parts {
+        let text = String::from_utf8(part.bytes).map_err(|_| part_error(&part.key, "is not UTF-8"))?;
+        let Some((id, rest)) = part.key.split_once('_') else {
+            return Err(part_error(&part.key, "has no entity in its key"));
+        };
+        let id: u64 = id
+            .parse()
+            .map_err(|_| part_error(&part.key, "has no entity in its key"))?;
+        if rest.starts_with('g') {
+            for line in text.lines() {
+                let entry = line
+                    .split_once(' ')
+                    .and_then(|(cell, rows)| Some((cell.parse().ok()?, rows)));
+                let Some((cell, cell_rows)) = entry else {
+                    return Err(part_error(&part.key, "has a line that is not a cell's rows"));
+                };
+                // Both strings are owned by the map until they move into the scene.
+                rows.insert((id, cell), (cell_rows.to_string(), part.key.clone()));
+            }
+        } else {
+            let cell = rest
+                .parse()
+                .map_err(|_| part_error(&part.key, "has no cell in its key"))?;
+            rows.insert((id, cell), (text, part.key));
+        }
+    }
     for (id, list) in cell_lists(scene) {
         for cell in list.iter_mut() {
-            let Some(k) = part_key(id, cell) else {
+            let Some(index) = cell_index(cell) else {
                 continue;
             };
-            let Some(part) = by_key.remove(&k) else {
+            let Some((text, _)) = rows.remove(&(id, index)) else {
                 continue;
             };
-            let text = String::from_utf8(part.bytes).map_err(|_| {
-                Diagnostic::error(
-                    crate::codes::STATE,
-                    format!("scatter state part `{k}` is not UTF-8"),
-                )
-            })?;
             if let Some(obj) = cell.as_object_mut() {
                 obj.insert("rows".into(), Value::String(text));
             }
         }
     }
-    if let Some(k) = by_key.keys().next() {
-        return Err(Diagnostic::error(
-            crate::codes::STATE,
-            format!("scatter state part `{k}` names no cell of a ScatterState in the save"),
-        )
-        .into());
+    if let Some((_, key)) = rows.values().next() {
+        return Err(part_error(key, "names no cell of a ScatterState in the save"));
     }
     Ok(())
 }
