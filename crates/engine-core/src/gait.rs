@@ -114,7 +114,7 @@ impl BodyLegs {
     /// Ground a hip covers in one stride at `froude`: the relative stride law, but never so far
     /// that a foot on the ground is left out of reach.
     pub fn stride(&self, c: &Cycle, froude: f32) -> f32 {
-        let law = 2.3 * self.back * froude.max(0.0).powf(0.3);
+        let law = 2.3 * self.back * libm::powf(froude.max(0.0), 0.3);
         // A leg `l` long whose hip is `h` up reaches this far ahead and behind.
         let ahead = |l: f32, h: f32| {
             let r = REACH * l;

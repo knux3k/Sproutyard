@@ -43,7 +43,7 @@ timeline:logic#1 tilemap:logic#1 gridmap:logic#1 terrain:logic#1 fluid:logic#1 \
 fluid:logic#2 fluid:logic#3 fluid:logic#4 core:logic#2 core:logic#3 core:logic#4 \
 core:logic#5 core:logic#6 core:logic#7 core:logic#8 crowd:logic#1 core:logic#9 \
 core:other#6 physics:physics#1 core:other#7 core:other#8 audio:effects#1 audio:effects#2 \
-anim:effects#1 anim:effects#2 xr:effects#1 line:effects#1 nav:effects#1 scatter:effects#1 \
+anim:effects#1 anim:effects#2 anim:effects#3 xr:effects#1 line:effects#1 nav:effects#1 scatter:effects#1 \
 core:effects#1 xr:other#1 hands:other#1 hands:other#2 hands:other#3 xr:other#2 \
 physics:other#1 core:other#9 anim:other#1 anim:other#2 xr:other#3 ui3d:other#1 \
 core:end#1 terrain:end#1 core:end#2 core:end#3";
