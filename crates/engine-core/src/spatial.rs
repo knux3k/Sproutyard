@@ -1046,6 +1046,55 @@ pub struct CrowdParts {
     pub library: String,
 }
 
+/// One shape value of a [`BodyCharacter`]: a channel of its crowd's bake, by name.
+#[derive(Reflect, Debug, Clone, PartialEq, Default)]
+pub struct BodyShape {
+    pub channel: String,
+    /// In the channel's own unit (a scale, a turn in degrees); rounded to the byte a copy holds.
+    pub value: f32,
+}
+
+/// Put on an entity with an `Animator` and a `Model` (the crowd's own model) to make it a body of
+/// a crowd up close (decision 0839): its bones take the shape before stepping and inverse
+/// kinematics, so legs, reaches and looks work on the stretched body, and it is drawn as a copy
+/// of `crowd` is, with its parts, looks and shadows, by its own pose. Saved and hashed: the shape
+/// moves the legs, so it is the character's own and never read from the [`BodyTable`].
+#[derive(Component, Reflect, Debug, Clone, PartialEq)]
+pub struct BodyCharacter {
+    /// The entity with the [`CrowdDraw`] it belongs to, whose bake was made with `channels`.
+    pub crowd: crate::builtin::SceneRef,
+    /// Channels that are not at their neutral value.
+    pub shape: Vec<BodyShape>,
+    /// 0 all legs carry, 1 only the back pair: read in place of `AnimGait::stance`, and to choose
+    /// between a clip's stances (`walk@0`, `walk@1`).
+    pub stance: f32,
+    /// Index in the [`BodyTable`] of the body whose parts it wears (0: none). Looks only.
+    pub body: u32,
+    /// As the same fields of a [`CrowdCopy`].
+    pub tint: Color,
+    pub second: Color,
+    pub patch: u32,
+    pub patch_place: u32,
+    pub hide: u32,
+}
+
+impl Default for BodyCharacter {
+    fn default() -> Self {
+        let plain = CrowdCopy::default();
+        Self {
+            crowd: crate::builtin::SceneRef(0),
+            shape: Vec::new(),
+            stance: 0.0,
+            body: 0,
+            tint: plain.tint,
+            second: plain.second,
+            patch: 0,
+            patch_place: 0,
+            hide: 0,
+        }
+    }
+}
+
 /// Put beside [`CrowdParts`] (decision 0993): copies between `near` and `mid` draw from this
 /// library instead, made for the same bake with fewer, larger places (a whole limb), so they
 /// cost fewer instances; its pieces draw as given, small ones too. Each body names its variants there in a row of its own

@@ -409,7 +409,7 @@ fn add_gait(
             behind: pairs.iter().filter(|&&p| p > l.pair).count() as u32,
             other: l.side >= 0.0,
             on_spine: spine.is_some_and(|s| crate::ik::is_ancestor(rig, s, idx[0])),
-            ankle: m[2][13].max(0.0),
+            ankle: crate::gait::rest_ankle(rig, &idx),
             rest_scale: scale.max(1e-6),
             bend,
         });
@@ -544,16 +544,35 @@ pub fn copy_bone(
     bone: u32,
 ) -> Option<[f32; 16]> {
     let b = bake.body.as_ref()?;
+    let stance = stance_of(bake, body);
+    let (frames, k, record, step) = posed(bake, copy, body, stance, seconds);
+    let places = node_places(b, frames, k, &record, step.as_ref());
+    Some(mul(&copy.transform(), places.get(bone as usize)?))
+}
+
+/// The stance a copy with table entry `body` stands at.
+pub(crate) fn stance_of(bake: &CrowdBake, body: Option<&engine_core::spatial::Body>) -> f32 {
+    let legs = bake.body.as_ref().and_then(|b| b.gait.as_ref());
+    match body {
+        Some(b) => f32::from(b.stance) / 65535.0,
+        None => legs.map_or(0.0, |g| g.stance),
+    }
+}
+
+/// What poses a near copy: its two pairs of frames and their blends, its shape, its step.
+pub(crate) fn posed(
+    bake: &CrowdBake,
+    copy: &CrowdCopy,
+    body: Option<&engine_core::spatial::Body>,
+    stance: f32,
+    seconds: f64,
+) -> ([u32; 4], [f32; 3], BodyRecord, Option<WalkStep>) {
     let record = body.map_or_else(BodyRecord::default, |b| BodyRecord {
         set: b.set,
         channels: b.channels,
         stance: b.stance,
     });
-    let gait = b.gait.as_ref();
-    let stance = match body {
-        Some(b) => f32::from(b.stance) / 65535.0,
-        None => gait.map_or(0.0, |g| g.stance),
-    };
+    let gait = bake.body.as_ref().and_then(|b| b.gait.as_ref());
     let mut clips = (copy.clip, copy.blend_clip, copy.blend.clamp(0.0, 1.0));
     if copy.blend <= 0.0
         && let Some(around) = bake
@@ -574,8 +593,7 @@ pub fn copy_bone(
     let step = gait
         .zip(copy.walk.as_ref())
         .map(|(g, w)| walk_step(copy, w, g.weight, stance));
-    let places = node_places(b, [a0, a1, b0, b1], [ka, kb, blend], &record, step.as_ref());
-    Some(mul(&copy.transform(), places.get(bone as usize)?))
+    ([a0, a1, b0, b1], [ka, kb, blend], record, step)
 }
 
 /// How a copy that walks steps, as the renderer tells its shaping pass.

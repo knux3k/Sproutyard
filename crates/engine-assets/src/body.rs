@@ -21,6 +21,9 @@
 //! and turn), so the neutral value is exact: geometrically for scales (every step the same share
 //! of the value), linearly for swell and turn (whose ranges may hold 0 and negative values).
 //!
+//! A full character's legs step on these values inside the hashed tick (decision 0839), so the
+//! math here is `+ - * /`, `sqrt` and `libm` only.
+//!
 //! Ownership: [`BodyBake`] owns its tables; [`pose`] borrows it and a record and returns the
 //! palette (one matrix and one swell per slot) as a new `Vec` the caller owns.
 
@@ -112,7 +115,7 @@ impl ShapeChannel {
             return 255;
         }
         let share = if self.kind.geometric() {
-            (n / self.min).ln() / (self.max / self.min).ln()
+            libm::logf(n / self.min) / libm::logf(self.max / self.min)
         } else {
             (n - self.min) / (self.max - self.min)
         };
@@ -138,7 +141,7 @@ impl ShapeChannel {
             (n, self.max, f32::from(b - nb) / f32::from(255 - nb))
         };
         if self.kind.geometric() {
-            lo * (hi / lo).powf(k)
+            lo * libm::powf(hi / lo, k)
         } else {
             lo + (hi - lo) * k
         }
@@ -153,7 +156,7 @@ impl ShapeChannel {
             if hi == lo {
                 0.0
             } else if self.kind.geometric() {
-                (v / lo).ln() / (hi / lo).ln()
+                libm::logf(v / lo) / libm::logf(hi / lo)
             } else {
                 (v - lo) / (hi - lo)
             }
@@ -384,6 +387,24 @@ impl BodyBake {
         Ok(out)
     }
 
+    /// The record of a body whose channels have `values` (by name, others neutral) and a stance
+    /// from 0 to 1. Names the bake lacks are left out.
+    pub fn record<'a>(&self, values: impl Iterator<Item = (&'a str, f32)>, stance: f32) -> BodyRecord {
+        let mut out = BodyRecord {
+            stance: (stance.clamp(0.0, 1.0) * 65535.0 + 0.5) as u16,
+            ..BodyRecord::default()
+        };
+        for (name, v) in values {
+            if let Some(i) = self.channels.iter().position(|c| c.name == name)
+                && i < MAX_CHANNELS
+            {
+                out.set |= 1 << i;
+                out.channels[i] = self.channels[i].byte(v);
+            }
+        }
+        out
+    }
+
     /// Per node, its shape under `record`: own length, own girth, the girth axis (zero: both
     /// cross axes), size, swell and the turn as a quaternion.
     pub fn node_shapes(&self, record: &BodyRecord) -> Vec<NodeShape> {
@@ -440,7 +461,7 @@ pub(crate) fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-pub(crate) fn qmul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+pub fn qmul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
     [
         a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
         a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
@@ -454,7 +475,7 @@ pub(crate) fn axis_angle(axis: [f32; 3], angle: f32) -> [f32; 4] {
     if l <= 0.0 {
         return [0.0, 0.0, 0.0, 1.0];
     }
-    let (s, c) = (0.5 * angle).sin_cos();
+    let (s, c) = (libm::sinf(0.5 * angle), libm::cosf(0.5 * angle));
     [axis[0] / l * s, axis[1] / l * s, axis[2] / l * s, c]
 }
 

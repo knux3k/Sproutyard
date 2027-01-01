@@ -10,6 +10,7 @@ rust-version.workspace = true
 engine-host.workspace = true
 engine-step = { path = "../engine-step", optional = true }
 glam = "0.34"
+libm = "0.2"
 serde.workspace = true
 serde_json.workspace = true
 gltf = { version = "1.4.1", default-features = false, features = ["import", "utils", "names", "KHR_materials_emissive_strength", "KHR_materials_unlit", "KHR_texture_transform"] }

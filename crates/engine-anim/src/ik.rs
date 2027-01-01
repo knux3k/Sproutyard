@@ -368,6 +368,10 @@ impl Root {
             s: [1.0; 3],
         }
     }
+    /// How large the model is drawn.
+    pub(crate) fn size(self) -> f32 {
+        self.s[1].abs().max(1e-6)
+    }
     pub(crate) fn pos(self) -> [f32; 3] {
         self.t
     }

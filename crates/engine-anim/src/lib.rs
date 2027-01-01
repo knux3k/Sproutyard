@@ -14,6 +14,7 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub mod blend;
+pub mod body;
 pub mod crowd;
 mod crowd_legs;
 pub mod events;
@@ -32,7 +33,7 @@ pub mod spring;
 
 pub use blend::{AnimOverlay, AnimOverlays, BlendPoint, BlendSpace, BlendSpaces};
 pub use events::{AnimEvent, AnimEvents, ClipMarks};
-pub use gait::{AnimGait, AnimGaitState, GaitFoot, GaitKind, GaitLeg};
+pub use gait::{AnimGait, AnimGaitRelease, AnimGaitState, GaitFoot, GaitKind, GaitLeg, GaitPairRelease};
 pub use graph::{AnimGraph, AnimGraphLayer, AnimGraphState, AnimParam, AnimParams, Graphs};
 pub use hand_pose::{HandFinger, HandGrip, HandPose, HandPoseState};
 pub use ik::{AnimIk, IkChain, IkKind};
@@ -79,6 +80,9 @@ pub mod codes {
     /// An `AnimGait` names a bone the model lacks, a leg without upper, lower and end bones
     /// below one another, no legs or too many, or a value out of range.
     pub const GAIT: &str = "anim.gait";
+    /// A `BodyCharacter` names no crowd with a body bake of its model, a channel the bake lacks or
+    /// a stance out of range.
+    pub const BODY: &str = "anim.body";
 }
 
 /// One clip playing on an `Animator`.
@@ -264,6 +268,8 @@ impl Module for AnimModule {
         r.register_component::<engine_core::spatial::CrowdLooks>();
         r.register_component::<engine_core::spatial::CrowdParts>();
         r.register_component::<engine_core::spatial::CrowdMidParts>();
+        r.register_component::<engine_core::spatial::BodyCharacter>();
+        r.register_component::<AnimGaitRelease>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -304,6 +310,7 @@ impl Module for AnimModule {
         }
         let mut graphs = BTreeMap::new();
         graph::load_for(world, None, &mut graphs, &rigs, &dir, &mut errors);
+        body::load(world, &dir, None, &mut rigs);
         for (id, entity) in animated(world) {
             check(world, id, entity, &mut rigs, &dir, &mut errors);
         }
@@ -341,6 +348,7 @@ impl Module for AnimModule {
         crowd_legs::load(world, &dir, None);
         let mut errors = Vec::new();
         let mut any_animated = false;
+        body::load(world, &dir, None, &mut rigs);
         for (id, entity, asset, animated) in touched {
             if let Some(asset) = asset.filter(|a| !a.starts_with("primitive:") && !rigs.contains_key(a))
                 && let Ok(rig) = load_rig(&asset, &dir)
@@ -399,6 +407,7 @@ impl Module for AnimModule {
                 ),
             }
         }
+        body::load(world, &dir, Some(changed), &mut rigs.0);
         // Events files that changed, or whose model changed, are read again; one that fails
         // keeps its old marks.
         let mut marks = world
@@ -555,6 +564,17 @@ fn check(
                 .component("AnimGait")
                 .field(field)
                 .fix("anim_clips lists the model's bones; a leg lists upper, lower and end, the back pair has the highest number"),
+        );
+    }
+    if let Some(b) = world.get::<engine_core::spatial::BodyCharacter>(entity)
+        && let Some((msg, field)) = body::problem(world, b, &asset)
+    {
+        errors.push(
+            Diagnostic::error(codes::BODY, msg)
+                .entity(id)
+                .component("BodyCharacter")
+                .field(field)
+                .fix("`crowd` names the entity with the CrowdDraw, whose bake is of this Model and was made with `channels`"),
         );
     }
     if let Some(hp) = world.get::<HandPose>(entity)
@@ -757,6 +777,7 @@ fn write_poses_with(world: &mut World, rigs: &BTreeMap<String, Arc<Rig>>, dt: Op
     let mut moved: Vec<events::Moved> = Vec::new();
     let mut overlay_moved: Vec<Vec<events::Moved>> = Vec::new();
     let live = engine_core::time::LiveOnly::of(world);
+    let crowds = body::Crowds::of(world);
     // Scene id to entity, made once when the first ragdoll needs it.
     let mut scene_ids: Option<BTreeMap<u64, Entity>> = None;
     for (id, entity) in animated(world) {
@@ -823,7 +844,14 @@ fn write_poses_with(world: &mut World, rigs: &BTreeMap<String, Arc<Rig>>, dt: Op
         for (layer, m) in animator.layers.iter().zip(&moved) {
             events::clip_steps(&rig, spaces.as_ref(), layer, *m, &mut steps);
         }
-        let base = blend::expand(&rig, spaces.as_ref(), &animator.layers, false);
+        // A body of a crowd up close (decision 0839).
+        let shaped = world
+            .get::<engine_core::spatial::BodyCharacter>(entity)
+            .and_then(|b| crowds.shape(b, asset));
+        let mut base = blend::expand(&rig, spaces.as_ref(), &animator.layers, false);
+        if let Some(s) = &shaped {
+            s.by_stance(&rig, &mut base);
+        }
         let mut local = sample::blend(&rig, &base);
         // Root motion on the base pose, before overlays and IK (decision 0455).
         let root = world.get::<RootMotion>(entity).and_then(|rm| {
@@ -908,6 +936,9 @@ fn write_poses_with(world: &mut World, rigs: &BTreeMap<String, Arc<Rig>>, dt: Op
                 );
             }
         }
+        if let Some(s) = &shaped {
+            s.apply(&rig, &mut local);
+        }
         // Reacting layers on the blended pose, before IK so a reach still lands (decision 0467).
         if let Some(react) = world.get::<AnimReact>(entity).cloned() {
             react_step(world, entity, &rig, &react, &mut local, tick, dt);
@@ -916,7 +947,20 @@ fn write_poses_with(world: &mut World, rigs: &BTreeMap<String, Arc<Rig>>, dt: Op
         // Borrowed, not copied: the step reads the world and writes only `local`.
         let stepped = world.get::<AnimGait>(entity).map(|gait| {
             let before = world.get::<AnimGaitState>(entity);
-            let state = gait::apply(world, entity, &rig, gait, before, &mut local, dt.unwrap_or(0.0));
+            let manner = gait::Manner {
+                stance: shaped.as_ref().map(|s| s.stance),
+                release: world.get::<AnimGaitRelease>(entity),
+            };
+            let state = gait::apply(
+                world,
+                entity,
+                &rig,
+                gait,
+                before,
+                &mut local,
+                dt.unwrap_or(0.0),
+                manner,
+            );
             // Posing at load keeps a restored stride as it was.
             let write = (dt.is_some() || before.is_none()) && before != Some(&state);
             (state, write)

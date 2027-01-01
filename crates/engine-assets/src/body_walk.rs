@@ -342,8 +342,27 @@ fn swept(hip: V3, forward: V3, w: &WalkStep, s: f32) -> V3 {
     )
 }
 
-/// Steps a shaped local pose's legs (see the module text).
-fn step(body: &BodyBake, gait: &BodyGait, l: &mut ShapedLocal, w: &WalkStep) {
+/// Where one foot of a walking copy is: its end bone in the model's axes at the moment it touched
+/// down (or lifted off), which stays put in the world.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct FootNow {
+    /// On the ground; neither for a leg that hangs as an arm.
+    pub planted: bool,
+    pub at: [f32; 3],
+    /// Share of its swing done, 0 while it is down.
+    pub swing: f32,
+    /// Strides since it touched down, 0 while it is in the air.
+    pub down: f32,
+}
+
+/// Steps a shaped local pose's legs (see the module text); `feet` gets one entry per leg.
+fn step(
+    body: &BodyBake,
+    gait: &BodyGait,
+    l: &mut ShapedLocal,
+    w: &WalkStep,
+    mut feet: Option<&mut Vec<FootNow>>,
+) {
     let g = places(body, l);
     let front = gait.front();
     let fwd = gait.forward;
@@ -428,6 +447,9 @@ fn step(body: &BodyBake, gait: &BodyGait, l: &mut ShapedLocal, w: &WalkStep) {
         let [a, b, c] = leg.nodes.map(|n| n as usize);
         let carry = if leg.behind == 0 { 1.0 } else { carry_front };
         let hangs = carry <= 0.02;
+        if let Some(feet) = feet.as_deref_mut() {
+            feet.push(FootNow::default());
+        }
         let keep = if front > 0 && leg.behind == front {
             w.arms.clamp(0.0, 1.0)
         } else {
@@ -456,6 +478,21 @@ fn step(body: &BodyBake, gait: &BodyGait, l: &mut ShapedLocal, w: &WalkStep) {
             // Strides since the hip was over this foot.
             let s = phase - 0.5 * duty;
             let mut at = swept(under, fwd, w, s);
+            if let Some(feet) = feet.as_deref_mut()
+                && let Some(foot) = feet.last_mut()
+            {
+                let air = phase >= duty;
+                *foot = FootNow {
+                    planted: !air,
+                    at: [at[0], at[1] + ground(at) + ankle(leg), at[2]],
+                    swing: if air {
+                        (phase - duty) / (1.0 - duty).max(1e-3)
+                    } else {
+                        0.0
+                    },
+                    down: if air { 0.0 } else { phase },
+                };
+            }
             if phase >= duty {
                 let t = (phase - duty) / (1.0 - duty).max(1e-3);
                 let to = swept(under, fwd, w, s - 1.0);
@@ -524,7 +561,7 @@ pub(crate) fn walk_local(
 ) -> (ShapedLocal, Vec<NodeShape>) {
     let shapes = body.node_shapes(record);
     let mut local = shaped_local(body, frames, k, &shapes);
-    step(body, gait, &mut local, w);
+    step(body, gait, &mut local, w, None);
     (local, shapes)
 }
 
@@ -553,9 +590,26 @@ pub fn node_places(
 ) -> Vec<[f32; 16]> {
     let mut local = shaped_local(body, frames, k, &body.node_shapes(record));
     if let Some((gait, w)) = body.gait.as_ref().zip(walk) {
-        step(body, gait, &mut local, w);
+        step(body, gait, &mut local, w, None);
     }
     crate::body::places(body, &local)
+}
+
+/// Where each foot of a walking copy is, in the order of the bake's legs (none without legs): what
+/// a full character takes over with (decision 0839).
+pub fn feet_now(
+    body: &BodyBake,
+    frames: [u32; 4],
+    k: [f32; 3],
+    record: &BodyRecord,
+    w: &WalkStep,
+) -> Vec<FootNow> {
+    let mut feet = Vec::with_capacity(MAX_LEGS);
+    if let Some(gait) = body.gait.as_ref() {
+        let mut local = shaped_local(body, frames, k, &body.node_shapes(record));
+        step(body, gait, &mut local, w, Some(&mut feet));
+    }
+    feet
 }
 
 /// Adds one frame of `gait`'s walk, on the bake's own shape over frame 0, to a body bake's

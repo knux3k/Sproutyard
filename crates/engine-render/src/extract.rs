@@ -1045,6 +1045,7 @@ fn build(
         frame.camera_views.sort_by_key(|v| (v.order, v.entity));
         frame.camera_targets.sort_by_key(|t| t.entity);
     }
+    let mut characters = Vec::new();
     // `Pose` is looked up separately: a query naming a component type the world has never
     // seen (no animation module) matches nothing, even inside `Option`.
     let poses = world
@@ -1081,6 +1082,10 @@ fn build(
         let shaders = world
             .components()
             .component_id::<engine_core::shader::ShaderMaterial>()
+            .is_some();
+        let bodies = world
+            .components()
+            .component_id::<engine_core::spatial::BodyCharacter>()
             .is_some();
         for (e, id, model, material, pl) in q.iter(world) {
             if hidden(e) {
@@ -1129,6 +1134,21 @@ fn build(
                     None => now.clone(),
                 })
             });
+            // A body of a crowd up close is drawn with that crowd (decision 0839).
+            if bodies
+                && let (Some(pose), Some(b)) = (&pose, world.get::<engine_core::spatial::BodyCharacter>(e))
+            {
+                characters.push(crate::renderer::crowd::CharacterDraw {
+                    entity: id.0,
+                    world: match placement {
+                        Some(m) => placed_matrix(base, m),
+                        None => base,
+                    },
+                    pose: std::sync::Arc::clone(pose),
+                    character: b.clone(), // the frame owns what it draws
+                });
+                continue;
+            }
             frame.meshes.push(MeshDraw {
                 entity: id.0,
                 asset,
@@ -1493,6 +1513,8 @@ fn build(
         }
     }
     crate::renderer::crowd::extract(world, viewer.as_ref(), alpha.clamp(0.0, 1.0), &mut frame.crowds);
+    characters.sort_unstable_by_key(|c: &crate::renderer::crowd::CharacterDraw| c.entity);
+    crate::renderer::crowd::place_characters(&mut frame.crowds, characters);
     frame.bodies = world
         .get_resource::<engine_core::spatial::BodyTable>()
         .filter(|t| !t.is_empty())

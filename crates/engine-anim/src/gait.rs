@@ -39,7 +39,7 @@ use crate::sample::LocalPose;
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_assets::rig::Rig;
-use engine_core::gait::{Cycle, back_bend, cycle, front_carry};
+use engine_core::gait::{BodyLegs, Cycle, back_bend, cycle, cycle_at, front_carry};
 use engine_core::hierarchy::ChildOf;
 use engine_core::module::{RayCaster, RayFilter};
 use engine_core::scene::SceneId;
@@ -96,6 +96,26 @@ impl Default for AnimGait {
             probe: 0.5,
         }
     }
+}
+
+/// Put beside an [`AnimGait`] to give parts of the body back to the clip (decision 0839): a
+/// clip that lies down or flies, arms that hold or wave while the back legs step. Ease the numbers
+/// over a few tenths of a second and nothing jumps. Inverse kinematics still runs after it.
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct AnimGaitRelease {
+    /// How much the clip has the whole body, 0 (the gait does) to 1.
+    pub body: f32,
+    /// How much it has single pairs of legs; a pair not listed steps.
+    pub pairs: Vec<GaitPairRelease>,
+}
+
+/// One pair of an [`AnimGaitRelease`].
+#[derive(Reflect, Debug, Clone, PartialEq, Default)]
+pub struct GaitPairRelease {
+    /// [`GaitLeg::pair`].
+    pub pair: u32,
+    /// 0 steps, 1 follows the clip.
+    pub clip: f32,
 }
 
 /// Which gait an [`AnimGaitState`] is in.
@@ -205,6 +225,20 @@ fn params(kind: GaitKind, weight: f32) -> Cycle {
     )
 }
 
+/// The gait of a body that has gone at Froude number `fr` for a while.
+pub(crate) fn kind_at(fr: f32) -> GaitKind {
+    choose(GaitKind::Stand, fr)
+}
+
+/// How one entity's gait differs from its [`AnimGait`] this tick.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Manner<'a> {
+    /// The stance of a [`BodyCharacter`](engine_core::spatial::BodyCharacter), which then steps
+    /// as the copies of its crowd do, so the two change places without a jump.
+    pub(crate) stance: Option<f32>,
+    pub(crate) release: Option<&'a AnimGaitRelease>,
+}
+
 /// Where node `i` is at rest, in the model's axes.
 fn rest_point(rig: &Rig, i: usize) -> [f32; 3] {
     let mut p = rig.nodes[i].translation;
@@ -219,6 +253,32 @@ fn rest_point(rig: &Rig, i: usize) -> [f32; 3] {
         at = n.parent;
     }
     p
+}
+
+/// How high a leg's end bone stands over its sole at rest: no more than half a leg, for a model
+/// at rest with its arms out.
+pub(crate) fn rest_ankle(rig: &Rig, leg: &[usize; 3]) -> f32 {
+    let [a, b, c] = leg.map(|n| rest_point(rig, n));
+    c[1].clamp(0.0, 0.5 * (len(sub(b, a)) + len(sub(c, b))))
+}
+
+/// How large a node's matrix draws along its X.
+fn size(m: &[f32; 16]) -> f32 {
+    len([m[0], m[1], m[2]])
+}
+
+/// How large node `i` is at rest along its X (its own and its parents' scales).
+fn rest_size(rig: &Rig, i: usize) -> f32 {
+    let mut s = 1.0;
+    let mut at = Some(i);
+    for _ in 0..rig.nodes.len() {
+        let Some(n) = at.and_then(|k| rig.nodes.get(k)) else {
+            break;
+        };
+        s *= n.scale[0];
+        at = n.parent;
+    }
+    s.abs().max(1e-6)
 }
 
 /// Which way a leg's middle joint bends, from its joints at rest: to the side it bends to then,
@@ -304,7 +364,7 @@ fn frac(x: f32) -> f32 {
 
 /// Poses entity `e`'s legs and body by `gait` and returns its new state. Reads the ground
 /// through the ray hook. `dt` 0 poses without moving on (a loaded or restored scene).
-pub fn apply(
+pub(crate) fn apply(
     world: &World,
     e: Entity,
     rig: &Rig,
@@ -312,6 +372,7 @@ pub fn apply(
     before: Option<&AnimGaitState>,
     local: &mut LocalPose,
     dt: f32,
+    manner: Manner,
 ) -> AnimGaitState {
     let root = Root::of(world, e);
     let exclude = world
@@ -328,10 +389,11 @@ pub fn apply(
         up,
         probe: gait.probe,
     };
-    step(rig, gait, before, root, &ground, local, dt)
+    step(rig, gait, before, root, &ground, local, dt, manner)
 }
 
 /// The step itself, with the ground given (tests give a plane).
+#[allow(clippy::too_many_arguments)] // one caller, and each is a different thing
 pub(crate) fn step(
     rig: &Rig,
     gait: &AnimGait,
@@ -340,7 +402,18 @@ pub(crate) fn step(
     ground: &Ground,
     local: &mut LocalPose,
     dt: f32,
+    manner: Manner,
 ) -> AnimGaitState {
+    let stance = manner.stance.unwrap_or(gait.stance);
+    let as_copies = manner.stance.is_some();
+    let given = |v: f32| v.clamp(0.0, 1.0);
+    let clip_body = manner.release.map_or(0.0, |r| given(r.body));
+    let clip_pair = |pair: u32| {
+        let own = manner
+            .release
+            .and_then(|r| r.pairs.iter().find(|p| p.pair == pair));
+        own.map_or(0.0, |p| given(p.clip))
+    };
     let mut st = before.cloned().unwrap_or_default();
     // Load checked the gait (`problem`); a leg that does not resolve now leaves the pose alone.
     let mut legs: Vec<[usize; 3]> = Vec::with_capacity(gait.legs.len());
@@ -373,16 +446,19 @@ pub(crate) fn step(
     // Motion since last tick.
     let fresh = st.feet.len() != legs.len();
     let pos = root.pos();
+    let (mut covered, mut turned) = (0.0f32, 0.0f32);
     if dt > 0.0 && !fresh {
         let mv = sub(pos, ik::v3(st.last));
         let flat = sub(mv, scale(up_w, dot(mv, up_w)));
-        let speed_now = len(flat) / dt;
+        covered = len(flat);
+        let speed_now = covered / dt;
         let k = (dt * 6.0).min(1.0);
         let speed = st.speed + (speed_now - st.speed) * k;
         st.accel += ((speed - st.speed) / dt - st.accel) * k;
         st.speed = speed;
         let h0 = ik::v3(st.heading);
-        let turn_now = libm::atan2f(dot(cross(h0, heading), up_w), dot(h0, heading)) / dt;
+        turned = libm::atan2f(dot(cross(h0, heading), up_w), dot(h0, heading));
+        let turn_now = turned / dt;
         st.turn += (turn_now - st.turn) * k;
     }
     let velocity = {
@@ -410,7 +486,15 @@ pub(crate) fn step(
     let ankle: Vec<f32> = legs
         .iter()
         .zip(&length)
-        .map(|(idx, &l)| dot(g.pos(idx[2]), up_m).clamp(0.0, 0.5 * l))
+        .map(|(idx, &l)| {
+            // A stretched leg's clip puts its end anywhere: there it is the rest height, as large
+            // as the bone is now.
+            if as_copies {
+                rest_ankle(rig, idx) * size(&g.matrix(idx[2])) / rest_size(rig, idx[2])
+            } else {
+                dot(g.pos(idx[2]), up_m).clamp(0.0, 0.5 * l)
+            }
+        })
         .collect();
     let mean = |values: &[f32], pair: u32| {
         let (sum, n) = gait
@@ -424,20 +508,71 @@ pub(crate) fn step(
     let leg_back = mean(&length, back).max(1e-3);
     let leg_front = mean(&length, front).max(1e-3);
     let (ankle_back, ankle_front) = (mean(&ankle, back), mean(&ankle, front));
+    if clip_body >= 1.0 {
+        // The clip has it all: the feet wait where it puts them, and step from there later.
+        let at = legs.iter().map(|idx| vec3(root.to_world(g.pos(idx[2]))));
+        st.feet = at
+            .map(|at| GaitFoot {
+                planted: true,
+                at,
+                ..GaitFoot::default()
+            })
+            .collect();
+        return st;
+    }
+    // The clip's own pose, for the parts it has a share in.
+    let clip = (clip_body > 0.0 || manner.release.is_some_and(|r| !r.pairs.is_empty())).then(|| {
+        let turns = legs.iter().map(|idx| idx.map(|n| local.rotation[n]));
+        let of = |n: Option<usize>| {
+            n.map_or(([0.0; 3], [0.0; 4]), |n| {
+                (local.translation[n], local.rotation[n])
+            })
+        };
+        (turns.collect::<Vec<_>>(), of(hips), of(spine))
+    });
     // Between all fours and upright the back legs bend more (up to a quarter at stance 0.8,
     // where the front stops carrying), so the front rises while its feet still reach.
-    let bend = back_bend(gait.stance);
-    let h_back = params(st.gait, gait.weight).crouch * leg_back * (1.0 - 0.25 * bend) + ankle_back;
+    let bend = back_bend(stance);
+    let numbers = |kind: GaitKind, fr: f32| {
+        if as_copies && kind != GaitKind::Stand {
+            cycle_at(fr, gait.weight)
+        } else {
+            params(kind, gait.weight)
+        }
+    };
+    // A character drawn larger has legs as much longer.
+    let big = root.size();
+    // As a copy strides (decision 0838): the farthest hip of a turning body counts too.
+    let own = as_copies.then(|| BodyLegs {
+        back: leg_back,
+        front: if front == back { 0.0 } else { leg_front },
+        far: legs
+            .iter()
+            .map(|idx| {
+                let p = g.pos(idx[0]);
+                len(sub(p, scale(up_m, dot(p, up_m))))
+            })
+            .fold(0.0, f32::max),
+        stance,
+    });
+    let pace = own.map_or(st.speed, |b| {
+        let side = st.turn * b.far * big;
+        (st.speed * st.speed + side * side).sqrt()
+    });
+    let fr = pace * pace / (G * leg_back * big);
+    let h_back = numbers(st.gait, fr).crouch * leg_back * (1.0 - 0.25 * bend) + ankle_back;
 
     // Gait, stride and phase.
-    let fr = st.speed * st.speed / (G * leg_back);
     if dt > 0.0 {
         st.gait = choose(st.gait, fr);
     }
-    let p = params(st.gait, gait.weight);
-    let stride = (leg_back * 2.3 * libm::powf(fr.max(1e-6), 0.3)).clamp(0.35 * leg_back, 4.0 * leg_back);
+    let p = numbers(st.gait, fr);
+    let stride = match own {
+        Some(b) => b.stride(&p, fr).max(1e-3),
+        None => (leg_back * 2.3 * libm::powf(fr.max(1e-6), 0.3)).clamp(0.35 * leg_back, 4.0 * leg_back),
+    } * big;
     // How much the front pairs carry, from the stance.
-    let carry_front = front_carry(gait.stance);
+    let carry_front = front_carry(stance);
     let carry = |pair: u32| if pair == back { 1.0 } else { carry_front };
     // The front of the body: pitch the spine for the stance (several pairs only).
     let anchor = |g: &Globals, pair: u32| {
@@ -465,7 +600,7 @@ pub(crate) fn step(
             let reach = asin((0.9 * leg_front + ankle_front - h_back) / span).max(level);
             // A pose that stands straighter than this keeps its own back.
             let upright = 80.0f32.to_radians().max(now);
-            let s = gait.stance;
+            let s = stance;
             // Up to the stance where the front stops carrying the front feet must reach the
             // ground; past it the body rises to upright. The angle is absolute, so a rest
             // pose of any stance turns by the difference.
@@ -476,6 +611,12 @@ pub(crate) fn step(
             };
             g.turn_later(local, spine, axis_angle(side_m, want - now));
         }
+    }
+
+    if let Some(b) = own.filter(|_| dt > 0.0 && st.gait != GaitKind::Stand) {
+        // By the ground really covered, as a copy's clock goes on, and before the body moves.
+        let side = turned * b.far * big;
+        st.phase = frac(st.phase + (covered * covered + side * side).sqrt() / stride);
     }
 
     // The ground's height under the back hips, in the model's axes (one ray a tick).
@@ -511,12 +652,13 @@ pub(crate) fn step(
     let mut freq = if st.gait == GaitKind::Stand {
         0.0
     } else {
-        st.speed / stride
+        pace / stride
     };
-    if st.gait != GaitKind::Stand {
+    // A copy's stride is never too long for its legs already.
+    if st.gait != GaitKind::Stand && !as_copies {
         for (k, (leg, idx)) in gait.legs.iter().zip(&legs).enumerate() {
             let duty = p.duty * carry(leg.pair);
-            if duty <= 0.02 {
+            if duty <= 0.02 || clip_pair(leg.pair) >= 1.0 {
                 continue;
             }
             // The hip's height over the body's ground, as the body now stands.
@@ -528,12 +670,12 @@ pub(crate) fn step(
                 .sqrt()
                 .max(0.05 * length[k]);
             let r = sub(r, scale(up_m, dot(r, up_m)));
-            let side = st.turn * len(r);
+            let side = st.turn * len(r) * big;
             let hip_speed = (st.speed * st.speed + side * side).sqrt();
-            freq = freq.max(duty * hip_speed / (2.0 * c * 0.9));
+            freq = freq.max(duty * hip_speed / (2.0 * c * big * 0.9));
         }
     }
-    if dt > 0.0 {
+    if dt > 0.0 && !as_copies {
         st.phase = frac(st.phase + freq * dt);
     }
 
@@ -544,9 +686,20 @@ pub(crate) fn step(
         st.feet = vec![GaitFoot::default(); legs.len()];
     }
     // Standing, only one foot steps at a time.
+    let reach = if as_copies { 1.0 } else { 0.97 };
     let mut stepping = st.gait == GaitKind::Stand && st.feet.iter().any(|f| !f.planted && f.swing > 0.0);
     for (k, (leg, idx)) in gait.legs.iter().zip(&legs).enumerate() {
         let carry = carry(leg.pair);
+        let keep = clip_pair(leg.pair);
+        if keep >= 1.0 {
+            // Its bones play the clip and go along with the body.
+            st.feet[k] = GaitFoot {
+                planted: carry > 0.02,
+                at: vec3(root.to_world(g.pos(idx[2]))),
+                ..GaitFoot::default()
+            };
+            continue;
+        }
         let l = length[k];
         let hip = g.pos(idx[0]);
         let below = sub(hip, scale(up_m, dot(hip, up_m)));
@@ -556,7 +709,7 @@ pub(crate) fn step(
         // entity's origin.
         let tau = duty * period * 0.5;
         let spin = qrot(axis_angle(up_w, st.turn * tau), sub(neutral, pos));
-        let lift_to = scale(up_w, ankle[k]);
+        let lift_to = scale(up_w, ankle[k] * big);
         // Rays only where a foot needs the ground: in the air, or on a step.
         let landing = |ground: &Ground| add(ground.at(add(add(pos, spin), scale(velocity, tau))), lift_to);
         let under_hip = |ground: &Ground| add(ground.at(neutral), lift_to);
@@ -594,11 +747,11 @@ pub(crate) fn step(
                 foot.down += dt;
                 let from_hip = len(sub(root.to_model(ik::v3(foot.at)), hip));
                 let lift = if moving {
-                    (!down && foot.down >= 0.5 * duty * period) || from_hip > 0.97 * l
+                    (!down && foot.down >= 0.5 * duty * period) || from_hip > reach * l
                 } else {
                     // Measured along the ground (no ray while it stays).
                     let off = sub(ik::v3(foot.at), add(neutral, lift_to));
-                    !stepping && len(sub(off, scale(up_w, dot(off, up_w)))) > 0.18 * l
+                    !stepping && len(sub(off, scale(up_w, dot(off, up_w)))) > 0.18 * l * big
                 };
                 if lift {
                     foot.planted = false;
@@ -618,13 +771,24 @@ pub(crate) fn step(
                 if !moving || down {
                     rate = rate.max(quick);
                 }
-                foot.swing = (foot.swing + rate * dt).min(1.0);
-                let to = if moving {
+                let mut left = 0.0;
+                if as_copies && moving {
+                    (foot.swing, left) = copy_swing(foot.swing, phase, duty, period, quick, dt);
+                } else {
+                    foot.swing = (foot.swing + rate * dt).min(1.0);
+                }
+                let to = if moving && as_copies {
+                    // Where it will land, not where it would now: a copy's foot is still when
+                    // it touches down.
+                    let spin = qrot(axis_angle(up_w, st.turn * left), sub(neutral, pos));
+                    let go = qrot(axis_angle(up_w, 0.5 * st.turn * left), scale(velocity, left));
+                    add(ground.at(add(add(pos, spin), go)), lift_to)
+                } else if moving {
                     landing(ground)
                 } else {
                     under_hip(ground)
                 };
-                let at = arc_point(ik::v3(foot.at), to, foot.swing, p.lift * l, up_w);
+                let at = arc_point(ik::v3(foot.at), to, foot.swing, p.lift * l * big, up_w);
                 if foot.swing >= 1.0 {
                     foot.planted = true;
                     foot.at = vec3(to);
@@ -644,7 +808,50 @@ pub(crate) fn step(
         let end_now = g.rot(idx[2]);
         g.turn_later(local, idx[2], qnorm(qmul(end_before, qconj(end_now))));
     }
+    if let Some((turns, hips_was, spine_was)) = clip {
+        for ((leg, idx), was) in gait.legs.iter().zip(&legs).zip(turns) {
+            let k = 1.0 - (1.0 - clip_body) * (1.0 - clip_pair(leg.pair));
+            for (&n, q) in idx.iter().zip(was).filter(|_| k > 0.0) {
+                local.rotation[n] = ik::nlerp(local.rotation[n], q, k);
+            }
+        }
+        for (n, (t, q)) in [(hips, hips_was), (spine, spine_was)] {
+            if let Some(n) = n.filter(|_| clip_body > 0.0) {
+                local.rotation[n] = ik::nlerp(local.rotation[n], q, clip_body);
+                let now = local.translation[n];
+                local.translation[n] = std::array::from_fn(|i| now[i] + (t[i] - now[i]) * clip_body);
+            }
+        }
+    }
     st
+}
+
+/// Moves a foot in the air on by a tick as a crowd copy's goes (decision 0838): its swing, and
+/// the seconds from now until its hip is over where it lands. In step, that is the stride's own
+/// share of the air, and the landing falls within the tick.
+fn copy_swing(swing: f32, phase: f32, duty: f32, period: f32, quick: f32, dt: f32) -> (f32, f32) {
+    let tau = 0.5 * duty * period;
+    let tick = dt / ((1.0 - duty).max(1e-3) * period).max(1e-6);
+    let fast = tick.max(quick * dt);
+    // Further on than one lifted since the middle of its contact can be: still on its way to
+    // where it should have landed when the stride began.
+    let middle = (phase - 0.5 * duty) * period;
+    if middle < 0.0 || swing > middle / dt.max(1e-6) * fast + 1.5 * tick {
+        return ((swing + fast).min(1.0), tau - phase * period);
+    }
+    let left = tau + (1.0 - phase) * period;
+    let share = (phase - duty) / (1.0 - duty).max(1e-3);
+    let next = swing + tick;
+    let now = if share < 0.0 {
+        swing + fast // lifted early
+    } else if (next - share).abs() <= 1.5 * tick {
+        share
+    } else if next > share {
+        next // early too, and stays ahead
+    } else {
+        next + tick // late, and catches up at twice the pace
+    };
+    (now.min(0.9999), left)
 }
 
 /// A point on a swing from `from` to `to`, `u` of the way, raised `lift` along `up` at the
@@ -657,7 +864,7 @@ fn arc_point(from: [f32; 3], to: [f32; 3], u: f32, lift: f32, up: [f32; 3]) -> [
     )
 }
 
-fn vec3(v: [f32; 3]) -> Vec3 {
+pub(crate) fn vec3(v: [f32; 3]) -> Vec3 {
     Vec3::new(v[0], v[1], v[2])
 }
 
@@ -752,6 +959,11 @@ pub(crate) mod tests {
     /// Stand, walk, trot, turn a quarter circle, stop and stand, at `stance`. Returns what
     /// was measured and the last state.
     fn run(leg: f32, stance: f32) -> (Run, AnimGaitState) {
+        run_as(leg, stance, false)
+    }
+
+    /// [`run`], stepping as a crowd copy does when `copies`.
+    fn run_as(leg: f32, stance: f32, copies: bool) -> (Run, AnimGaitState) {
         let (rig, mut gait) = body(leg);
         gait.stance = stance;
         let ground = Ground {
@@ -792,7 +1004,19 @@ pub(crate) mod tests {
             pos = add(pos, scale(qrot(q, [0.0, 0.0, 1.0]), speed * DT));
             let root = Root::new(pos, q);
             let mut local = LocalPose::rest(&rig);
-            let next = step(&rig, &gait, state.as_ref(), root, &ground, &mut local, DT);
+            let next = step(
+                &rig,
+                &gait,
+                state.as_ref(),
+                root,
+                &ground,
+                &mut local,
+                DT,
+                Manner {
+                    stance: copies.then_some(stance),
+                    ..Manner::default()
+                },
+            );
             if out.gaits.last() != Some(&next.gait) {
                 out.gaits.push(next.gait);
             }
@@ -868,12 +1092,12 @@ pub(crate) mod tests {
 
     #[test]
     fn five_stances_at_short_and_long_legs_keep_feet_planted() {
-        for leg in [0.35f32, 1.2] {
+        for (leg, copies) in [(0.35f32, false), (1.2, false), (0.35, true), (1.2, true)] {
             let mut pitch = -90.0f32;
             for stance in [0.0f32, 0.25, 0.5, 0.75, 1.0] {
-                let (r, last) = run(leg, stance);
+                let (r, last) = run_as(leg, stance, copies);
                 println!(
-                    "leg {leg} stance {stance}: slide {:.4} m, clearance {:.3} m, float {:.4} m, jump {:.3} m, pitch {:.0} deg, hips {:.2} of leg, {} strides",
+                    "leg {leg} stance {stance} copies {copies}: slide {:.4} m, clearance {:.3} m, float {:.4} m, jump {:.3} m, pitch {:.0} deg, hips {:.2} of leg, {} strides",
                     r.slide, r.clearance, r.float, r.jump, r.pitch, r.height, r.strides
                 );
                 // Feet move without jumps: no foot moves further in a tick than six times what
@@ -964,7 +1188,16 @@ pub(crate) mod tests {
                 pos[2] += 3.5 * (tick as f32 / 180.0).min(1.0) * DT;
                 let mut local = LocalPose::rest(&rig);
                 let root = Root::new(pos, [0.0, 0.0, 0.0, 1.0]);
-                state = Some(step(&rig, &gait, state.as_ref(), root, &ground, &mut local, DT));
+                state = Some(step(
+                    &rig,
+                    &gait,
+                    state.as_ref(),
+                    root,
+                    &ground,
+                    &mut local,
+                    DT,
+                    Manner::default(),
+                ));
                 let m = local.model_space(&rig);
                 for l in &gait.legs {
                     let [a, b, c] = [0, 1, 2].map(|i| {

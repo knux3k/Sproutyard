@@ -7,7 +7,7 @@
 //! records and the palette; `prepare` fills the jobs while it builds instances, and
 //! [`dispatch`] records the pass into the frame's encoder before any crowd is drawn.
 
-use engine_assets::body::{BodyBake, MAX_NODE_CHANNELS};
+use engine_assets::body::{BodyBake, BodyRecord, MAX_NODE_CHANNELS, own_scale};
 use engine_assets::body_walk::WalkStep;
 use engine_core::spatial::Body;
 use std::sync::Arc;
@@ -119,6 +119,12 @@ pub(crate) fn record_words(b: &Body) -> [u32; RECORD_WORDS] {
     w
 }
 
+/// A full character's shape as the bytes a copy holds.
+pub(crate) fn character_record(body: &BodyBake, c: &engine_core::spatial::BodyCharacter) -> BodyRecord {
+    let values = c.shape.iter().map(|s| (s.channel.as_str(), s.value));
+    body.record(values, c.stance)
+}
+
 /// A bake's body tables on the GPU.
 pub(crate) struct GpuBody {
     data: wgpu::Buffer,
@@ -188,6 +194,9 @@ pub(crate) struct Bodies {
     /// This frame's jobs, and per bake (by its file) the jobs that are its.
     pub(crate) jobs: Vec<Job>,
     pub(crate) runs: Vec<(String, std::ops::Range<u32>)>,
+    /// Entries of the frame's full characters, posed on the CPU (decision 0839); they are the
+    /// first of the palette.
+    characters: Vec<[[f32; 4]; 4]>,
     /// Palette entries handed out this frame.
     pub(crate) used: u64,
     /// Copies that wanted a body this frame and drew with the bake's own shape (no room or no
@@ -203,7 +212,9 @@ impl Bodies {
                 label: Some("body palette"),
                 size: PALETTE_ENTRIES * ENTRY_BYTES,
                 // COPY_SRC lets the tests read it back; it costs nothing on the draw path.
-                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+                usage: wgpu::BufferUsages::STORAGE
+                    | wgpu::BufferUsages::COPY_SRC
+                    | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             })
         })
@@ -212,6 +223,7 @@ impl Bodies {
     pub(crate) fn begin(&mut self) {
         self.jobs.clear();
         self.runs.clear();
+        self.characters.clear();
         self.used = 0;
         self.unshaped = 0;
     }
@@ -228,6 +240,46 @@ impl Bodies {
         let first = self.used as u32;
         self.used += u64::from(slots);
         Some(first)
+    }
+
+    /// Poses a full character into the palette: `nodes` are its model's nodes in its own axes,
+    /// `world` puts them in the world, so its instance stands at the origin. Returns its first
+    /// entry. Called before any [`Self::take`] of the frame.
+    pub(crate) fn write_character(
+        &mut self,
+        body: &BodyBake,
+        slot_nodes: &[u32],
+        record: &BodyRecord,
+        world: glam::Mat4,
+        nodes: &[[f32; 16]],
+    ) -> Option<u32> {
+        let slots = body.slot_node.len();
+        if slot_nodes.len() != slots || slot_nodes.iter().any(|&n| n as usize >= nodes.len()) {
+            return None;
+        }
+        let first = self.take(None, 0, slots as u32)?;
+        let size = world.determinant().abs().cbrt();
+        let shapes = body.node_shapes(record);
+        for ((&n, &b), bind) in slot_nodes.iter().zip(&body.slot_node).zip(&body.slot_bind) {
+            let (shape, node) = (&shapes[b as usize], &body.nodes[b as usize]);
+            let own = glam::Mat4::from_cols_array(&own_scale(node, shape));
+            let at = glam::Mat4::from_cols_array(&nodes[n as usize]);
+            let m = world * at * own * glam::Mat4::from_cols_array(bind);
+            self.characters.push([
+                m.row(0).to_array(),
+                m.row(1).to_array(),
+                m.row(2).to_array(),
+                [shape.swell * size, 0.0, 0.0, 0.0],
+            ]);
+        }
+        Some(first)
+    }
+
+    /// Sends the characters' entries.
+    pub(crate) fn upload_characters(&self, queue: &wgpu::Queue) {
+        if let Some(palette) = self.palette.as_ref().filter(|_| !self.characters.is_empty()) {
+            queue.write_buffer(palette, 0, bytemuck::cast_slice(&self.characters));
+        }
     }
 
     /// Sends the body table when it changed since the last frame that had one.

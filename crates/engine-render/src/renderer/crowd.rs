@@ -50,6 +50,44 @@ pub struct CrowdFrame {
     /// The library its mid copies draw with instead (`CrowdMidParts`, decision 0993).
     pub mid_parts: Option<String>,
     pub copies: Vec<CrowdCopy>,
+    /// Its bodies up close (`BodyCharacter`, decision 0839): always near copies, each posed by
+    /// its own character.
+    pub characters: Vec<CharacterDraw>,
+}
+
+/// A full character drawn as a near copy of its crowd.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CharacterDraw {
+    /// The entity itself.
+    pub entity: u64,
+    pub world: glam::Mat4,
+    pub pose: std::sync::Arc<engine_core::spatial::Pose>,
+    pub character: engine_core::spatial::BodyCharacter,
+}
+
+impl CharacterDraw {
+    /// Its look as a copy's. Where it stands is in its palette.
+    fn copy(&self) -> CrowdCopy {
+        let c = &self.character;
+        CrowdCopy {
+            tint: c.tint,
+            second: c.second,
+            patch: c.patch,
+            patch_place: c.patch_place,
+            hide: c.hide,
+            body: c.body,
+            ..CrowdCopy::default()
+        }
+    }
+}
+
+/// Gives each character to its crowd; those of a crowd that is not shown are dropped with it.
+pub(crate) fn place_characters(crowds: &mut [CrowdFrame], characters: Vec<CharacterDraw>) {
+    for c in characters {
+        if let Ok(i) = crowds.binary_search_by_key(&c.character.crowd.0, |f| f.entity) {
+            crowds[i].characters.push(c);
+        }
+    }
 }
 
 /// Collects every shown `CrowdDraw` in scene-id order, then runs the crowd hooks with the
@@ -113,6 +151,7 @@ pub(crate) fn extract(
             },
             // A scene's own list is short (large crowds come from hooks), so copying it is cheap.
             copies: draw.copies.clone(),
+            characters: Vec::new(),
         });
     }
     out.sort_by_key(|c| c.entity);
@@ -387,6 +426,8 @@ pub(super) struct GpuBake {
     bands: Vec<Vec<(f32, u32)>>,
     /// A clip of each baked cycle: standing, walking, running.
     cycles: [Option<u32>; 3],
+    /// Per slot, the node of the model it follows.
+    slot_nodes: Vec<u32>,
 }
 
 impl GpuBake {
@@ -505,6 +546,10 @@ struct CrowdCall {
 /// Every crowd's GPU data (a field of the `Renderer`).
 #[derive(Default)]
 pub(crate) struct Crowds {
+    /// This frame's characters (decision 0839): each one's first palette entry, over all crowds,
+    /// and the look and entry of those of the crowd being prepared. Kept for their room.
+    character_palettes: Vec<Option<u32>>,
+    near_characters: Vec<(CrowdCopy, u32)>,
     bakes: BTreeMap<String, Result<GpuBake, String>>,
     pass: Option<CrowdPass>,
     /// The atlas and card pipelines (decision 0469), built when a bake's atlas is first drawn.
@@ -720,6 +765,8 @@ impl Crowds {
             Ok(plan) => (Some(plan), None),
             Err(miss) => (None, Some(miss)),
         };
+        let joints = data.rig.skins.iter().flat_map(|s| &s.joints).map(|&j| j as u32);
+        let slot_nodes = joints.chain(bake.nodes.iter().copied()).collect();
         let bands = bake.stance_bands();
         let cycles = ["gait.stand@", "gait.walk@", "gait.run@"].map(|name| {
             let i = bake.clips.iter().position(|c| c.name.starts_with(name))?;
@@ -744,6 +791,7 @@ impl Crowds {
             body,
             bands,
             cycles,
+            slot_nodes,
         })
     }
 }
@@ -1255,9 +1303,33 @@ pub(super) fn prepare(
             .bodies
             .upload_records(&shared.device, &shared.queue, frame.bodies.as_ref());
     }
+    // Full characters first: palette room that runs out is missed less far away.
+    let mut first_palettes = std::mem::take(&mut crowds.character_palettes);
+    first_palettes.clear();
+    for c in &frame.crowds {
+        let bake = crowds.bakes.get(&c.bake).and_then(|b| b.as_ref().ok());
+        first_palettes.extend(c.characters.iter().map(|ch| {
+            let bake = bake?;
+            let body = bake.bake.body.as_ref()?;
+            let record = super::bodies::character_record(body, &ch.character);
+            crowds
+                .bodies
+                .write_character(body, &bake.slot_nodes, &record, ch.world, &ch.pose.nodes)
+        }));
+    }
+    crowds.bodies.upload_characters(&shared.queue);
+    let mut palettes = first_palettes.iter();
     let table = frame.bodies.as_ref().map(|(_, list)| list);
     let eye = frame.eye_camera().map(|c| c.world.w_axis.truncate());
     for (ci, c) in frame.crowds.iter().enumerate() {
+        // Taken here, so a crowd skipped below leaves the next one its own.
+        crowds.near_characters.clear();
+        crowds.near_characters.extend(
+            c.characters
+                .iter()
+                .zip(&mut palettes)
+                .filter_map(|(ch, p)| Some((ch.copy(), (*p)?))),
+        );
         crowds.frame_bakes.push(c.bake.clone());
         let looks = crowds
             .looks
@@ -1348,6 +1420,16 @@ pub(super) fn prepare(
                         inst.look = look;
                         crowds.built.push(inst);
                     }
+                    if level == 0 {
+                        for (copy, first) in &crowds.near_characters {
+                            let mut look = look_lanes(copy, meaning, false);
+                            look[3] = first + 1;
+                            crowds.built.push(CrowdInstance {
+                                look,
+                                ..instance(&[], 0, copy, 0.0, 0, 255)
+                            });
+                        }
+                    }
                     let jobs_to = crowds.bodies.jobs.len() as u32;
                     if jobs_to > jobs_from {
                         crowds.bodies.runs.push((c.bake.clone(), jobs_from..jobs_to));
@@ -1369,8 +1451,16 @@ pub(super) fn prepare(
             for (level, range) in ranges.iter().take(2).enumerate() {
                 let mid = mid.filter(|_| level == 1);
                 for k in range.clone() {
-                    let i = crowds.levels[level][(k - range.start) as usize].0;
-                    let body = c.copies[i as usize].body as usize;
+                    let k_here = (k - range.start) as usize;
+                    // A level's copies, then (near) the characters.
+                    let copy = match crowds.levels[level].get(k_here) {
+                        Some(&(i, _)) => &c.copies[i as usize],
+                        None => match crowds.near_characters.get(k_here - crowds.levels[level].len()) {
+                            Some((copy, _)) => copy,
+                            None => continue,
+                        },
+                    };
+                    let body = copy.body as usize;
                     let chosen = bytes_of(parts, body);
                     let named = bytes_of(mid_parts, body);
                     match mid {
@@ -1442,6 +1532,7 @@ pub(super) fn prepare(
         }
         write_part_uniforms(&shared.queue, bake, model);
     }
+    crowds.character_palettes = first_palettes;
     super::body_parts::write_args(&shared.device, &shared.queue, &mut crowds.parts.args);
     if !crowds.built.is_empty() {
         super::write_growable(
