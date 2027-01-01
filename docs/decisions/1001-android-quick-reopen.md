@@ -27,4 +27,7 @@ once more as soon as the activity is destroyed and logs whether the process was 
 
 - The relaunch is Android's behaviour, not the engine's. The check cannot hit the window on every
   run.
-- Nothing is flushed as the process ends. `exit` ran no Rust destructors either.
+- The signal cuts off no save or settings write. It is sent only after the player's run has
+  returned (the second start checks a flag set then): background writes are flushed as the window
+  closes (0708), the save and platform writers drain their queues and join when dropped, and
+  settings are written inline. Written data stays with the kernel when its process is killed.
