@@ -33,7 +33,7 @@ say under `room` how many players are `direct` and how many `through_relay`.
   `net.join.full`, `net.join.version`, `net.join.unreachable` (no relay answer in 10 s),
   `net.join.closed` (the host left).
 - A relay that restarts forgets its rooms. The host's link opens another by itself: show
-  `code()` again when it changes (`None` in between). Direct players play on; those who went
+  `code()` again when it changes (there is none in between). Direct players play on; those who went
   through the relay see `net.join.no_room` and join with the new code.
 
 ## Safety
