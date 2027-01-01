@@ -91,13 +91,18 @@ pub(crate) enum Source {
     Snapshot(Arc<SimSnapshot>),
     /// A snapshot still to be read (a save file read and migrated, decision 0919), then
     /// restored; its scene folder is found from it against `start`, the start folder.
-    Read { read: ReadSnapshot, start: PathBuf },
+    Read { read: ReadParsed, start: PathBuf },
 }
 
 /// Reads the snapshot a restore builds from, on the build thread (decision 0919): a save
 /// host reads and migrates its file here. Owned and `Send`; it reads nothing of the running
 /// world.
 pub type ReadSnapshot = Box<dyn FnOnce() -> crate::error::Result<SimSnapshot> + Send>;
+
+/// [`ReadSnapshot`] that may hand over the scene parsed (decision 1004); with it, the
+/// snapshot's scene text is not read.
+pub type ReadParsed =
+    Box<dyn FnOnce() -> crate::error::Result<(SimSnapshot, Option<crate::scene::Scene>)> + Send>;
 
 /// Everything a world build reads, owned; see the module docs. `Send`.
 pub struct SceneBuild {
@@ -152,7 +157,7 @@ impl SceneBuild {
                 &read
             }
             Source::Snapshot(snap) => {
-                let built = crate::sim::snapshot_world(&parts, snap);
+                let built = crate::sim::snapshot_world(&parts, snap, None);
                 return self.outcome(built);
             }
             Source::Read { .. } => return Outcome::Cancelled,
@@ -172,8 +177,8 @@ impl SceneBuild {
         let Source::Read { read, start } = self.source else {
             return Outcome::Cancelled;
         };
-        let snap = match read() {
-            Ok(snap) => snap,
+        let (snap, scene) = match read() {
+            Ok(read) => read,
             Err(e) => return Outcome::Failed(e),
         };
         if self.cancel.load(Ordering::Relaxed) {
@@ -186,7 +191,7 @@ impl SceneBuild {
             dir: &dir,
             cancel: Some(self.cancel.as_ref()),
         };
-        let built = crate::sim::snapshot_world(&parts, &snap);
+        let built = crate::sim::snapshot_world(&parts, &snap, scene);
         if self.cancel.load(Ordering::Relaxed) {
             return Outcome::Cancelled;
         }

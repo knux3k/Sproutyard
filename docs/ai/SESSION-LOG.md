@@ -115,3 +115,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2027-01-01 | Draw hooks get the named camera's eye in `bench`, the screenshot and frame tools, `window` and `xr` (1002). |  |
 | 2027-01-01 | Scatter saves changed cells in groups instead of one part per cell, and `add_parts_first` (1003). |  |
 | 2027-01-01 | Scatter saves changed cells in groups instead of one part per cell, and `add_parts_first` (1003). |  |
+| 2027-01-01 | A load parses the scene once (1004). |  |

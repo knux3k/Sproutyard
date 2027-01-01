@@ -11,7 +11,7 @@ use crate::module::{
 use crate::profile::{ProfileMarks, ProfileSettings, Profiler};
 use crate::registry::Registry;
 use crate::rng::SimRng;
-use crate::scene;
+use crate::scene::{self, Scene};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{ConditionWithAccess, SingleThreadedExecutor, SystemKey};
 use sha2::{Digest, Sha256};
@@ -360,6 +360,17 @@ impl Sim {
     /// same results as continuing from the moment the snapshot was taken.
     /// The scene folder is the one the snapshot names (decision 0888), else the start folder.
     pub fn restore(&mut self, snap: &SimSnapshot) -> Result<()> {
+        self.restore_from(snap, None)
+    }
+
+    /// [`Sim::restore`] with the snapshot's scene already parsed (decision 1004): `scene` is
+    /// loaded and `snap.scene` is not read, so a loaded save is not written to text and
+    /// parsed again.
+    pub fn restore_parsed(&mut self, snap: &SimSnapshot, scene: Scene) -> Result<()> {
+        self.restore_from(snap, Some(scene))
+    }
+
+    fn restore_from(&mut self, snap: &SimSnapshot, scene: Option<Scene>) -> Result<()> {
         // A build under way is finished first, so the restore lands on the world it made.
         self.finish_build();
         let dir = self.snapshot_dir(snap);
@@ -367,7 +378,7 @@ impl Sim {
             dir: &dir,
             ..self.parts()
         };
-        let world = snapshot_world(&parts, snap)?;
+        let world = snapshot_world(&parts, snap, scene)?;
         self.commit_restore(world, snap.tick, dir);
         Ok(())
     }
@@ -651,6 +662,12 @@ impl Sim {
     /// ([`Sim::take_restore_result`]) and leaves the world as it is. Run no tick until
     /// [`Sim::poll_build`] has committed it.
     pub fn begin_restore_read(&mut self, read: crate::build::ReadSnapshot) {
+        self.begin_restore_parsed(Box::new(move || read().map(|snap| (snap, None))));
+    }
+
+    /// [`Sim::begin_restore_read`] for a reader that gives the parsed scene too, as
+    /// [`Sim::restore_parsed`] takes it (decision 1004).
+    pub fn begin_restore_parsed(&mut self, read: crate::build::ReadParsed) {
         self.finish_build();
         // One short path for the build: the snapshot's folder is found from it there.
         let start = self.start_dir.clone(); // a folder path, for the build thread
@@ -750,7 +767,7 @@ impl Sim {
                             dir: &dir,
                             ..self.parts()
                         };
-                        let world = snapshot_world(&parts, &snap);
+                        let world = snapshot_world(&parts, &snap, None);
                         world.map(|w| self.commit_restore(w, snap.tick, dir))
                     }
                 };
@@ -1119,11 +1136,16 @@ pub(crate) fn snapshot_dir(start: &Path, snap: &SimSnapshot) -> PathBuf {
     }
 }
 
-pub(crate) fn snapshot_world(parts: &BuildParts<'_>, snap: &SimSnapshot) -> Result<World> {
+pub(crate) fn snapshot_world(
+    parts: &BuildParts<'_>,
+    snap: &SimSnapshot,
+    parsed: Option<Scene>,
+) -> Result<World> {
     let rng = SimRng::new(snap.rng);
     let clock = SimClock { tick: snap.tick };
-    let mut world = world_from(parts, None, rng, clock, |world| {
-        scene::load_warning(&snap.scene, None, parts.registry, world).map(|_| ())
+    let mut world = world_from(parts, None, rng, clock, |world| match parsed {
+        Some(scene) => scene::load_parsed(scene, parts.registry, world),
+        None => scene::load_warning(&snap.scene, None, parts.registry, world).map(|_| ()),
     })?;
     for m in parts.modules.iter() {
         if let Some(bytes) = snap.modules.get(m.name()) {
