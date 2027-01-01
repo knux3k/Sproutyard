@@ -24,8 +24,12 @@ mod device_check;
 mod edit;
 mod interview;
 #[cfg(feature = "netplay")]
+mod netlink;
+#[cfg(feature = "netplay")]
 mod netplay;
 mod packaged;
+#[cfg(feature = "netplay")]
+mod seat;
 // Packages played by a phone app (decision 0592): `engine-android` calls it.
 pub mod phone;
 mod render;
@@ -104,6 +108,13 @@ enum NetRole {
         /// The folder of --load's slot, relative to the project.
         #[arg(long, default_value = "saves")]
         save_dir: String,
+        /// Open a room on this relay (`host:port` of a `sproutyard-relay`): players join by
+        /// the code printed on stderr, not by address (decision 0818).
+        #[arg(long)]
+        relay: Option<String>,
+        /// Write the join code to this file, again whenever it changes.
+        #[arg(long, requires = "relay")]
+        code_file: Option<String>,
         #[command(flatten)]
         session: netplay::SessionFlags,
     },
@@ -111,8 +122,14 @@ enum NetRole {
     Join {
         scene: String,
         /// The host's address, e.g. 127.0.0.1:27015.
-        #[arg(long)]
-        host: String,
+        #[arg(long, required_unless_present = "code")]
+        host: Option<String>,
+        /// The host's join code, instead of its address (with --relay, decision 0818).
+        #[arg(long, requires = "relay", conflicts_with = "host")]
+        code: Option<String>,
+        /// The relay the code is for, as `host:port`.
+        #[arg(long, requires = "code")]
+        relay: Option<String>,
         #[arg(long, default_value = "0.0.0.0:0")]
         bind: String,
         /// Stop talking at this tick without a goodbye, as a crashed game would.
@@ -837,6 +854,8 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 addr_file,
                 load,
                 save_dir,
+                relay,
+                code_file,
                 session,
             } => agent.resolve(&save_dir).and_then(|dir| {
                 let load = load.map(|slot| netplay::SaveSpot { dir, slot });
@@ -852,12 +871,16 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                         serve: None,
                         plays: true,
                         load: load.as_ref(),
+                        relay: relay.as_deref(),
+                        code_file: code_file.as_deref(),
                     },
                 )
             }),
             NetRole::Join {
                 scene,
                 host,
+                code,
+                relay,
                 bind,
                 vanish_at,
                 wait_s,
@@ -866,7 +889,9 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 &agent,
                 netplay::JoinRun {
                     scene: &scene,
-                    host: &host,
+                    // One of the two is there, or the arguments were refused.
+                    host: code.or(host).as_deref().unwrap_or_default(),
+                    relay: relay.as_deref(),
                     bind: &bind,
                     vanish_at,
                     wait_s,

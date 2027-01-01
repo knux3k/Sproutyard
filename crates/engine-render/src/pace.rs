@@ -223,6 +223,20 @@ impl Pacer {
         }
     }
 
+    /// Runs one tick that [`Pacer::due`] did not ask for (a session catches up with its host,
+    /// decision 0817): the clock owes what it owed before.
+    pub fn step_early(&mut self, sim: &mut Sim) {
+        let owed = self.accumulator;
+        self.step(sim);
+        self.accumulator = owed;
+    }
+
+    /// A tick is due and cannot run yet (a session waits for its host, decision 0817): no more
+    /// than that one tick stays owed.
+    pub fn hold(&mut self, world: &World) {
+        self.accumulator = self.accumulator.min(step_of(world));
+    }
+
     /// Drops the time owed (the window was hidden and does not owe that time on return).
     pub fn reset(&mut self) {
         self.accumulator = 0.0;

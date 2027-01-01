@@ -105,6 +105,14 @@ pub struct SimulateInput {
     pub rate_kbit: Option<f64>,
     /// Snapshot bytes a second per joiner (0815).
     pub snapshot_rate: Option<u32>,
+    /// This client runs only `slow_speed` (default 0.5) of normal speed; it is reported
+    /// `behind`, and dropped `max_lag_ticks` (default 1800) behind (0819).
+    pub slow_slot: Option<u8>,
+    pub slow_speed: Option<f64>,
+    pub max_lag_ticks: Option<u64>,
+    /// At this host tick the session goes back to tick `go_back_to` (default 0) (0819).
+    pub go_back_at: Option<u64>,
+    pub go_back_to: Option<u64>,
 }
 
 /// Desync folders kept in a `desync_dir`.
@@ -137,6 +145,11 @@ fn simulate(agent: &mut Agent, input: SimulateInput) -> Result<SimulateReport, E
         streams: input.streams.unwrap_or(false),
         rate_kbit: input.rate_kbit.unwrap_or(0.0),
         snapshot_rate: input.snapshot_rate.unwrap_or(d.snapshot_rate),
+        slow_slot: input.slow_slot,
+        slow_speed: input.slow_speed.unwrap_or(d.slow_speed),
+        max_lag_ticks: input.max_lag_ticks.unwrap_or(d.max_lag_ticks),
+        go_back_at: input.go_back_at,
+        go_back_to: input.go_back_to.unwrap_or(d.go_back_to),
     };
     if agent.read_only && input.desync_dir.is_some() {
         // The operation is read-only except for this folder: refuse the write, not the run.

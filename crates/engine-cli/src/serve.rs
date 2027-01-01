@@ -72,7 +72,8 @@ pub struct Config {
     /// `netplay host --latency-ms` and the rest put on a player's. Absent: a clean socket.
     #[serde(default)]
     pub simulate_link: Option<SimulatedLink>,
-    /// A relay to register with. No relay exists yet (NET-4), so any value is refused.
+    /// `host:port` of a relay (`sproutyard-relay`): the server opens a room there and prints
+    /// its join code; players join by code, not by address (decision 0818).
     #[serde(default)]
     pub relay: Option<String>,
     /// Streamed values the players send (decision 0812): the same list, in the same order,
@@ -139,12 +140,6 @@ pub fn read_config(path: &Path) -> Result<Config, Errors> {
         .map_err(|e| err(format!("{}: {e}", path.display())).with_file(&path.display().to_string()))?;
     let c: Config = serde_json::from_str(&text)
         .map_err(|e| err(format!("{}: {e}", path.display())).with_file(&path.display().to_string()))?;
-    if c.relay.is_some() {
-        return Err(
-            err("`relay` is not supported yet: connecting through a relay comes with NET-4")
-                .with_file(&path.display().to_string()),
-        );
-    }
     if c.players > MAX_PLAYERS {
         return Err(err(format!("`players` is at most {MAX_PLAYERS}")));
     }
@@ -189,6 +184,7 @@ pub fn run(agent: &Agent, config: &Path) -> Result<Value, Errors> {
         // later work (it would read its mod set from server.json).
         settings: None,
         streams: false,
+        relay_only: false,
     };
     let mut print = |v: Value| {
         let mut out = std::io::stdout().lock();
@@ -238,6 +234,8 @@ pub fn run(agent: &Agent, config: &Path) -> Result<Value, Errors> {
             }),
             plays: false,
             load: load.as_ref(),
+            relay: c.relay.as_deref(),
+            code_file: None,
         },
     )
 }

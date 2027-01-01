@@ -1,0 +1,449 @@
+{
+  "format": "marionette.scene",
+  "version": 1,
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "InputConfig": {
+      "action_map": "session.actions.json"
+    },
+    "AmbientLight": {
+      "color": {
+        "r": 0.6,
+        "g": 0.7,
+        "b": 1.0,
+        "a": 1.0
+      },
+      "intensity": 0.35
+    }
+  },
+  "entities": [
+    {
+      "id": 1,
+      "name": "camera",
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "r": 0.35,
+            "g": 0.5,
+            "b": 0.75,
+            "a": 1.0
+          },
+          "projection": {
+            "Perspective": {
+              "fov_y_degrees": 60.0,
+              "near": 0.1,
+              "far": 100.0
+            }
+          }
+        },
+        "Transform": {
+          "translation": {
+            "x": 0.0,
+            "y": 1.6,
+            "z": 8.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "name": "sun",
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "r": 1.0,
+            "g": 0.95,
+            "b": 0.85,
+            "a": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.5
+          },
+          "illuminance": 1.1
+        }
+      }
+    },
+    {
+      "id": 3,
+      "name": "lobby",
+      "components": {
+        "Lobby": {
+          "relay": "127.0.0.1:7777",
+          "code": "",
+          "name": "Player"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "name": "status",
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 16.0,
+            "y": 16.0
+          },
+          "size": {
+            "x": 600.0,
+            "y": 24.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "r": 1.0,
+            "g": 1.0,
+            "b": 1.0,
+            "a": 1.0
+          },
+          "size": 18.0,
+          "text": "{setting:session.status} {setting:session.code} {setting:session.players} {setting:session.problem}"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "name": "walker-0",
+      "components": {
+        "Walker": {
+          "slot": 0,
+          "speed": 2.0
+        },
+        "Transform": {
+          "translation": {
+            "x": -3.5,
+            "y": 0.5,
+            "z": -2.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Material": {
+          "base_color": {
+            "r": 0.9,
+            "g": 0.3,
+            "b": 0.25,
+            "a": 1.0
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        }
+      }
+    },
+    {
+      "id": 11,
+      "name": "walker-1",
+      "components": {
+        "Walker": {
+          "slot": 1,
+          "speed": 2.0
+        },
+        "Transform": {
+          "translation": {
+            "x": -2.5,
+            "y": 0.5,
+            "z": -2.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Material": {
+          "base_color": {
+            "r": 0.3,
+            "g": 0.7,
+            "b": 0.35,
+            "a": 1.0
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        }
+      }
+    },
+    {
+      "id": 12,
+      "name": "walker-2",
+      "components": {
+        "Walker": {
+          "slot": 2,
+          "speed": 2.0
+        },
+        "Transform": {
+          "translation": {
+            "x": -1.5,
+            "y": 0.5,
+            "z": -2.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Material": {
+          "base_color": {
+            "r": 0.3,
+            "g": 0.45,
+            "b": 0.9,
+            "a": 1.0
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        }
+      }
+    },
+    {
+      "id": 13,
+      "name": "walker-3",
+      "components": {
+        "Walker": {
+          "slot": 3,
+          "speed": 2.0
+        },
+        "Transform": {
+          "translation": {
+            "x": -0.5,
+            "y": 0.5,
+            "z": -2.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Material": {
+          "base_color": {
+            "r": 0.9,
+            "g": 0.8,
+            "b": 0.3,
+            "a": 1.0
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        }
+      }
+    },
+    {
+      "id": 14,
+      "name": "walker-4",
+      "components": {
+        "Walker": {
+          "slot": 4,
+          "speed": 2.0
+        },
+        "Transform": {
+          "translation": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": -2.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Material": {
+          "base_color": {
+            "r": 0.7,
+            "g": 0.35,
+            "b": 0.8,
+            "a": 1.0
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        }
+      }
+    },
+    {
+      "id": 15,
+      "name": "walker-5",
+      "components": {
+        "Walker": {
+          "slot": 5,
+          "speed": 2.0
+        },
+        "Transform": {
+          "translation": {
+            "x": 1.5,
+            "y": 0.5,
+            "z": -2.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Material": {
+          "base_color": {
+            "r": 0.3,
+            "g": 0.8,
+            "b": 0.8,
+            "a": 1.0
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        }
+      }
+    },
+    {
+      "id": 16,
+      "name": "walker-6",
+      "components": {
+        "Walker": {
+          "slot": 6,
+          "speed": 2.0
+        },
+        "Transform": {
+          "translation": {
+            "x": 2.5,
+            "y": 0.5,
+            "z": -2.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Material": {
+          "base_color": {
+            "r": 0.95,
+            "g": 0.6,
+            "b": 0.3,
+            "a": 1.0
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        }
+      }
+    },
+    {
+      "id": 17,
+      "name": "walker-7",
+      "components": {
+        "Walker": {
+          "slot": 7,
+          "speed": 2.0
+        },
+        "Transform": {
+          "translation": {
+            "x": 3.5,
+            "y": 0.5,
+            "z": -2.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Material": {
+          "base_color": {
+            "r": 0.85,
+            "g": 0.85,
+            "b": 0.85,
+            "a": 1.0
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        }
+      }
+    }
+  ]
+}

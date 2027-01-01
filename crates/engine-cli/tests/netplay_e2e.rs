@@ -438,3 +438,54 @@ fn a_client_with_another_mod_set_is_refused() {
     assert_eq!(host["ok"], true, "{host}");
     assert_eq!(same["final_hash"], host["final_hash"], "{same} vs {host}");
 }
+
+/// NET-23 (decision 0819): a session whose game asks for four times normal speed plays 1,200
+/// ticks in about five seconds, not twenty, in two processes that end on the same hash.
+#[test]
+fn a_session_runs_at_the_speed_its_game_asks() {
+    let dir = engine_host::temp_dir("netplay-speed").unwrap();
+    let mut scene: Value =
+        serde_json::from_str(&std::fs::read_to_string(repo().join("examples/drift.scene.json")).unwrap())
+            .unwrap();
+    scene["resources"]["TimeControl"] = json!({"scale": 4.0, "paused": false, "paused_ticks": 0});
+    let path = dir.path().join("fast.scene.json");
+    std::fs::write(&path, scene.to_string()).unwrap();
+    let scene = path.to_str().unwrap().to_string();
+    let addr_file = dir.path().join("host.addr");
+    let args = |head: &[&str]| -> Vec<String> {
+        head.iter()
+            .chain(["--ticks", "1200"].iter())
+            .map(|s| s.to_string())
+            .collect()
+    };
+    let host = peer(
+        "host",
+        &args(&[
+            "host",
+            &scene,
+            "--wait-for",
+            "1",
+            "--addr-file",
+            addr_file.to_str().unwrap(),
+        ]),
+    );
+    let started = std::time::Instant::now();
+    let addr = loop {
+        if let Ok(a) = std::fs::read_to_string(&addr_file)
+            && !a.is_empty()
+        {
+            break a;
+        }
+        assert!(started.elapsed().as_secs() < 60, "the host wrote no address");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let deadline = started + std::time::Duration::from_secs(120);
+    let client = peer("client", &args(&["join", &scene, "--host", &addr])).report(deadline);
+    let host = host.report(deadline);
+    assert_eq!(client["ok"], true, "{client}\n{host}");
+    assert_eq!(host["ok"], true, "{host}");
+    assert_eq!(client["final_hash"], host["final_hash"], "{client} vs {host}");
+    // 5 s of play; the wait for the player is not in it.
+    let played = host["seconds"].as_f64().unwrap() - host["gather_seconds"].as_f64().unwrap();
+    assert!((4.5..15.0).contains(&played), "{played} s: {host}");
+}

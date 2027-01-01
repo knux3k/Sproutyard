@@ -20,8 +20,8 @@
   `server.json`; started with no arguments it serves that file. It has no gamepad code and opens no
   window, GPU, sound or headset device (audio and xr are linked only so scenes with those
   components load). `--target all` leaves it out.
-- A config with `relay` is refused: the server cannot register with a relay yet (players
-  can, `join-code.md`).
+- `"relay": "relay.example.com:3478"`: players join by the code the server prints
+  (`{"status": "room", "code": ...}`), not by address: `join-code.md`.
 
 ## Streamed values (decision 0812)
 
@@ -51,3 +51,10 @@ takes `rate_kbit` and `snapshot_rate` and reports `join_seconds` and `snapshot_b
 world has no players: each joins by snapshot. Single player opens the same file with
 `engine_save::load` and then `engine_net::sim::forget_players`. `netplay host --load <slot>`
 does the same for a hosted session.
+
+## Game speed and slow players (decision 0819)
+
+The host's ticks follow `TimeControl` (pause, 0.05 to 8 times); in your own loop ask `engine_net::HostPace`:
+`turn`, then a tick while `due`, then `stepped`. A player `behind_ticks` (45) late raises
+`SessionEvent::Behind`, then `SessionEvent::Caught`; one `max_lag_ticks` (1,800) late is dropped. `Host::lag`
+has the numbers; clients call `note_tick` with each tick's cost. `net_simulate` takes `slow_slot`.

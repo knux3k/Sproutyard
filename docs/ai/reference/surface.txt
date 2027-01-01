@@ -65,6 +65,7 @@ cli mcp: command
 cli netplay host --actions?: value
 cli netplay host --addr-file?: value
 cli netplay host --bind?: value
+cli netplay host --code-file?: value
 cli netplay host --desync-dir?: value
 cli netplay host --duplicate?: value
 cli netplay host --hash-interval?: value
@@ -73,6 +74,8 @@ cli netplay host --jitter-ms?: value
 cli netplay host --latency-ms?: value
 cli netplay host --load?: value
 cli netplay host --loss?: value
+cli netplay host --relay-only?: switch
+cli netplay host --relay?: value
 cli netplay host --save-dir?: value
 cli netplay host --seed?: value
 cli netplay host --settings?: value
@@ -86,14 +89,17 @@ cli netplay host <scene>: value
 cli netplay host: command
 cli netplay join --actions?: value
 cli netplay join --bind?: value
+cli netplay join --code?: value
 cli netplay join --desync-dir?: value
 cli netplay join --duplicate?: value
 cli netplay join --hash-interval?: value
-cli netplay join --host: value
+cli netplay join --host?: value
 cli netplay join --input-change?: value
 cli netplay join --jitter-ms?: value
 cli netplay join --latency-ms?: value
 cli netplay join --loss?: value
+cli netplay join --relay-only?: switch
+cli netplay join --relay?: value
 cli netplay join --seed?: value
 cli netplay join --settings?: value
 cli netplay join --streams?: switch
@@ -3041,6 +3047,8 @@ op net_simulate in.desync_dir?: string | null
 op net_simulate in.desync_reports?: boolean | null
 op net_simulate in.drop_at?: integer | null
 op net_simulate in.drop_slot?: integer | null
+op net_simulate in.go_back_at?: integer | null
+op net_simulate in.go_back_to?: integer | null
 op net_simulate in.hash_interval?: integer | null
 op net_simulate in.host_drop_at?: integer | null
 op net_simulate in.host_plays?: boolean | null
@@ -3048,6 +3056,7 @@ op net_simulate in.input_change?: number | null
 op net_simulate in.input_delay?: integer | null
 op net_simulate in.late_join_at?: integer | null
 op net_simulate in.link?: LinkConditions | null
+op net_simulate in.max_lag_ticks?: integer | null
 op net_simulate in.max_rollback?: integer | null
 op net_simulate in.mode?: NetMode | null
 op net_simulate in.players?: integer | null
@@ -3056,6 +3065,8 @@ op net_simulate in.rejoin_at?: integer | null
 op net_simulate in.rejoin_grace_ms?: integer | null
 op net_simulate in.scene: string
 op net_simulate in.seed?: integer | null
+op net_simulate in.slow_slot?: integer | null
+op net_simulate in.slow_speed?: number | null
 op net_simulate in.snapshot_rate?: integer | null
 op net_simulate in.streams?: boolean | null
 op net_simulate in.ticks?: integer | null
@@ -3063,7 +3074,9 @@ op net_simulate in.watch_join_at?: integer | null
 op net_simulate in.watchers?: integer | null
 op net_simulate out.actions: array of string
 op net_simulate out.all_equal: boolean
+op net_simulate out.behind: array of array of any
 op net_simulate out.bundles: array of string
+op net_simulate out.caught: array of array of any
 op net_simulate out.desync_errors: array of string
 op net_simulate out.desync_reports: array of any
 op net_simulate out.desyncs: array of array of any
@@ -3074,9 +3087,11 @@ op net_simulate out.host_hash: string
 op net_simulate out.join_progress_gap_seconds: number | null
 op net_simulate out.join_seconds: number | null
 op net_simulate out.largest_datagram: integer
+op net_simulate out.lost: array of array of any
 op net_simulate out.migrations: array of array of any
 op net_simulate out.peers: array of PeerReport
 op net_simulate out.queue_drops: integer
+op net_simulate out.recordings_equal: boolean | null
 op net_simulate out.rejoined_slot: integer | null
 op net_simulate out.rollback: RollbackReport | null
 op net_simulate out.seconds: number
@@ -5145,17 +5160,21 @@ rust engine_sdk::HandPose: struct
 rust engine_sdk::HandPoseState: struct
 rust engine_sdk::HandState: struct
 rust engine_sdk::HandTarget: struct
+rust engine_sdk::HostAt: enum
 rust engine_sdk::InputSet: enum
+rust engine_sdk::JoinAt: enum
 rust engine_sdk::JoinFn: type
 rust engine_sdk::Kind: enum
 rust engine_sdk::LiveEffectsSet: enum
 rust engine_sdk::LogicSet: enum
+rust engine_sdk::MakeSessionFn: type
 rust engine_sdk::MigrationAction: enum
 rust engine_sdk::MigrationFile: enum
 rust engine_sdk::MigrationStep: struct
 rust engine_sdk::Migrations: struct
 rust engine_sdk::Module: trait
 rust engine_sdk::NO_GROUND: const
+rust engine_sdk::NetPlayers: struct
 rust engine_sdk::Op: struct
 rust engine_sdk::OpInfo: struct
 rust engine_sdk::Part: struct
@@ -5192,6 +5211,12 @@ rust engine_sdk::SceneDir: struct
 rust engine_sdk::SceneId: struct
 rust engine_sdk::SceneRef: struct
 rust engine_sdk::ScriptSet: enum
+rust engine_sdk::Session: struct
+rust engine_sdk::SessionFn: type
+rust engine_sdk::SessionNews: enum
+rust engine_sdk::SessionOptions: struct
+rust engine_sdk::SessionPhase: enum
+rust engine_sdk::SessionPlayer: struct
 rust engine_sdk::Severity: enum
 rust engine_sdk::Sim: struct
 rust engine_sdk::SimClock: struct
@@ -5214,6 +5239,8 @@ rust engine_sdk::StageRule: struct
 rust engine_sdk::StoreEdit: struct
 rust engine_sdk::StoreEditMode: enum
 rust engine_sdk::StreamAnchor: struct
+rust engine_sdk::StreamKind: enum
+rust engine_sdk::StreamSpec: struct
 rust engine_sdk::Target: enum
 rust engine_sdk::Terrain: struct
 rust engine_sdk::TerrainTiles: struct

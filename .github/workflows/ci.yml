@@ -318,7 +318,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: System libraries (ALSA, Vulkan, OpenXR loader, Monado, Xvfb)
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev mesa-vulkan-drivers libopenxr-loader1 monado-service xvfb
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev mesa-vulkan-drivers libopenxr-loader1 libxkbcommon-x11-0 monado-service xvfb
       - name: Build
         run: cargo build --locked -p engine-cli --tests
       - name: Start the simulated headset
@@ -336,6 +336,13 @@ jobs:
       - name: XR tests on the runtime
         run: cargo test --locked -p engine-cli --test xr -- --test-threads=1 --nocapture
         env:
+          SPROUTYARD_XR_RUNTIME: "1"
+          SPROUTYARD_REQUIRE_GPU: "1"
+          WGPU_BACKEND: vulkan
+      - name: A headset and a window in a session with another game (decision 0817)
+        run: cargo test --locked -p sproutyard-example-session-game --test live -- --nocapture
+        env:
+          DISPLAY: ":99"
           SPROUTYARD_XR_RUNTIME: "1"
           SPROUTYARD_REQUIRE_GPU: "1"
           WGPU_BACKEND: vulkan

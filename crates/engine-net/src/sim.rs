@@ -5,7 +5,7 @@
 //! `engine.action("p1.jump")`). Each peer reads its own devices through its local action
 //! map and hands the values to the session; the sim only ever sees the stamped frames.
 
-use crate::lockstep::{Frame, LockstepConfig, RosterEvent};
+use crate::lockstep::{Frame, Host, LockstepConfig, RosterEvent};
 use crate::stream::StreamSpec;
 use crate::wire::{Reader, Writer};
 use bevy_ecs::prelude::*;
@@ -243,4 +243,29 @@ pub fn restore_snapshot(sim: &mut Sim, bytes: &[u8]) -> bool {
         Some(s) => sim.restore(&s).is_ok(),
         None => false,
     }
+}
+
+/// Takes the session of `host` back to `snapshot` (decision 0819): restores it on the host's
+/// `sim`, then tells the host ([`Host::resume_from`]). The caller goes on as after a join:
+/// [`Host::begin_snapshot`] and [`Host::finish_snapshot`] (or [`Host::provide_snapshot`])
+/// before the next frame. False, with nothing told to the host, when the bytes cannot be read
+/// or restored. A sim that got its earlier state another way (a loaded save, a sought replay)
+/// calls [`resume_session`].
+pub fn resume_from(host: &mut Host, sim: &mut Sim, snapshot: &[u8]) -> bool {
+    let ok = restore_snapshot(sim, snapshot);
+    if ok {
+        resume_session(host, sim);
+    }
+    ok
+}
+
+/// The session goes on from the state `sim` is in now, which may be of an earlier tick or of
+/// another run of the same game (decision 0819, see [`resume_from`]).
+pub fn resume_session(host: &mut Host, sim: &Sim) {
+    let in_world: Vec<u8> = sim
+        .world
+        .get_resource::<NetPlayers>()
+        .map(|p| p.slots.iter().filter_map(|&s| u8::try_from(s).ok()).collect())
+        .unwrap_or_default();
+    host.resume_from(sim.tick(), &in_world);
 }

@@ -1923,6 +1923,7 @@ dependencies = [
  "engine-path",
  "engine-physics",
  "engine-providers",
+ "engine-relay",
  "engine-render",
  "engine-save",
  "engine-settings",
@@ -2292,7 +2293,9 @@ version = "0.9.1"
 dependencies = [
  "clap",
  "ctrlc",
+ "engine-core",
  "engine-host",
+ "engine-input",
  "engine-net",
  "getrandom 0.3.4",
  "serde_json",
@@ -2388,6 +2391,7 @@ dependencies = [
  "engine-hands",
  "engine-host",
  "engine-input",
+ "engine-net",
  "engine-physics",
  "engine-save",
  "engine-scatter",
@@ -2493,6 +2497,7 @@ dependencies = [
  "engine-host",
  "engine-input",
  "engine-jobs",
+ "engine-nav",
  "engine-physics",
  "libm",
  "serde",
@@ -6503,6 +6508,20 @@ dependencies = [
  "engine-sdk",
  "schemars",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "sproutyard-example-session-game"
+version = "0.9.1"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-host",
+ "engine-input",
+ "engine-net",
+ "engine-relay",
+ "engine-sdk",
  "serde_json",
 ]
 

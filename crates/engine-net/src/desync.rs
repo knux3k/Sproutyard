@@ -95,7 +95,12 @@ impl DesyncRecorder {
 
     /// The sim where this peer's session starts (the shared scene, or the snapshot it was
     /// welcomed with): the checkpoint a desync at the first hash tick goes back to.
+    ///
+    /// Again after a welcome in the middle (a resync, or the session going back, decision
+    /// 0819): what was kept does not lead to this state and is let go.
     pub fn start(&mut self, sim: &mut Sim) {
+        self.checkpoints.clear();
+        self.frames.clear();
         let h = sim.state_hash();
         self.checkpoint(sim, &h);
     }

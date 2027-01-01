@@ -1,0 +1,28 @@
+[package]
+name = "sproutyard-example-session-game"
+description = "Example game: hosts and joins sessions from its own menu, on the supported Rust surface alone (decision 0817)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "session-game"
+path = "src/main.rs"
+
+[dependencies]
+engine-sdk = { path = "../../crates/engine-sdk", features = ["netplay", "xr"] }
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+
+[dev-dependencies]
+# The relay the test's players meet at, and the child processes of a test.
+engine-host.workspace = true
+engine-input = { path = "../../crates/engine-input" }
+engine-net = { path = "../../crates/engine-net" }
+engine-relay = { path = "../../crates/engine-relay" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

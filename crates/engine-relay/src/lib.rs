@@ -41,9 +41,10 @@ pub struct RelayConfig {
     /// A member that has sent nothing for this long is dropped (players keep alive every
     /// 5 s, see `engine_net::code_link::KEEP_EVERY`).
     pub idle_timeout: Micros,
-    /// Bytes per second each member may have forwarded.
+    /// Bytes per second each member may have forwarded; the host may send this much to each
+    /// other member, as a session's frames all come from it (decision 0818).
     pub bytes_per_s: u32,
-    /// Bytes a member may send at once above the rate.
+    /// Bytes a member may send at once above the rate (the host: to each other member).
     pub burst_bytes: u32,
     /// New rooms plus joins per second, all players together.
     pub joins_per_s: u32,
@@ -453,11 +454,19 @@ impl Relay {
         socket: &mut dyn Datagram,
     ) {
         let (per_s, cap) = (self.config.bytes_per_s, self.config.burst_bytes);
+        let others = self
+            .rooms
+            .get(&room)
+            .map_or(1, |r| (r.members.len() as u32).saturating_sub(1).max(1));
         let Some(sender) = self.member_mut(room, token, from, now) else {
             return self.refuse(socket, from, Refusal::NoRoom);
         };
         let size = payload.len() as u32 + 2;
-        if !sender.bucket.take(size, per_s, cap, now) {
+        let share = if sender.number == 0 { others } else { 1 };
+        if !sender
+            .bucket
+            .take(size, per_s.saturating_mul(share), cap.saturating_mul(share), now)
+        {
             self.stats.rate_dropped += 1;
             return;
         }

@@ -531,6 +531,18 @@ pub const RUST_SURFACE: &[(&str, &str)] = &[
     ("SoundSpatial", "struct"),
     ("Rolloff", "enum"),
     ("SoundBus", "struct"),
+    ("Session", "struct"),
+    ("SessionFn", "type"),
+    ("MakeSessionFn", "type"),
+    ("SessionOptions", "struct"),
+    ("SessionPhase", "enum"),
+    ("SessionNews", "enum"),
+    ("SessionPlayer", "struct"),
+    ("HostAt", "enum"),
+    ("JoinAt", "enum"),
+    ("StreamSpec", "struct"),
+    ("StreamKind", "enum"),
+    ("NetPlayers", "struct"),
 ];
 
 /// Suffix of a line whose item is experimental (skipped by [`surface_breaks`]).

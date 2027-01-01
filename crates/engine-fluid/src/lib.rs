@@ -2037,8 +2037,13 @@ fn fluid_tick(
                 .map_or(&rt.grid.ground, |f| &f.coarse_ground)
                 .clone();
         }
-        for r in mine {
-            if let Some(cells) = rt.cells_of_rect(r) {
+        for (i, r) in mine.iter().enumerate() {
+            // The ground's own changes come first; blocks say exactly where they stand.
+            let r = match rt.detail.is_some() && i < seam_changed {
+                true => r.for_cells(i64::from(rt.grid.cell_mm)),
+                false => *r,
+            };
+            if let Some(cells) = rt.cells_of_rect(&r) {
                 reground(rt, seam, blocks, cells);
             }
         }
