@@ -62,7 +62,6 @@ the old process at once and counts on Android to start the game again in a new o
 Known fault: in versions up to 0.9.1, and wherever Android does not start it again, that one
 reopen shows nothing and the next works.
 
-
 ### Google Play
 
 `--target google-play` (decision 0991, `crates/engine-package/src/play.rs`) builds the same app as
