@@ -74,7 +74,7 @@ Clips, path moves, camera cuts and blends, sounds, events and captions over time
 
 ## Crowds
 
-Thousands of copies drawn from a baked pose image (`anim_bake_crowd`, `CrowdDraw`):
+Thousands of copies from baked poses (`anim_bake_crowd`, `CrowdDraw`):
 `crowd.md`; stepping without clips: `crowd-walk.md`.
 
 ## Checks
