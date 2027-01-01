@@ -1433,9 +1433,10 @@ fn animation_ragdoll_budgets() {
 /// Package ANI-17 (decisions 0839, 0840, 0846): 100 full characters of a crowd (`BodyCharacter`),
 /// each of its own shape and stance, stepping, with a hand on a point and the head looking at
 /// it. The tick against the same knights stepping and reaching as plain models; the render CPU
-/// of both eyes against the same knights as plain models.
-const BODY_100_EXTRA_MS: f64 = 1.0;
-const BODY_100_RENDER_MS: f64 = 1.0;
+/// of both eyes against the same knights as plain models. Measured on 4 cloud cores: 0.17 ms a
+/// tick over the 2.46 ms of the plain ones; 1.20 ms of render CPU either way.
+const BODY_100_EXTRA_MS: f64 = 0.6;
+const BODY_100_RENDER_MS: f64 = 0.5;
 
 #[test]
 #[ignore = "timing: release builds only, see the file header"]
@@ -1485,7 +1486,7 @@ fn body_character_budgets() {
                 "Transform": place(v(x, 0.0, z)),
                 "Model": { "asset": "assets/knight.glb" },
                 "Animator": { "layers": [ { "clip": "Idle", "time": i as f32 * 0.01, "speed": 1, "looping": true, "weight": 1, "target_weight": 1, "fade": 0 } ] },
-                "AnimGait": { "legs": legs, "hips": "hips", "spine": "spine", "forward": v(0.0, 0.0, 1.0), "stance": 1.0, "weight": 0.4, "probe": 0.0 },
+                "AnimGait": { "legs": legs, "hips": "hips", "spine": "spine", "forward": v(0.0, 0.0, 1.0), "stance": 1.0, "weight": 0.4, "probe": 0.4 },
                 "AnimIk": { "hips": "", "chains": [
                     chain("look", "Look", &["chest", "head"], 60.0),
                     chain("hand", "Reach", &["upperarm.l", "lowerarm.l", "hand.l"], 180.0) ] } });

@@ -33,4 +33,7 @@ It must keep the copy's shape, parts, colours, stance and stride, or the change 
 - Pictures of five bodies, copy against character one tick after the swap: at most 4 of 147,456
   pixels differ by more than 24 of 255.
 - On bodies at the ends of their channels a reach lands within 0.01 mm, a look within 0.001 degrees.
+- 100 full characters, stepping, each with a reach and a look (4 cloud cores, release build):
+  2.63 ms a tick, 0.17 ms of it over the same knights as plain models. Render CPU for both eyes
+  1.20 ms, as the plain models. GPU time on hardware is not measured.
 - A character whose crowd has no body bake draws as a plain model.

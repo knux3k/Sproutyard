@@ -284,7 +284,7 @@ cost; their largest foot slide is stated against ANI-15's on the same body.
 ## ANI-17 The same body up close, with parts that can be touched
 
 - Status (ANI-17): done 2027-01-01, PR @PR@, level slice
-- Proof (ANI-17): `cargo test -p engine-anim --test body` (copy to character over nine bodies: a vertex moves 0.14 mm at most at the swap, 1.3 mm in the time after; reach 0.01 mm, look 0.001 degrees on bodies at the ends of their channels; clips at two stances; a clip taking arms or body; 400 rays); `-p engine-anim --lib crowd` (pegs, a leg gone, a hop: characters slide 0, copies 0.49 mm a tick at a steady pace); `-p engine-agent --test body_character` (pictures of five bodies, 4 of 147,456 pixels apart at most; a held part; the operations and the script calls); cost `engine_budgets::body_character_budgets`; 0839, 0840, 0846; cloud Linux, lavapipe.
+- Proof (ANI-17): `cargo test -p engine-anim --test body` (copy to character over nine bodies: a vertex moves 0.14 mm at most at the swap, 1.3 mm in the time after; reach 0.01 mm, look 0.001 degrees on bodies at the ends of their channels; clips at two stances; a clip taking arms or body; 400 rays); `-p engine-anim --lib crowd` (pegs, a leg gone, a hop: characters slide 0, copies 0.49 mm a tick at a steady pace); `-p engine-agent --test body_character` (pictures of five bodies, 4 of 147,456 pixels apart at most; a held part; the operations and the script calls); `engine_budgets::body_character_budgets` (100 characters stepping, reaching and looking: 2.63 ms a tick, 0.17 over plain models; render CPU 1.20 ms, the same); 0839, 0840, 0846; cloud Linux, lavapipe.
 - Changed (ANI-17): the character is drawn as one more near copy of its crowd; the renderer's comparison is copy against character, not a stored picture; pegs and missing legs on copies come from the same plan as on characters, not from baked sets; a peg's knee bends (no stiff knee).
 - Unchecked (ANI-17): GPU time on hardware; picking by a hand in a headset.
 - Tier: Opus. Size: M. Wave: 2.
@@ -312,15 +312,7 @@ shape, and the game lets a player hold a body, pick a part, ease it out and resh
    leg is not stepped; the footfall pattern is shared among the legs left, the body shifts
    over them and leans less into turns. A short leg keeps the body level by the hips and
    takes shorter contact while its pair takes longer (a limp). One leg left in its pair on
-   an upright body hops. The game writes leg states at the tick, from the record's cut and
-   variant, so the hashed gait state is the same on every machine. Crowd copies (ANI-16) get
-   baked band sets for a short or gone leg, made only for the cases a bake asks for (by
-   pair and kind, one side each): a copy with the case on the other side plays the set
-   mirrored, its left and right joints swapped and the turns reflected across the body's
-   middle plane while the compute pass reads them (no extra bytes, a few operations per
-   joint). Mirroring needs a skeleton whose rest pose is the same on both sides within a
-   stated tolerance and a left and right joint pairing (by a naming rule or listed in the
-   body file); the bake checks both. Bytes per set stated.
+   an upright body hops. The same for crowd copies (ANI-16).
 4. Parts by place (decision 0840): Rust `body_part_at(ray)`, operation `body_pick`, script
    `engine.bodyPick`: the place and variant under a ray or a point, from posed capsules per
    part and then its triangles. Per body up to 16 parts eased along their normal and marked
