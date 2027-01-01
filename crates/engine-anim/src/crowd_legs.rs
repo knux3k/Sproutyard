@@ -81,10 +81,10 @@ fn measure(bake: &BodyBake, record: &BodyRecord, stance: f32) -> BodyLegs {
 
 /// Brings [`CrowdGaits`] up to the body table (a system of the animation module).
 pub(crate) fn update(world: &mut World) {
-    let draws: Vec<(u64, String)> = world
-        .query_filtered::<(&SceneId, &CrowdDraw), With<CrowdGait>>()
+    let draws: Vec<(u64, String, f32)> = world
+        .query::<(&SceneId, &CrowdDraw, &CrowdGait)>()
         .iter(world)
-        .map(|(id, d)| (id.0, d.bake.clone()))
+        .map(|(id, d, g)| (id.0, d.bake.clone(), g.arms))
         .collect();
     let had = world.get_resource::<CrowdGaits>().is_some_and(|g| !g.0.is_empty());
     if draws.is_empty() && !had {
@@ -100,7 +100,7 @@ pub(crate) fn update(world: &mut World) {
     bakes.seen.retain(|id, _| draws.iter().any(|d| d.0 == *id));
     let table = world.get_resource::<BodyTable>();
     let version = table.map(BodyTable::version);
-    for (id, file) in draws {
+    for (id, file, arms) in draws {
         let Some(Some(bake)) = bakes.files.get(&file) else {
             gaits.0.remove(&id);
             continue;
@@ -121,10 +121,14 @@ pub(crate) fn update(world: &mut World) {
                 id,
                 Arc::new(CrowdLegs {
                     weight: gait.weight,
+                    arms,
                     plain: measure(bake, &BodyRecord::default(), gait.stance),
                     bodies: Vec::new(),
                 }),
             );
+        }
+        if let Some(legs) = gaits.0.get_mut(&id).filter(|l| l.arms != arms) {
+            Arc::make_mut(legs).arms = arms;
         }
         let (Some(seen), Some(legs), Some(table)) = (bakes.seen.get_mut(&id), gaits.0.get_mut(&id), table)
         else {

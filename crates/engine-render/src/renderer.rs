@@ -1092,7 +1092,8 @@ impl Renderer {
             meshes::skinned_game(&self.skinning, self.game.as_ref(), &self.shared, &skinned.calls);
         crowd::prepare(&mut self.crowds, &self.shared, &self.models, frame, &mut stats);
         // Shape this frame's body copies before anything draws them (decision 0831).
-        self.crowds.shape(&self.shared, encoder);
+        self.crowds
+            .shape(&self.shared, self.pass_timer.as_ref(), encoder);
         let sprites = sprites::prepare(
             &mut self.sprites,
             &self.shared,

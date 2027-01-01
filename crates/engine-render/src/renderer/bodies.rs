@@ -326,6 +326,7 @@ impl Bodies {
         pipes: &crate::pipeline_maker::PipelineMaker,
         queue: &wgpu::Queue,
         bakes: impl Fn(&str) -> Option<&'a GpuBody>,
+        timer: Option<&crate::pass_timer::PassTimer>,
         encoder: &mut wgpu::CommandEncoder,
     ) {
         let device = &pipes.device;
@@ -411,7 +412,7 @@ impl Bodies {
         }
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("body shaping"),
-            timestamp_writes: None,
+            timestamp_writes: timer.and_then(|t| t.compute_writes("body shaping")),
         });
         for (pipeline, group, n) in &groups {
             pass.set_pipeline(pipeline);

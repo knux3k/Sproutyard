@@ -1107,7 +1107,11 @@ pub struct CrowdFarMesh;
 /// rows step their own legs, at the length and stance of each one's body, and play their idle
 /// clip on the rest. Copies that game code adds do the same with `CrowdCopy::walk`.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
-pub struct CrowdGait;
+pub struct CrowdGait {
+    /// How much the front legs of an upright body, its arms, follow the clip, 0 (they swing with
+    /// the stride) to 1. Less the more the front legs carry; `set_row_walk` overrides it by row.
+    pub arms: f32,
+}
 
 /// Put beside a [`CrowdDraw`] to say what its copies' look values mean (decision 0824): which
 /// of the model's parts (glTF node names) take a copy's second colour, the parts each bit of a

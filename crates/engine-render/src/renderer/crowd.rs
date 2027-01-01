@@ -627,7 +627,12 @@ pub(super) fn reduced(_: &[u32], _: &[[f32; 3]], _: f32, _: f32, _: bool) -> Opt
 
 impl Crowds {
     /// Records the shaping pass for this frame's body copies (decision 0831).
-    pub(super) fn shape(&mut self, shared: &super::shared::Shared, encoder: &mut wgpu::CommandEncoder) {
+    pub(super) fn shape(
+        &mut self,
+        shared: &super::shared::Shared,
+        timer: Option<&crate::pass_timer::PassTimer>,
+        encoder: &mut wgpu::CommandEncoder,
+    ) {
         let bakes = &self.bakes;
         let lookup = |file: &str| {
             bakes
@@ -636,7 +641,7 @@ impl Crowds {
                 .and_then(|b| b.body.as_ref())
         };
         self.bodies
-            .dispatch(&shared.pipes, &shared.queue, lookup, encoder);
+            .dispatch(&shared.pipes, &shared.queue, lookup, timer, encoder);
     }
 
     /// Reads and uploads a bake and its reduced meshes (once per file); the error a bad file

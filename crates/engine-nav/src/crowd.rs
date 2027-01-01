@@ -3228,7 +3228,10 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
             let walk = gaits
                 .and_then(|g| g.0.get(&draw))
                 .zip(rt.strides.get(i).filter(|w| w.on && pose.is_none()));
-            let told = rt.walks.get(&(i as u32)).copied().unwrap_or_default();
+            let told = rt.walks.get(&(i as u32)).copied().unwrap_or_else(|| CrowdRowWalk {
+                arms: walk.map_or(0.0, |(legs, _)| legs.arms_at(legs.of(body).stance)),
+                ..CrowdRowWalk::default()
+            });
             // A posed row shows its clip at the clip's own speed, whatever its feet do.
             let (clip, yaw_degrees, rate) = match pose {
                 Some(p) => (p.clip, p.yaw_degrees, 1.0),

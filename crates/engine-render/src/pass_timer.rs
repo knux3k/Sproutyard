@@ -58,19 +58,38 @@ impl PassTimer {
         })
     }
 
-    /// Timestamp writes for the next pass, named `label`; `None` once the set is full.
+    /// Timestamp writes for the next render pass, named `label`; `None` once the set is full.
     pub(crate) fn writes(&self, label: &'static str) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        let first = self.claim(label)?;
+        Some(wgpu::RenderPassTimestampWrites {
+            query_set: &self.set,
+            beginning_of_pass_write_index: Some(first),
+            end_of_pass_write_index: Some(first + 1),
+        })
+    }
+
+    /// The same for a compute pass.
+    pub(crate) fn compute_writes(
+        &self,
+        label: &'static str,
+    ) -> Option<wgpu::ComputePassTimestampWrites<'_>> {
+        let first = self.claim(label)?;
+        Some(wgpu::ComputePassTimestampWrites {
+            query_set: &self.set,
+            beginning_of_pass_write_index: Some(first),
+            end_of_pass_write_index: Some(first + 1),
+        })
+    }
+
+    /// Lists the pass and gives its first query; the second is the next one.
+    fn claim(&self, label: &'static str) -> Option<u32> {
         let mut labels = self.labels.borrow_mut();
         let i = labels.len() as u32;
         if i >= MAX_PASSES {
             return None;
         }
         labels.push(label);
-        Some(wgpu::RenderPassTimestampWrites {
-            query_set: &self.set,
-            beginning_of_pass_write_index: Some(2 * i),
-            end_of_pass_write_index: Some(2 * i + 1),
-        })
+        Some(2 * i)
     }
 
     /// Copies this frame's timestamps to the readable buffer; record last, before submit.

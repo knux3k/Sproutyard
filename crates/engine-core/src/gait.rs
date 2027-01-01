@@ -235,6 +235,8 @@ impl GaitClock {
 pub struct CrowdLegs {
     /// How heavy the bake's bodies move, 0 to 1.
     pub weight: f32,
+    /// `CrowdGait::arms`.
+    pub arms: f32,
     /// A copy without a body of its own.
     pub plain: BodyLegs,
     /// By index in the [`crate::spatial::BodyTable`].
@@ -248,6 +250,12 @@ impl CrowdLegs {
             return &self.plain;
         }
         self.bodies.get(body as usize).unwrap_or(&self.plain)
+    }
+
+    /// How much the front legs of a body at `stance` follow the clip: only as far as nothing
+    /// rests on them.
+    pub fn arms_at(&self, stance: f32) -> f32 {
+        self.arms.clamp(0.0, 1.0) * (1.0 - front_carry(stance))
     }
 }
 
