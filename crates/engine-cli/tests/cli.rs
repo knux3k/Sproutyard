@@ -146,6 +146,7 @@ fn every_example_is_valid_and_canonical() {
         "weather-front",
         "weather-warmth",
         "weather-water",
+        "shared-world",
         "primitives",
         "particles",
         "surfaces",

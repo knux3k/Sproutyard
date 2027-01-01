@@ -17,9 +17,15 @@ name: Determinism
 # axis then records that run at every tick and keeps its states there, and the summary names
 # the exact tick and the differing entity, component and field.
 
+# Once a week (package NET-24) the jobs `hour` and `compare an hour` run one scene that holds
+# every large system at once, `shared-world`, for an hour of game time on each of these runners
+# with 1, 4 and all job threads, and compare the fifteen traces the same way. Start it by hand
+# with `hour`.
+
 on:
   schedule:
     - cron: "41 5 * * *"
+    - cron: "17 9 * * 0"
   workflow_dispatch:
     inputs:
       explain:
@@ -28,6 +34,10 @@ on:
       ticks:
         description: Ticks per run (empty = the set's)
         default: ""
+      hour:
+        description: Run the weekly hour of shared-world instead of the set
+        type: boolean
+        default: false
   pull_request:
     paths:
       - .github/workflows/determinism.yml
@@ -44,10 +54,14 @@ env:
   CARGO_TERM_COLOR: always
   # Ticks between recorded hashes. Hashing a large scene costs about a tick in a debug build.
   EVERY: "10"
+  # The weekly run: an hour at 60 ticks a second, a hash every ten seconds.
+  HOUR_TICKS: "216000"
+  HOUR_EVERY: "600"
 
 jobs:
   axis:
     name: ${{ matrix.label }}
+    if: ${{ github.event.schedule != '17 9 * * 0' && !inputs.hour }}
     strategy:
       fail-fast: false
       matrix:
@@ -123,7 +137,7 @@ jobs:
   compare:
     name: compare every axis
     needs: axis
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.axis.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -178,3 +192,93 @@ jobs:
             target/det/report.json
             target/det/trace-linux-x64-release.json
           if-no-files-found: ignore
+
+  hour:
+    name: an hour, ${{ matrix.label }}
+    if: ${{ github.event.schedule == '17 9 * * 0' || inputs.hour }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { label: linux-x64-debug, os: ubuntu-latest, profile: dev, dir: debug, rustflags: "" }
+          - { label: linux-x64-dist, os: ubuntu-latest, profile: dist, dir: dist, rustflags: "" }
+          - { label: linux-x64-fma, os: ubuntu-latest, profile: release, dir: release, rustflags: "-C target-cpu=x86-64-v3" }
+          - { label: windows-x64, os: windows-latest, profile: release, dir: release, rustflags: "" }
+          - { label: linux-arm64, os: ubuntu-24.04-arm, profile: release, dir: release, rustflags: "" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    env:
+      RUSTFLAGS: ${{ matrix.rustflags }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.101.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: determinism-${{ matrix.label }}
+          save-if: false
+      - name: System libraries on Linux (ALSA)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+      - name: Build
+        run: cargo build --locked --profile ${{ matrix.profile }} -p engine-cli
+      - name: An hour with 1, 4 and all job threads
+        shell: bash
+        run: |
+          mkdir -p target/det
+          for threads in 1 4 0; do
+            input=$(jq -nc --arg label "${{ matrix.label }}-t$threads" --arg every "$HOUR_EVERY" --arg ticks "$HOUR_TICKS" '
+              {label: $label, only: ["shared-world"], ticks: ($ticks | tonumber), every: ($every | tonumber),
+               out: "target/det/trace-\($label).json"}')
+            echo "$input"
+            SPROUTYARD_JOB_THREADS=$threads target/${{ matrix.dir }}/sproutyard --json op state_hashset "$input"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hour-${{ matrix.label }}
+          path: target/det/trace-*.json
+          if-no-files-found: error
+
+  hour-compare:
+    name: compare an hour
+    needs: hour
+    if: ${{ !cancelled() && needs.hour.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.101.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: determinism-compare
+          save-if: false
+      - name: System libraries (ALSA)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+      - name: Build (release, plain x86-64 without fused multiply-add)
+        run: cargo build --locked --release -p engine-cli
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hour-*
+          path: target/det/in
+          merge-multiple: true
+      - name: Run the hour and compare every trace
+        run: |
+          traces=$(ls target/det/in/trace-*.json | jq -R . | jq -sc .)
+          input=$(jq -nc --argjson against "$traces" --arg every "$HOUR_EVERY" --arg ticks "$HOUR_TICKS" '
+            {label: "linux-x64-release", only: ["shared-world"], ticks: ($ticks | tonumber),
+             every: ($every | tonumber), against: $against, limit: 2}')
+          target/release/sproutyard --json op state_hashset "$input" > target/det/report.json
+          jq . target/det/report.json
+      - name: Verdict
+        run: |
+          r=target/det/report.json
+          {
+            echo "## An hour of shared-world: digest $(jq -r '.result.digest' $r)"
+            echo
+            jq -r '.result.compared[] | "- \(.label): \(if .differ + .skipped == 0 then "same" else "DIFFERS" end)"' $r
+            jq -r '.result.mismatches[]? | "- **\(.run)** on \(.label): first different tick \(.bisect.first_tick) (equal at \(.bisect.last_equal_tick)). \(.next // "")"' $r
+          } >> "$GITHUB_STEP_SUMMARY"
+          compared=$(jq '.result.compared | length' $r)
+          bad=$(jq '[.result.compared[] | .differ + .skipped] | add // 0' $r)
+          if [ "$compared" != "15" ]; then echo "only $compared of 15 traces"; exit 1; fi
+          if [ "$bad" != "0" ]; then echo "$bad traces differ; see the summary"; exit 1; fi
+          echo "every runner agrees on the hour at every thread count"
