@@ -505,6 +505,10 @@ declare const engine: {
    *  body lacks); then a byte per place for the under and over worn layers (0 none).
    *  Presentation only. Returns 1. */
   bodyParts(index: number, parts: number[]): number;
+  /** The same bytes over the places of the crowd's middle library (`CrowdMidParts`), drawn
+   *  between `near` and `mid`; `[]` takes them away, and the body draws there from its
+   *  `bodyParts`. A limb `bodyParts` ends stays ended. Returns 1. */
+  bodyMidParts(index: number, parts: number[]): number;
   /** A row's body (ANI-13): draws the row with body `body` of the body table (`bodySet`); 0
    *  takes it away. Presentation only, never in the state hash, not saved: set it again after a
    *  load. Returns 1. */
@@ -1520,6 +1524,11 @@ type CrowdMember = {
   /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
   crowd: number;
   row: number;
+};
+
+/** Put beside [`CrowdParts`] (decision 0993): copies between `near` and `mid` draw from this library instead, made for the same bake with fewer, larger places (a whole limb), so they cost fewer instances; its pieces draw as given, small ones too. Each body names its variants there in a row of its own ([`BodyTable::set_mid_parts`]); a body with parts and no such row draws as without this component. A limb a body ends stays ended. */
+type CrowdMidParts = {
+  library: string;
 };
 
 /** Put beside a [`CrowdDraw`] whose bake has a body (decision 0834): its near and mid copies draw as the parts of `library` (a `*.parts` file made by `anim_bake_parts` for that bake, relative to the scene), each place the variant its body names, all in a few draws. Far copies keep the bake's model. */
@@ -5884,6 +5893,7 @@ interface Components {
   CrowdFarMesh: CrowdFarMesh;
   CrowdLooks: CrowdLooks;
   CrowdMember: CrowdMember;
+  CrowdMidParts: CrowdMidParts;
   CrowdParts: CrowdParts;
   CrowdSpawn: CrowdSpawn;
   Decal: Decal;

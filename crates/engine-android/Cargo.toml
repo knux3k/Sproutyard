@@ -21,6 +21,8 @@ serde_json.workspace = true
 [target.'cfg(target_os = "android")'.dependencies]
 engine-agent = { path = "../engine-agent", default-features = false }
 engine-cli = { path = "../engine-cli", default-features = false }
+# Safe calls to signal our own process (decision 1001).
+rustix = { version = "1.1", features = ["process"] }
 winit = { version = "0.30.13", features = ["android-native-activity"] }
 
 [features]

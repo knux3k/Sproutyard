@@ -399,4 +399,57 @@ mod tests {
         assert_eq!(max_flashes_per_second(&bright, 60.0, 0.1), 0);
         assert_eq!(max_flashes_per_second(&[], 60.0, 0.1), 0);
     }
+
+    #[test]
+    fn a_correction_leaves_greys_and_luminance_counts_every_channel() {
+        for f in [
+            ColorFilter::Protanopia,
+            ColorFilter::Deuteranopia,
+            ColorFilter::Tritanopia,
+        ] {
+            let out = transform(&f.matrix(false), [0.5; 3]);
+            assert!(out.iter().all(|c| (c - 0.5).abs() < 0.02), "{f:?}: {out:?}");
+        }
+        assert!((luminance([1.0; 3]) - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_swing_in_steps_is_measured_from_its_far_end() {
+        // Up 0.15, on up a little, then back 0.11: one flash, although the way back ends
+        // less than 0.1 from where the first step did. The same mirrored.
+        assert_eq!(max_flashes_per_second(&[0.1, 0.25, 0.30, 0.19], 60.0, 0.1), 1);
+        assert_eq!(max_flashes_per_second(&[0.6, 0.45, 0.40, 0.51], 60.0, 0.1), 1);
+    }
+
+    #[test]
+    fn a_correction_adds_the_shifted_error() {
+        let c = [0.6, 0.2, 0.4];
+        let filter = ColorFilter::Deuteranopia;
+        let seen = transform(&filter.matrix(true), c);
+        let lost = [c[0] - seen[0], c[1] - seen[1], c[2] - seen[2]];
+        let moved = transform(&SHIFT_RG, lost);
+        let out = transform(&filter.matrix(false), c);
+        for i in 0..3 {
+            assert!((out[i] - (c[i] + moved[i])).abs() < 1e-5, "{out:?}");
+        }
+    }
+
+    #[test]
+    fn a_swing_back_ends_where_it_turned() {
+        // Part of the way back is not the swing carrying on: the far end stays.
+        assert_eq!(max_flashes_per_second(&[0.1, 0.25, 0.20, 0.14], 60.0, 0.1), 1);
+        assert_eq!(max_flashes_per_second(&[0.6, 0.45, 0.50, 0.56], 60.0, 0.1), 1);
+    }
+
+    #[test]
+    fn a_darker_side_of_exactly_0_8_and_changes_a_second_apart_do_not_count() {
+        assert_eq!(max_flashes_per_second(&[0.8, 0.95, 0.8], 60.0, 0.1), 0);
+        // Changes at frame 1 and frame 61 are not within one second of 60 frames.
+        let mut lum = vec![0.6; 62];
+        lum[0] = 0.1;
+        lum[61] = 0.1;
+        assert_eq!(max_flashes_per_second(&lum, 60.0, 0.1), 0);
+        lum[60] = 0.1;
+        assert_eq!(max_flashes_per_second(&lum, 60.0, 0.1), 1);
+    }
 }

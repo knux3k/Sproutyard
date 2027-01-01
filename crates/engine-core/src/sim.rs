@@ -155,6 +155,98 @@ struct Pending {
     thread: crate::build::BuildThread,
 }
 
+/// A schedule and what the profiler knows of its systems (see the fields of [`Sim`]).
+pub(crate) struct NewSchedule {
+    schedule: Schedule,
+    keys: Vec<SystemKey>,
+    owners: Vec<&'static str>,
+    marks: Arc<ProfileMarks>,
+}
+
+impl NewSchedule {
+    /// The schedule: stages in order with the engine's sets chained inside them (decision 0889),
+    /// built-in systems, then each module's systems, then the game's systems that name no place
+    /// put after the engine's sets of their stage. Every system gets one more run condition,
+    /// the profiler's mark (decision 0633): it answers `true` and, while profiling is off,
+    /// does nothing else.
+    fn new(modules: &Modules) -> Self {
+        let mut schedule = Schedule::default();
+        schedule.set_executor(SingleThreadedExecutor::new());
+        schedule.configure_sets(
+            (
+                Stage::Input,
+                Stage::Script,
+                Stage::Logic,
+                Stage::Physics,
+                Stage::Effects,
+                Stage::End,
+            )
+                .chain(),
+        );
+        crate::sets::order_engine_sets(&mut schedule);
+        add_builtin_systems(&mut schedule);
+        let mut keys: Vec<SystemKey> = Vec::new();
+        let mut owners: Vec<&'static str> = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut claim = |schedule: &Schedule, owner: &'static str| {
+            for (k, _, _) in schedule.graph().systems.iter() {
+                if seen.insert(k) {
+                    keys.push(k);
+                    owners.push(owner);
+                }
+            }
+        };
+        claim(&schedule, "core");
+        for m in modules.iter() {
+            m.add_systems(&mut schedule);
+            claim(&schedule, m.name());
+        }
+        crate::sets::place_free_systems(&mut schedule);
+        // One stamp per system plus one for the Sim's own work after the schedule.
+        let marks = Arc::new(ProfileMarks::new(keys.len() + 1));
+        let systems = &mut schedule.graph_mut().systems;
+        for (i, key) in keys.iter().enumerate() {
+            if let Some(conditions) = systems.get_conditions_mut(*key) {
+                let mark = ProfileMarks::condition(&marks, i as u32);
+                conditions.push(ConditionWithAccess::new(Box::new(IntoSystem::into_system(mark))));
+            }
+        }
+        Self {
+            schedule,
+            keys,
+            owners,
+            marks,
+        }
+    }
+
+    /// [`NewSchedule::new`], set up for `world` (decision 1005): every system's parameters and
+    /// queries, the run order. Else the world's first tick does it. `None` when it cannot be
+    /// built: that first tick then fails with the same message as ever.
+    fn ready(modules: &Modules, world: &mut World) -> Option<Self> {
+        let mut new = Self::new(modules);
+        new.schedule.initialize(world).ok()?;
+        Some(new)
+    }
+}
+
+/// A world built to replace the running one, with its schedule set up for it where the world
+/// was built (decision 1005).
+pub(crate) struct NewWorld {
+    world: World,
+    schedule: Option<NewSchedule>,
+}
+
+impl NewWorld {
+    pub(crate) fn new(parts: &BuildParts<'_>, mut world: World) -> Self {
+        let schedule = if parts.cancelled() {
+            None
+        } else {
+            NewSchedule::ready(parts.modules, &mut world)
+        };
+        Self { world, schedule }
+    }
+}
+
 /// What [`Sim::poll_build`] committed.
 #[derive(Debug)]
 pub enum BuildDone {
@@ -273,69 +365,21 @@ impl Sim {
 
     /// Builds the schedule again and numbers its systems for the profiler.
     fn rebuild_schedule(&mut self) {
+        self.use_schedule(NewSchedule::new(&self.modules));
+    }
+
+    /// Puts `new` in place of the running schedule.
+    fn use_schedule(&mut self, new: NewSchedule) {
         // The marks hold one time stamp per system, so a new schedule gets new marks; whether
         // profiling is on carries over.
-        let on = self.marks.is_on();
-        let (schedule, keys, owners, marks) = self.new_schedule();
-        crate::profile::switch(&marks, on);
-        self.marks = marks;
-        self.schedule = schedule;
-        self.system_keys = keys;
-        self.system_owners = owners;
+        crate::profile::switch(&new.marks, self.marks.is_on());
+        self.marks = new.marks;
+        self.schedule = new.schedule;
+        self.system_keys = new.keys;
+        self.system_owners = new.owners;
         if let Some(p) = self.profile.as_mut() {
             p.schedule_rebuilt();
         }
-    }
-
-    /// The schedule: stages in order with the engine's sets chained inside them (decision 0889),
-    /// built-in systems, then each module's systems, then the game's systems that name no place
-    /// put after the engine's sets of their stage. Every system gets one more run condition,
-    /// the profiler's mark (decision 0633): it answers `true` and, while profiling is off,
-    /// does nothing else.
-    #[allow(clippy::type_complexity)] // four plain parts, used once by `rebuild_schedule`
-    fn new_schedule(&self) -> (Schedule, Vec<SystemKey>, Vec<&'static str>, Arc<ProfileMarks>) {
-        let mut schedule = Schedule::default();
-        schedule.set_executor(SingleThreadedExecutor::new());
-        schedule.configure_sets(
-            (
-                Stage::Input,
-                Stage::Script,
-                Stage::Logic,
-                Stage::Physics,
-                Stage::Effects,
-                Stage::End,
-            )
-                .chain(),
-        );
-        crate::sets::order_engine_sets(&mut schedule);
-        add_builtin_systems(&mut schedule);
-        let mut keys: Vec<SystemKey> = Vec::new();
-        let mut owners: Vec<&'static str> = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
-        let mut claim = |schedule: &Schedule, owner: &'static str| {
-            for (k, _, _) in schedule.graph().systems.iter() {
-                if seen.insert(k) {
-                    keys.push(k);
-                    owners.push(owner);
-                }
-            }
-        };
-        claim(&schedule, "core");
-        for m in self.modules.iter() {
-            m.add_systems(&mut schedule);
-            claim(&schedule, m.name());
-        }
-        crate::sets::place_free_systems(&mut schedule);
-        // One stamp per system plus one for the Sim's own work after the schedule.
-        let marks = Arc::new(ProfileMarks::new(keys.len() + 1));
-        let systems = &mut schedule.graph_mut().systems;
-        for (i, key) in keys.iter().enumerate() {
-            if let Some(conditions) = systems.get_conditions_mut(*key) {
-                let mark = ProfileMarks::condition(&marks, i as u32);
-                conditions.push(ConditionWithAccess::new(Box::new(IntoSystem::into_system(mark))));
-            }
-        }
-        (schedule, keys, owners, marks)
     }
 
     /// Replaces the world's contents with `text` (a scene), keeping the tick counter, the
@@ -417,7 +461,8 @@ impl Sim {
 
     /// Puts a snapshot's built world in place: the events of the ticks left behind go
     /// (decision 0367), the folder is the snapshot's, the schedule is new.
-    fn commit_restore(&mut self, mut world: World, tick: u64, dir: PathBuf) {
+    fn commit_restore(&mut self, new: NewWorld, tick: u64, dir: PathBuf) {
+        let NewWorld { mut world, schedule } = new;
         let mut log = self
             .world
             .get_resource_mut::<EventLog>()
@@ -427,7 +472,7 @@ impl Sim {
         world.insert_resource(log);
         self.world = world;
         self.scene_dir = dir;
-        self.rebuild_schedule();
+        self.use_schedule(schedule.unwrap_or_else(|| NewSchedule::new(&self.modules)));
     }
 
     /// The scene folder for a snapshot's bytes, when it is not the start folder (decision
@@ -909,6 +954,7 @@ impl Sim {
             world_from(&parts, None, rng, clock, |world| {
                 scene::load(&text, None, &self.registry, world)
             })
+            .map(|world| NewWorld::new(&parts, world))
             .map_err(|e| e.to_string())
         });
         self.commit_change(path, dir, built);
@@ -922,12 +968,12 @@ impl Sim {
         &mut self,
         path: String,
         dir: Option<PathBuf>,
-        built: std::result::Result<World, String>,
+        built: std::result::Result<NewWorld, String>,
     ) {
         // Taken out (not copied) so a failed change can put them back unchanged.
         let carried = crate::compose::take_carried(&mut self.world);
         match built {
-            Ok(mut world) => {
+            Ok(NewWorld { mut world, schedule }) => {
                 for m in self.modules.iter() {
                     m.carry_over(&mut self.world, &mut world);
                 }
@@ -937,7 +983,7 @@ impl Sim {
                     self.scene_dir = dir;
                 }
                 // Systems cache state per world, so a new world needs a fresh schedule.
-                self.rebuild_schedule();
+                self.use_schedule(schedule.unwrap_or_else(|| NewSchedule::new(&self.modules)));
                 crate::compose::carry_into(&mut self.world, carried);
             }
             Err(error) => {
@@ -1099,6 +1145,13 @@ pub(crate) struct BuildParts<'a> {
     pub cancel: Option<&'a std::sync::atomic::AtomicBool>,
 }
 
+impl BuildParts<'_> {
+    fn cancelled(&self) -> bool {
+        self.cancel
+            .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
+    }
+}
+
 /// A new world: the registry's types, the scene `load` puts in, hierarchy, off states, the
 /// tick and random state, the scene folder, an empty event log, the prefab files, then every
 /// module's init in registration order. A set `cancel` flag stops before the next init (the
@@ -1137,10 +1190,7 @@ pub(crate) fn world_from(
     // `JobDraw` is core data; its drawing hook is present in every world.
     crate::spatial::BulkDrawHooks::add(&mut world, crate::jobdata::draw_job_data);
     for m in parts.modules.iter() {
-        if parts
-            .cancel
-            .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
-        {
+        if parts.cancelled() {
             break;
         }
         m.init(&mut world).map_err(|e| match file {
@@ -1167,7 +1217,7 @@ pub(crate) fn snapshot_world(
     parts: &BuildParts<'_>,
     snap: &SimSnapshot,
     parsed: Option<Scene>,
-) -> Result<World> {
+) -> Result<NewWorld> {
     let rng = SimRng::new(snap.rng);
     let clock = SimClock { tick: snap.tick };
     let mut world = world_from(parts, None, rng, clock, |world| match parsed {
@@ -1179,7 +1229,7 @@ pub(crate) fn snapshot_world(
             m.load(&mut world, bytes)?;
         }
     }
-    Ok(world)
+    Ok(NewWorld::new(parts, world))
 }
 
 /// Names, stages and run order of `keys` in a built schedule (decision 0633). A system is
