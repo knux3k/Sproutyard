@@ -2,6 +2,7 @@
 //! what the JSON text path gives, or decline.
 
 use engine_core::module::{Modules, registry_with};
+use engine_core::shared_text::SharedText;
 use engine_core::{Kind, Registry};
 use engine_script::{ScriptModule, convert};
 use rquickjs::{Context, Ctx, Function, Object, Runtime, Value};
@@ -385,38 +386,41 @@ fn plans_read_what_the_text_path_reads() {
 
 #[derive(bevy_ecs::component::Component, bevy_reflect::Reflect, Debug, Clone, PartialEq)]
 struct Notes {
-    title: engine_core::shared_text::SharedText,
-    lines: Vec<engine_core::shared_text::SharedText>,
+    lines: Vec<SharedText>,
 }
 
-/// Shared text (decision 1006) is a string to a script, both ways, without the text path.
+#[derive(bevy_ecs::component::Component, bevy_reflect::Reflect, Debug, Clone, PartialEq)]
+struct Title {
+    title: SharedText,
+}
+
+/// Shared text (decision 1006) is a string to a script, both ways. Setting one needs no text
+/// path; lists take it, as lists of any type do.
 #[test]
 fn shared_text_is_a_string_to_a_script() {
     let mut registry = registry();
     registry.register_component::<Notes>();
+    registry.register_component::<Title>();
     assert!(registry.problems().is_empty(), "{:?}", registry.problems());
-    let mut notes = Notes {
-        title: "t".into(),
+    let notes = Notes {
         lines: vec!["a".into(), "ж".into()],
     };
+    let mut title = Title { title: "t".into() };
     with_js(|ctx| {
         let js = convert::to_js(&ctx, &registry, &notes).unwrap();
-        assert_eq!(
-            js.get::<Object>()
-                .unwrap()
-                .get::<_, Vec<String>>("lines")
-                .unwrap(),
-            ["a", "ж"]
-        );
+        let lines: Vec<String> = js.get::<Object>().unwrap().get("lines").unwrap();
+        assert_eq!(lines, ["a", "ж"]);
         let plain = plain(&ctx);
         let js: Value = ctx.json_parse(r#"{"title":"b"}"#).unwrap();
-        convert::patch(&mut notes, &js, &plain, &registry).expect("needs no text path");
+        convert::patch(&mut title, &js, &plain, &registry).unwrap();
+        let js: Value = ctx.json_parse(r#"{"title":1}"#).unwrap();
+        assert!(convert::patch(&mut title.clone(), &js, &plain, &registry).is_none());
     });
-    assert_eq!((&*notes.title, &*notes.lines[0]), ("b", "a"));
+    assert_eq!(&*title.title, "b");
     let entry = registry.get("Notes").unwrap();
-    assert!(
-        registry
-            .from_json(entry, &json!({ "title": "b", "lines": [1] }))
-            .is_err()
-    );
+    assert!(registry.from_json(entry, &json!({ "lines": [1] })).is_err());
+    let read = registry
+        .from_json(entry, &json!({ "lines": ["a", "ж"] }))
+        .unwrap();
+    assert_eq!(read.downcast_ref::<Notes>(), Some(&notes));
 }
