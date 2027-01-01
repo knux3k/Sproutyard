@@ -111,3 +111,5 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-26 | Scatter: `take_many` on `ScatterAccess`, one result per row, same state hashes as single takes (0857). |  |
 | 2026-12-31 | Release 0.9.1 prep: version, dated changelog section, decision 0996. The tag and the publish are the owner's. |  |
 | 2026-12-30 | `// @own_material` (0994): a game shader that sets every value reads none of the material's images and has no alpha test, so an opaque one settles its depth first. Software adapter, 24 planes nearest first: 303 to 135 ms. Not timed on a card yet. |  |
+| 2027-01-01 | Scatter saves changed cells in groups instead of one part per cell, and `add_parts_first` (1003). |  |
+| 2027-01-01 | Scatter saves changed cells in groups instead of one part per cell, and `add_parts_first` (1003). |  |
