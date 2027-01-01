@@ -41,5 +41,5 @@ lists the new host's slot and tick. With `"drop_slot": 1, "drop_at": 100, "rejoi
 
 Load the save on the host's sim, call `engine_net::resume_session`, give the snapshot as for a
 late join, then go on. Each player gets `SessionEvent::Welcomed` with it and keeps its slot.
-`SessionRecording` (call `start` at every welcome, `frame` for each frame) replays it all.
+`engine_net::SessionRecording` (call `start` at every welcome, `frame` for each frame) replays it all.
 `net_simulate` with `"go_back_at": 600, "go_back_to": 200`: `recordings_equal` is true.

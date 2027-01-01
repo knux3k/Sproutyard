@@ -258,7 +258,9 @@ connected and a relay restart, and still takes a join (by its new code if it had
 
 ## NET-23 One speed for everyone, and slow machines
 
-- Status (NET-23): open
+- Status (NET-23): done 2027-01-01, PR 663, level usable
+- Proof (NET-23): cloud Linux, 4 cores. `engine-net --test one_speed` (8): 1x, 8x, paused and 0.5x with a hash on every tick, a client at half speed reported within 120 ticks and dropped at its limit, 36,000 ticks back, 3 ticks back with old frames in flight, every peer's recording replayed to the final hash. `engine-cli --test netplay_e2e`: two processes at 4x. Decision 0819.
+- Unchecked (NET-23): a real network; Windows; a headset's tick cost in `Host::lag`.
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: NET-17.
 - Decision numbers: 0819.

@@ -54,7 +54,7 @@ does the same for a hosted session.
 
 ## Game speed and slow players (decision 0819)
 
-The host's ticks follow `TimeControl` (pause, 0.05 to 8 times); in your own loop ask `HostPace`:
+The host's ticks follow `TimeControl` (pause, 0.05 to 8 times); in your own loop ask `engine_net::HostPace`:
 `turn`, then a tick while `due`, then `stepped`. A player `behind_ticks` (45) late raises
-`SessionEvent::Behind`, then `Caught`; one `max_lag_ticks` (1,800) late is dropped. `Host::lag`
+`SessionEvent::Behind`, then `SessionEvent::Caught`; one `max_lag_ticks` (1,800) late is dropped. `Host::lag`
 has the numbers; clients call `note_tick` with each tick's cost. `net_simulate` takes `slow_slot`.

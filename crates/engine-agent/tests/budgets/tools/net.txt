@@ -4,6 +4,6 @@
 # NET-17: net_simulate gains host_plays (a server with no slot, 0811).
 # NET-18: net_simulate gains streams (0812).
 # NET-20: net_simulate gains rate_kbit and snapshot_rate, and the join report (big-world joins, 0815).
-# NET-23: net_simulate gains slow_slot, slow_speed, max_lag_ticks, go_back_at and go_back_to (0819).
-all 11500
-all_lean 6000
+# NET-23: net_simulate gains slow_slot, slow_speed, max_lag_ticks, go_back_at and go_back_to, and reports who was behind, caught up or let go and whether recordings replay (0819).
+all 13000
+all_lean 6500
