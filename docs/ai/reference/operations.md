@@ -6736,6 +6736,8 @@ Input:
 | `desync_reports` | boolean \| null |  | Report each peer's first desync (decision 0575). |
 | `drop_at` | integer \| null |  |  |
 | `drop_slot` | integer \| null |  | A client slot whose game vanishes at `drop_at`. |
+| `go_back_at` | integer \| null |  | At this host tick the session goes back to tick `go_back_to` (default 0) (0819). |
+| `go_back_to` | integer \| null |  |  |
 | `hash_interval` | integer \| null |  | Compare state hashes every this many ticks (0 = never). Default 60. |
 | `host_drop_at` | integer \| null |  | The host's game vanishes at this host tick; the lowest slot left takes over. |
 | `host_plays` | boolean \| null |  | False: the host only runs the session, like a dedicated server, and every player is a client (decision 0811). Lockstep only. Default true. |
@@ -6743,6 +6745,7 @@ Input:
 | `input_delay` | integer \| null |  | Rollback: ticks local input waits before it runs (0 to 15). Default 0. |
 | `late_join_at` | integer \| null |  | A player who joins at this host tick (gets a snapshot). |
 | `link` | LinkConditions \| null |  | Simulated link, each direction. Default 40 ms, 10 ms jitter, 2% loss. |
+| `max_lag_ticks` | integer \| null |  |  |
 | `max_rollback` | integer \| null |  | Rollback: ticks a player may run past the last confirmed one (1 to 60). Default 12. |
 | `mode` | NetMode \| null |  | `lockstep` (default) or `rollback`. |
 | `players` | integer \| null |  | Players at the start, including the host when it plays (1 to 8). Default 2. |
@@ -6751,6 +6754,8 @@ Input:
 | `rejoin_grace_ms` | integer \| null |  | How long a dropped slot is kept (ms). Default 0, or 30000 with `rejoin_at`. |
 | `scene` | string | yes | Scene file, relative to the project root. |
 | `seed` | integer \| null |  | Seed of the sims, the inputs and the network. Default 1. |
+| `slow_slot` | integer \| null |  | This client runs only `slow_speed` (default 0.5) of normal speed; it is reported `behind`, and dropped `max_lag_ticks` (default 1800) behind (0819). |
+| `slow_speed` | number \| null |  |  |
 | `snapshot_rate` | integer \| null |  | Snapshot bytes a second per joiner (0815). |
 | `streams` | boolean \| null |  | Every player also streams two moving hand poses and two grips (decision 0812); the report then says how old a stream value was when stamped (`stream_age_ms`). Lockstep only. Default false. |
 | `ticks` | integer \| null |  | Ticks the host runs. Default 600. |
@@ -6763,7 +6768,9 @@ Output:
 | --- | --- | --- | --- |
 | `actions` | array of string | yes |  |
 | `all_equal` | boolean | yes | Every peer still playing ended in the host's state. |
+| `behind` | array of array of any | yes | (slot, host tick) each time the host reported a player behind, and back in step (decision 0819). |
 | `bundles` | array of string | yes | Bundle files written (`desync_dir`). |
+| `caught` | array of array of any | yes |  |
 | `desync_errors` | array of string | yes | Bundles that could not be made. |
 | `desync_reports` | array of any | yes | With `desync_reports`: per peer's first desync, the host's state against the peer's, as `desync_compare` answers. |
 | `desyncs` | array of array of any | yes | (slot, tick) of each hash mismatch the session itself reported. |
@@ -6774,9 +6781,11 @@ Output:
 | `join_progress_gap_seconds` | number \| null |  |  |
 | `join_seconds` | number \| null |  | The `late_join_at` player: seconds from its hello to its welcome being complete, and the longest wait between two of its progress reports. |
 | `largest_datagram` | integer | yes | The largest datagram sent by any peer, transport header included. |
+| `lost` | array of array of any | yes | (slot, host tick) of each player the host let go: silent too long or too far behind. |
 | `migrations` | array of array of any | yes | Host migrations (`host_drop_at`): the new host's slot and the tick it took over at. `host_hash` is then the last host's, and a former host is listed in `peers` without a final hash. |
 | `peers` | array of PeerReport | yes |  |
 | `queue_drops` | integer | yes | Datagrams dropped by a full link queue (`rate_kbit`). |
+| `recordings_equal` | boolean \| null |  | With `go_back_at`: every peer's own recording ran again to that peer's final state. |
 | `rejoined_slot` | integer \| null |  | The slot the player of `rejoin_at` was welcomed into (the dropped slot when the rejoin came within the grace time). |
 | `rollback` | RollbackReport \| null |  | With `mode: rollback`: rollback counts and costs. |
 | `seconds` | number | yes | Virtual seconds of play. |

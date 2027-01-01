@@ -23,8 +23,8 @@ use engine_net::desync::{self, DesyncRecorder};
 use engine_net::sim::pack_snapshot;
 use engine_net::stream::{StreamSpec, test_stream_values, test_streams};
 use engine_net::{
-    Client, Conditioned, Endpoint, Host, LinkConditions, LockstepConfig, Micros, PeerId, RosterEvent,
-    SessionEvent, Transport, UdpDatagram, apply_frame, restore_snapshot, udp,
+    Client, Conditioned, Endpoint, Host, HostPace, LinkConditions, LockstepConfig, Micros, PeerId,
+    RosterEvent, SessionEvent, Transport, UdpDatagram, apply_frame, restore_snapshot, udp,
 };
 use engine_save::{Pending, SaveInfo, SaveStore, SaveWriter, WriteResult};
 use serde_json::{Value, json};
@@ -36,9 +36,6 @@ use std::time::{Duration, Instant};
 
 /// Events kept for the report; later ones are counted, not listed (bounded output).
 pub const MAX_EVENTS: usize = 64;
-/// Most ticks the host runs in one wake-up when it fell behind its clock (a slow machine
-/// runs slower than asked instead of freezing the network loop).
-const MAX_CATCH_UP: u32 = 64;
 
 const CODE: &str = "cli.netplay";
 /// The host refused this player (another mod set, decision 0620).
@@ -184,6 +181,10 @@ impl SessionFlags {
                 .map(|v| v.name.clone())
                 .unwrap_or_default(),
             streams: if self.streams { test_streams() } else { Vec::new() },
+            // Three quarters of a second and thirty seconds of real time (decision 0819),
+            // also in a session asked to run faster than real time.
+            behind_ticks: 750_000u64.div_ceil(self.tick_us),
+            max_lag_ticks: 30_000_000u64.div_ceil(self.tick_us),
             ..LockstepConfig::default()
         })
     }
@@ -462,7 +463,8 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
     let mut gone = 0u32;
     let mut snapshots = 0u32;
     let mut slow_wakes = 0u64;
-    let mut next_due = micros(clock);
+    // Ticks follow the speed the game asks (decision 0819); clients run what arrives.
+    let mut pace = HostPace::new(flags.tick_us, micros(clock));
     // Since the host finished: when the slowest client last got further.
     let mut progress_at: Option<Micros> = None;
     let mut next_flush: Micros = 0;
@@ -487,7 +489,8 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
         t.socket_mut().set_now(now);
         host.poll(&mut t, now);
         let mut stepped = 0;
-        while host.next_tick() < end && now >= next_due && stepped < MAX_CATCH_UP {
+        pace.turn(now);
+        while host.next_tick() < end && pace.due(micros(clock), &sim.world) {
             if serve.is_none() {
                 rng.input(&cfg.actions, flags.input_change, &mut values);
                 if flags.streams {
@@ -535,12 +538,11 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                 }
                 snapshots += 1;
             }
-            next_due += flags.tick_us;
+            pace.stepped(&sim.world);
             stepped += 1;
         }
-        if stepped == MAX_CATCH_UP {
+        if pace.cut_short() {
             slow_wakes += 1;
-            next_due = next_due.max(now); // run slower than asked rather than burst forever
         }
         for (tick, bytes) in packer.take() {
             largest_snapshot = largest_snapshot.max(bytes.len());
@@ -578,6 +580,12 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                     // A goodbye and a time-out look the same here; the roster's leave follows.
                     gone += 1;
                     events.push(json!({"tick": host.next_tick(), "gone": slot}));
+                }
+                SessionEvent::Behind { slot, ticks } => {
+                    events.push(json!({"tick": host.next_tick(), "behind": slot, "ticks": ticks}));
+                }
+                SessionEvent::Caught { slot } => {
+                    events.push(json!({"tick": host.next_tick(), "caught": slot}));
                 }
                 _ => {}
             }
@@ -839,11 +847,12 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
                             cfg.build
                         )));
                     }
-                    return Err(Diagnostic::error(
-                        REFUSED,
-                        format!("the host refused this player: {reason}"),
-                    )
-                    .fix("enable the same mods, in the same order, as the host (settings key `mods`)")
+                    let d = Diagnostic::error(REFUSED, format!("the host refused this player: {reason}"));
+                    return Err(if reason == engine_net::lockstep::OTHER_CONTENT {
+                        d.fix("enable the same mods, in the same order, as the host (settings key `mods`)")
+                    } else {
+                        d
+                    }
                     .into());
                 }
                 SessionEvent::HostLost if done_at.is_none() => {
@@ -869,7 +878,9 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
                 client.set_local(&values);
                 apply_frame(&mut sim, &cfg, &f).map_err(|e| err(e.to_string()))?;
                 engine_input::keep_recording(&mut sim.world, false);
+                let at = Instant::now();
                 sim.step();
+                client.note_tick(at.elapsed().as_micros() as Micros);
                 if let Some(r) = recorder.as_mut() {
                     r.frame(f);
                 }

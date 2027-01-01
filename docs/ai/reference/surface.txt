@@ -3041,6 +3041,8 @@ op net_simulate in.desync_dir?: string | null
 op net_simulate in.desync_reports?: boolean | null
 op net_simulate in.drop_at?: integer | null
 op net_simulate in.drop_slot?: integer | null
+op net_simulate in.go_back_at?: integer | null
+op net_simulate in.go_back_to?: integer | null
 op net_simulate in.hash_interval?: integer | null
 op net_simulate in.host_drop_at?: integer | null
 op net_simulate in.host_plays?: boolean | null
@@ -3048,6 +3050,7 @@ op net_simulate in.input_change?: number | null
 op net_simulate in.input_delay?: integer | null
 op net_simulate in.late_join_at?: integer | null
 op net_simulate in.link?: LinkConditions | null
+op net_simulate in.max_lag_ticks?: integer | null
 op net_simulate in.max_rollback?: integer | null
 op net_simulate in.mode?: NetMode | null
 op net_simulate in.players?: integer | null
@@ -3056,6 +3059,8 @@ op net_simulate in.rejoin_at?: integer | null
 op net_simulate in.rejoin_grace_ms?: integer | null
 op net_simulate in.scene: string
 op net_simulate in.seed?: integer | null
+op net_simulate in.slow_slot?: integer | null
+op net_simulate in.slow_speed?: number | null
 op net_simulate in.snapshot_rate?: integer | null
 op net_simulate in.streams?: boolean | null
 op net_simulate in.ticks?: integer | null
@@ -3063,7 +3068,9 @@ op net_simulate in.watch_join_at?: integer | null
 op net_simulate in.watchers?: integer | null
 op net_simulate out.actions: array of string
 op net_simulate out.all_equal: boolean
+op net_simulate out.behind: array of array of any
 op net_simulate out.bundles: array of string
+op net_simulate out.caught: array of array of any
 op net_simulate out.desync_errors: array of string
 op net_simulate out.desync_reports: array of any
 op net_simulate out.desyncs: array of array of any
@@ -3074,9 +3081,11 @@ op net_simulate out.host_hash: string
 op net_simulate out.join_progress_gap_seconds: number | null
 op net_simulate out.join_seconds: number | null
 op net_simulate out.largest_datagram: integer
+op net_simulate out.lost: array of array of any
 op net_simulate out.migrations: array of array of any
 op net_simulate out.peers: array of PeerReport
 op net_simulate out.queue_drops: integer
+op net_simulate out.recordings_equal: boolean | null
 op net_simulate out.rejoined_slot: integer | null
 op net_simulate out.rollback: RollbackReport | null
 op net_simulate out.seconds: number

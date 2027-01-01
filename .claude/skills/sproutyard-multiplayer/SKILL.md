@@ -64,6 +64,6 @@ LAN: `engine_net::LanBeacon` (host), `engine_net::LanBrowser` (join page).
 
 - `desync.md`: desync reports (the first tick, component and field two peers differ in).
 - `platform.md`: achievements, stats, leaderboards, cloud saves and Steam setup.
-- `serve.md`: the dedicated server, its package target.
+- `serve.md`: the dedicated server, game speed, slow players.
 - `rollback.md`: rollback sessions and the duel example.
-- `migration.md`: the host leaves (the lowest slot takes over), a dropped player rejoins.
+- `migration.md`: the host leaves, a dropped player rejoins, all go back to a save.
