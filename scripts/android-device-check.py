@@ -44,6 +44,22 @@ def install(app, app_id):
         subprocess.run([*tool, "install-apks", f"--apks={apks}"], check=True, timeout=600)
 
 
+def settle():
+    """Waits out the work a boot or an install still causes. Started into it, the game was among
+    the apps Android killed for memory: an Android 16 emulator a minute after boot, at a load of
+    34."""
+    adb("shell", "am", "wait-for-broadcast-idle", check=False)
+    # The emulator has 2 cores. A slow runner may never get this quiet, so the wait ends anyway
+    # and the check says for itself what it saw.
+    deadline = time.monotonic() + 5 * 60
+    while True:
+        load = adb("shell", "cat", "/proc/loadavg", check=False).stdout.decode().split()
+        if (load and float(load[0]) < 4) or time.monotonic() > deadline:
+            break
+        time.sleep(5)
+    print("settled: load average", " ".join(load[:3]))
+
+
 def ask_check(app_id, ticks):
     """Leaves a request for a device check in the app's folder and clears the last one's files."""
     request = json.dumps({"ticks": ticks}).encode()
@@ -51,20 +67,50 @@ def ask_check(app_id, ticks):
 
 
 def starts_again(app_id, activity):
-    """True when the closed game starts and plays once more."""
+    """True when the closed game starts and plays once more, from a new process and then again
+    as soon as its activity is gone."""
+    # The first restart waits for the old process to end, so it does not depend on timing.
+    old = pid_of(app_id)
+    waiting = time.monotonic()
+    while old and pid_of(app_id) == old and time.monotonic() - waiting < 60:
+        time.sleep(0.2)
+    if old and pid_of(app_id) == old:
+        print("the closed game's process did not end")
+        return False
+    destroyed = destroys()
+    if not plays_once(app_id, activity, "second start"):
+        return False
+    # The second is a player reopening at once, while the closed game's process may still live
+    # (decision 1001). How close it comes depends on the device, so the log says which it was.
+    waiting = time.monotonic()
+    while destroys() == destroyed and time.monotonic() - waiting < 60:
+        time.sleep(0.05)
+    old = pid_of(app_id)
+    print("quick reopen: the closed game's process was", "still alive" if old else "already gone")
+    return plays_once(app_id, activity, "quick reopen")
+
+
+def destroys():
+    """How many times Android has destroyed the app's activity (its `onDestroy` has returned)."""
+    log = adb("logcat", "-d", "-b", "events", check=False).stdout.decode(errors="replace")
+    return sum("wm_on_destroy_called" in l and "NativeActivity" in l for l in log.splitlines())
+
+
+def plays_once(app_id, activity, what):
+    """Starts the game with a short check; True when it writes a good result."""
     ask_check(app_id, 30)
     adb("shell", "am", "start", "-n", activity)
     deadline = time.monotonic() + 5 * 60
     while time.monotonic() < deadline:
-        time.sleep(5)
+        time.sleep(1)
         result = app_file(app_id, "check-result.json")
         if result:
             return json.loads(result).get("ok") is True
         error = app_file(app_id, "error.txt")
         if error or crashed(app_id):
-            print("second start:", error)
+            print(f"{what}:", error)
             return False
-    print("second start: no result")
+    print(f"{what}: no result")
     return False
 
 
@@ -147,6 +193,7 @@ def check_device(log):
     app_id = manifest["android_id"]
     want_hash = json.loads(desktop.read_text())["state_hash"]
     install(package / manifest["binary"], app_id)
+    settle()
     page = adb("shell", "getconf", "PAGE_SIZE", check=False).stdout.decode().strip()
     sdk = adb("shell", "getprop", "ro.build.version.sdk", check=False).stdout.decode().strip()
     print(f"device: Android API {sdk}, memory pages of {page} bytes")
