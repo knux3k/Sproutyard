@@ -38,7 +38,7 @@ jobs:
         run: |
           set +e
           cargo mutants -p ${{ matrix.crate }} --no-shuffle --timeout-multiplier 3 --jobs 2 \
-            -f crates/engine-net/src/code_link.rs --features join-code --test-package engine-net,engine-relay \
+            -f crates/engine-net/src/code_link.rs --features join-code --test-package engine-net --test-package engine-relay -C=--lib -C=--test=join_code \
             --output mutants-out
           echo "exit=$?"
       - name: Summarise the survivors
