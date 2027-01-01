@@ -1909,6 +1909,7 @@ dependencies = [
  "engine-cells",
  "engine-core",
  "engine-editor",
+ "engine-fluid",
  "engine-gamepad",
  "engine-generate",
  "engine-host",

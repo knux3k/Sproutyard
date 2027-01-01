@@ -19,6 +19,7 @@ use crate::codec;
 use crate::grid::{CHUNK, WALL_UM};
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
+use engine_core::shared_text::SharedText;
 
 /// Fixed-point one for shares (16 fraction bits).
 const ONE: u64 = 1 << 16;
@@ -30,7 +31,7 @@ pub struct FluidAir {
     pub gases: Vec<String>,
     /// Saved state: one string per chunk of 32 x 32 cells that holds any gas,
     /// `"<chunk>:<base64>"` (per cell of the chunk the amount of each gas, LEB128).
-    pub chunks: Vec<String>,
+    pub chunks: Vec<SharedText>,
 }
 
 /// One gas's constants for a step.
@@ -54,7 +55,7 @@ pub(crate) struct Air {
     /// Per chunk: changed since its string was last written.
     pub dirty: Vec<bool>,
     /// Chunk strings as last written.
-    pub encoded: Vec<Option<String>>,
+    pub encoded: Vec<Option<SharedText>>,
     /// Scratch: per cell what goes through each face (+x, -x, +z, -z).
     out: Vec<[u64; 4]>,
 }
@@ -255,8 +256,8 @@ impl Air {
                 continue;
             }
             let text = self.encode(c);
-            if text != self.encoded[c] {
-                self.encoded[c] = text;
+            if text.as_deref() != self.encoded[c].as_deref() {
+                self.encoded[c] = text.map(SharedText::from);
                 changed = true;
             }
         }
@@ -264,12 +265,12 @@ impl Air {
     }
 
     /// The saved strings, chunk order.
-    pub fn strings(&self) -> Vec<String> {
+    pub fn strings(&self) -> Vec<SharedText> {
         self.encoded.iter().flatten().cloned().collect()
     }
 
     /// Reads chunk strings written by [`Air::encode`].
-    pub fn decode(&mut self, texts: &[String]) -> Result<(), String> {
+    pub fn decode(&mut self, texts: &[SharedText]) -> Result<(), String> {
         let ncx = self.nx.div_ceil(CHUNK);
         for text in texts {
             let (head, body) = text.split_once(':').ok_or("a gas chunk string has no `:`")?;

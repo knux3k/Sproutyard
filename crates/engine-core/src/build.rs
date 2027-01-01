@@ -8,6 +8,9 @@
 //! [`Sim::begin_restore`](crate::Sim::begin_restore)), keeps submitting frames, and runs no
 //! tick until [`Sim::poll_build`](crate::Sim::poll_build) has put the new world in place.
 //!
+//! The build also sets up the new world's schedule (decision 1005): each module's systems,
+//! their queries and the run order. Left to the world's first tick, that made it the longest.
+//!
 //! Two halves, as in C a worker that fills a struct and a main loop that swaps a pointer:
 //! - [`SceneBuild`]: everything the build reads, owned and `Send` (a shared registry and
 //!   module list, the new scene folder, the tick and random state, the scene text or the
@@ -35,7 +38,7 @@ use crate::error::Errors;
 use crate::module::{Modules, SimSnapshot};
 use crate::registry::Registry;
 use crate::rng::SimRng;
-use bevy_ecs::world::World;
+use crate::sim::NewWorld;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -120,7 +123,7 @@ pub struct SceneBuild {
 /// What a build gives back to the commit.
 pub(crate) enum Outcome {
     /// Boxed: a world is large and the outcome moves between threads.
-    Built(Box<World>),
+    Built(Box<NewWorld>),
     /// The scene file could not be read (the `error` of `scene_change_failed` as it was).
     ReadFailed(String),
     Failed(Errors),
@@ -129,7 +132,7 @@ pub(crate) enum Outcome {
     /// A world restored from a snapshot read on the build thread, with the snapshot's tick and
     /// scene folder, which the commit needs.
     Restored {
-        world: Box<World>,
+        world: Box<NewWorld>,
         tick: u64,
         dir: PathBuf,
     },
@@ -167,7 +170,8 @@ impl SceneBuild {
             Err(e) => return Outcome::ReadFailed(e.to_string()),
             Ok(text) => crate::sim::world_from(&parts, None, self.rng, self.clock, |world| {
                 crate::scene::load(text, None, &self.registry, world)
-            }),
+            })
+            .map(|world| NewWorld::new(&parts, world)),
         };
         self.outcome(built)
     }
@@ -205,7 +209,7 @@ impl SceneBuild {
         }
     }
 
-    fn outcome(&self, built: crate::error::Result<World>) -> Outcome {
+    fn outcome(&self, built: crate::error::Result<NewWorld>) -> Outcome {
         if self.cancel.load(Ordering::Relaxed) {
             return Outcome::Cancelled;
         }

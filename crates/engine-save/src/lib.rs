@@ -45,6 +45,7 @@ use bevy_reflect::Reflect;
 use engine_core::module::{Module, SceneDir};
 use engine_core::parts::{Part, PartFns, PartMigrate};
 use engine_core::scene::Scene;
+use engine_core::sim::module_bytes;
 use engine_core::{Diagnostic, Errors, Registry, Sim, SimSnapshot, StateCapture};
 use std::sync::Arc;
 
@@ -200,6 +201,7 @@ impl Pending {
             rng,
             modules,
         } = self.state;
+        let modules = module_bytes(modules);
         let mut scene = capture.into_scene(registry);
         check_values(registry, &scene)?;
         let parts = if registry.parts().is_empty() {

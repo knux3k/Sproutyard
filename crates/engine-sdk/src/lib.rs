@@ -292,6 +292,8 @@ supported! {
     // The simulation.
     "struct" engine_core::Sim => Sim;
     "struct" engine_core::SimSnapshot => SimSnapshot;
+    "enum" engine_core::SavedState => SavedState;
+    "struct" engine_core::shared_text::SharedText => SharedText;
     "struct" engine_core::Scene => Scene;
     "struct" engine_core::EventLog => EventLog;
     "struct" engine_core::EngineEvent => EngineEvent;
