@@ -478,7 +478,14 @@
     crowdPose: (crowd, row, pose) => h.crowd_pose(idOf(crowd), row, pose ? Number(pose.clip) : -1, Number(pose?.yaw_degrees ?? 0)),
     // A body (ANI-13): a byte per shape channel (null or undefined leaves it at the bake's own
     // value) and a stance 0 to 1.
-    bodySet: (index, channels, stance) => h.body_set(Number(index), (channels ?? []).map((v) => (v === null || v === undefined ? -1 : Number(v))), Number(stance ?? 0)),
+    bodySet: (index, channels, stance, legs) => h.body_set(Number(index), (channels ?? []).map((v) => (v === null || v === undefined ? -1 : Number(v))), Number(stance ?? 0), (legs ?? []).map(Number)),
+    // Parts of a full character (ANI-17): under a ray or nearest a point, and held off the body.
+    bodyPick: (entity, from, way, most) => {
+      const v = (a) => [a.x, a.y, a.z ?? 0].map(Number);
+      return parse(h.body_pick(idOf(entity), v(from), way ? v(way) : [], Number(most ?? 10))) ?? null;
+    },
+    bodyEase: (entity, parts) =>
+      h.body_ease(idOf(entity), (parts ?? []).map((p) => String(p.place)), (parts ?? []).flatMap((p) => [p.layer ?? 0, p.lift ?? 0, p.shift?.x ?? 0, p.shift?.y ?? 0, p.shift?.z ?? 0, p.mark ?? 0].map(Number))),
     // Who stands near whom (NAV-9): one list of rows per row asked.
     crowdNear: (crowd, rows, radius, max) => h.crowd_near(idOf(crowd), (rows ?? []).map(Number), Number(radius), Number(max)),
     crowdPace: (crowd, row, pace) => h.crowd_pace(idOf(crowd), row, pace),

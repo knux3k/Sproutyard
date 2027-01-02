@@ -50,6 +50,46 @@ pub struct CrowdFrame {
     /// The library its mid copies draw with instead (`CrowdMidParts`, decision 0993).
     pub mid_parts: Option<String>,
     pub copies: Vec<CrowdCopy>,
+    /// Its bodies up close (`BodyCharacter`, decision 0839): always near copies, each posed by
+    /// its own character.
+    pub characters: Vec<CharacterDraw>,
+}
+
+/// A full character drawn as a near copy of its crowd.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CharacterDraw {
+    /// The entity itself.
+    pub entity: u64,
+    pub world: glam::Mat4,
+    pub pose: std::sync::Arc<engine_core::spatial::Pose>,
+    pub character: engine_core::spatial::BodyCharacter,
+    /// Its parts held off it (decision 0840).
+    pub eased: Vec<engine_core::spatial::EasedPart>,
+}
+
+impl CharacterDraw {
+    /// Its look as a copy's. Where it stands is in its palette.
+    fn copy(&self) -> CrowdCopy {
+        let c = &self.character;
+        CrowdCopy {
+            tint: c.tint,
+            second: c.second,
+            patch: c.patch,
+            patch_place: c.patch_place,
+            hide: c.hide,
+            body: c.body,
+            ..CrowdCopy::default()
+        }
+    }
+}
+
+/// Gives each character to its crowd; those of a crowd that is not shown are dropped with it.
+pub(crate) fn place_characters(crowds: &mut [CrowdFrame], characters: Vec<CharacterDraw>) {
+    for c in characters {
+        if let Ok(i) = crowds.binary_search_by_key(&c.character.crowd.0, |f| f.entity) {
+            crowds[i].characters.push(c);
+        }
+    }
 }
 
 /// Collects every shown `CrowdDraw` in scene-id order, then runs the crowd hooks with the
@@ -113,6 +153,7 @@ pub(crate) fn extract(
             },
             // A scene's own list is short (large crowds come from hooks), so copying it is cheap.
             copies: draw.copies.clone(),
+            characters: Vec::new(),
         });
     }
     out.sort_by_key(|c| c.entity);
@@ -165,7 +206,7 @@ pub(crate) struct CrowdInstance {
     pub(super) up: [i16; 4],
     /// The look block, lanes: 0 the second colour as 8-bit red, green, blue and strength;
     /// 1 the fade (bits 0 to 7, 255 all shown), the patch number (8 to 15, 0 none) and its
-    /// place (16 to 23); 2 on meshes the model parts hidden (bit per part, the first 32), on
+    /// place (16 to 23), how strongly its edges shine (24 to 31, a held part, decision 0840); 2 on meshes the model parts hidden (bit per part, the first 32), on
     /// cards the parts the second colour takes; 3 on meshes a shaped copy's first palette entry
     /// plus one (0 not shaped, decision 0832), on cards the body index.
     pub(super) look: [u32; 4],
@@ -383,6 +424,98 @@ pub(super) struct GpuBake {
     pub(super) cards: Option<super::crowd_atlas::GpuCards>,
     /// The body section on the GPU (`anim_bake_body`), whose copies may be shaped.
     pub(super) body: Option<super::bodies::GpuBody>,
+    /// Per clip, the same clip at other stances ([`CrowdBake::stance_bands`]).
+    bands: Vec<Vec<(f32, u32)>>,
+    /// A clip of each baked cycle: standing, walking, running.
+    cycles: [Option<u32>; 3],
+    /// Per slot, the node of the model it follows.
+    slot_nodes: Vec<u32>,
+}
+
+impl GpuBake {
+    /// The legs its copies may step, when it was baked with them.
+    fn legs(&self) -> Option<&engine_assets::body_walk::BodyGait> {
+        self.bake.body.as_ref()?.gait.as_ref()
+    }
+
+    /// `copy` playing its clip at the two baked stances round its own (decision 0838), or `None`
+    /// when the clip has one stance only or the copy blends two clips already.
+    fn by_stance(&self, copy: &CrowdCopy, stance: f32) -> Option<CrowdCopy> {
+        if copy.blend > 0.0 {
+            return None;
+        }
+        let bands = self.bands.get(copy.clip as usize)?;
+        let (clip, blend_clip, blend) = engine_assets::crowd::stances_around(bands, stance)?;
+        Some(CrowdCopy {
+            clip,
+            blend_clip,
+            blend,
+            ..*copy
+        })
+    }
+
+    /// `copy` as a copy without a palette of its own shows it: a walking one plays the baked
+    /// cycle nearest to how it steps at the same place in the stride, any other its clip at the
+    /// nearest stance. `None`: as it is.
+    fn by_clip(&self, copy: &CrowdCopy, stance: f32) -> Option<CrowdCopy> {
+        let nearest = |clip: u32| {
+            self.bands
+                .get(clip as usize)?
+                .iter()
+                .min_by(|a, b| (a.0 - stance).abs().total_cmp(&(b.0 - stance).abs()))
+        };
+        if let Some(w) = copy.walk.as_ref().filter(|_| self.legs().is_some()) {
+            let rank = usize::from(w.froude > 0.003) + usize::from(w.froude > 0.9);
+            let &(_, clip) = nearest(self.cycles[rank]?)?;
+            return Some(CrowdCopy {
+                clip,
+                blend: 0.0,
+                phase: w.cycle,
+                speed: 0.0,
+                ..*copy
+            });
+        }
+        let &(_, clip) = nearest(copy.clip)?;
+        (clip != copy.clip).then_some(CrowdCopy { clip, ..*copy })
+    }
+}
+
+/// The stance of a copy with body `body`: the table's, or the bake's own.
+fn stance_of(
+    bake: &GpuBake,
+    table: Option<&std::sync::Arc<Vec<engine_core::spatial::Body>>>,
+    body: u32,
+) -> f32 {
+    match table.and_then(|t| t.get(body as usize)).filter(|_| body != 0) {
+        Some(b) => f32::from(b.stance) / 65535.0,
+        None => bake.legs().map_or(0.0, |g| g.stance),
+    }
+}
+
+/// How a copy that walks steps, as the shaping pass is told.
+fn walk_step(
+    copy: &CrowdCopy,
+    w: &engine_core::spatial::CrowdWalk,
+    weight: f32,
+    stance: f32,
+) -> engine_assets::body_walk::WalkStep {
+    let c = engine_core::gait::cycle_at(w.froude, weight);
+    engine_assets::body_walk::WalkStep {
+        cycle: w.cycle,
+        stride: w.stride,
+        spin: w.spin,
+        froude: w.froude,
+        duty: c.duty,
+        shift: c.shift,
+        lift: c.lift,
+        crouch: c.crouch,
+        bob: c.bob,
+        arms: w.arms,
+        stance,
+        slope: copy.slope(w.ground),
+        // The pass makes it from the body's own record.
+        plan: None,
+    }
 }
 
 /// The pipelines, built on the first frame that has a crowd.
@@ -417,6 +550,12 @@ struct CrowdCall {
 /// Every crowd's GPU data (a field of the `Renderer`).
 #[derive(Default)]
 pub(crate) struct Crowds {
+    /// This frame's characters (decision 0839): each one's first palette entry, over all crowds,
+    /// and the look and entry of those of the crowd being prepared. Kept for their room.
+    character_palettes: Vec<Option<u32>>,
+    near_characters: Vec<(CrowdCopy, u32, u32)>,
+    /// Part bytes of a character with parts held off it (scratch).
+    eased_row: Vec<u8>,
     bakes: BTreeMap<String, Result<GpuBake, String>>,
     pass: Option<CrowdPass>,
     /// The atlas and card pipelines (decision 0469), built when a bake's atlas is first drawn.
@@ -501,7 +640,12 @@ pub(super) fn reduced(_: &[u32], _: &[[f32; 3]], _: f32, _: f32, _: bool) -> Opt
 
 impl Crowds {
     /// Records the shaping pass for this frame's body copies (decision 0831).
-    pub(super) fn shape(&mut self, shared: &super::shared::Shared, encoder: &mut wgpu::CommandEncoder) {
+    pub(super) fn shape(
+        &mut self,
+        shared: &super::shared::Shared,
+        timer: Option<&crate::pass_timer::PassTimer>,
+        encoder: &mut wgpu::CommandEncoder,
+    ) {
         let bakes = &self.bakes;
         let lookup = |file: &str| {
             bakes
@@ -510,7 +654,7 @@ impl Crowds {
                 .and_then(|b| b.body.as_ref())
         };
         self.bodies
-            .dispatch(&shared.pipes, &shared.queue, lookup, encoder);
+            .dispatch(&shared.pipes, &shared.queue, lookup, timer, encoder);
     }
 
     /// Reads and uploads a bake and its reduced meshes (once per file); the error a bad file
@@ -627,6 +771,13 @@ impl Crowds {
             Ok(plan) => (Some(plan), None),
             Err(miss) => (None, Some(miss)),
         };
+        let joints = data.rig.skins.iter().flat_map(|s| &s.joints).map(|&j| j as u32);
+        let slot_nodes = joints.chain(bake.nodes.iter().copied()).collect();
+        let bands = bake.stance_bands();
+        let cycles = ["gait.stand@", "gait.walk@", "gait.run@"].map(|name| {
+            let i = bake.clips.iter().position(|c| c.name.starts_with(name))?;
+            Some(i as u32)
+        });
         // The GPU has it now; the clip table is all the frames need.
         bake.poses = Vec::new();
         if let Some(b) = bake.body.as_mut() {
@@ -644,6 +795,9 @@ impl Crowds {
             miss,
             cards: None,
             body,
+            bands,
+            cycles,
+            slot_nodes,
         })
     }
 }
@@ -1149,12 +1303,39 @@ pub(super) fn prepare(
     if frame.crowds.is_empty() {
         return;
     }
-    crowds
-        .bodies
-        .upload_records(&shared.device, &shared.queue, frame.bodies.as_ref());
+    let walkers = |c: &CrowdFrame| matches!(crowds.bakes.get(&c.bake), Some(Ok(b)) if b.legs().is_some());
+    if frame.bodies.is_some() || frame.crowds.iter().any(walkers) {
+        crowds
+            .bodies
+            .upload_records(&shared.device, &shared.queue, frame.bodies.as_ref());
+    }
+    // Full characters first: palette room that runs out is missed less far away.
+    let mut first_palettes = std::mem::take(&mut crowds.character_palettes);
+    first_palettes.clear();
+    for c in &frame.crowds {
+        let bake = crowds.bakes.get(&c.bake).and_then(|b| b.as_ref().ok());
+        first_palettes.extend(c.characters.iter().map(|ch| {
+            let bake = bake?;
+            let body = bake.bake.body.as_ref()?;
+            let record = super::bodies::character_record(body, &ch.character);
+            crowds
+                .bodies
+                .write_character(body, &bake.slot_nodes, &record, ch.world, &ch.pose.nodes)
+        }));
+    }
+    crowds.bodies.upload_characters(&shared.queue);
+    let mut palettes = first_palettes.iter();
     let table = frame.bodies.as_ref().map(|(_, list)| list);
     let eye = frame.eye_camera().map(|c| c.world.w_axis.truncate());
     for (ci, c) in frame.crowds.iter().enumerate() {
+        // Taken here, so a crowd skipped below leaves the next one its own.
+        crowds.near_characters.clear();
+        crowds.near_characters.extend(
+            (0u32..)
+                .zip(&c.characters)
+                .zip(&mut palettes)
+                .filter_map(|((i, ch), p)| Some((ch.copy(), (*p)?, i))),
+        );
         crowds.frame_bakes.push(c.bake.clone());
         let looks = crowds
             .looks
@@ -1200,6 +1381,8 @@ pub(super) fn prepare(
                 (3, Some(plan)) => crowds.built.extend(list.iter().map(|&(i, shown)| {
                     let copy = &c.copies[i as usize];
                     let look = look_lanes(copy, meaning, true);
+                    let flat = bake.by_clip(copy, stance_of(bake, table, copy.body));
+                    let copy = flat.as_ref().unwrap_or(copy);
                     card_instance(&crowds.clocks, plan, copy, frame.time_f64, shown, look)
                 })),
                 (3, None) => {}
@@ -1208,22 +1391,50 @@ pub(super) fn prepare(
                     let jobs_from = crowds.bodies.jobs.len() as u32;
                     for &(i, shown) in list {
                         let copy = &c.copies[i as usize];
-                        let mut inst = instance(&crowds.clocks, slots, copy, frame.time_f64, level, shown);
-                        inst.look = look_lanes(copy, meaning, false);
-                        // A copy with a body is shaped into palette entries of its own
-                        // (decision 0832); lane 3 then holds its first entry plus one.
-                        if let (Some(n), true) = (shaped, copy.body != 0)
+                        let look = look_lanes(copy, meaning, false);
+                        // A copy with a body, or one whose legs step, is shaped into palette
+                        // entries of its own (decisions 0832, 0838); lane 3 then holds its
+                        // first entry plus one.
+                        let walk = copy.walk.as_ref().zip(bake.legs());
+                        let stance = stance_of(bake, table, copy.body);
+                        if let Some(n) = shaped
+                            && (copy.body != 0 || walk.is_some())
                             && let Some(first) = crowds.bodies.take(table, copy.body, n)
                         {
+                            let both = bake.by_stance(copy, stance);
+                            let (at, l) = both.as_ref().map_or((copy, level), |b| (b, 0));
+                            let mut inst = instance(&crowds.clocks, slots, at, frame.time_f64, l, shown);
+                            inst.look = look;
                             inst.look[3] = first + 1;
                             let s = slots.max(1);
-                            crowds.bodies.jobs.push(super::bodies::Job {
+                            let job = super::bodies::Job {
                                 frames: inst.frames.map(|f| f / s),
                                 blends: [inst.motion[1], inst.motion[2], inst.motion[3], 0.0],
                                 body: [copy.body, first, 0, 0],
+                                ..Default::default()
+                            };
+                            crowds.bodies.jobs.push(match walk {
+                                Some((w, legs)) => job.walking(&walk_step(copy, w, legs.weight, stance)),
+                                None => job,
+                            });
+                            crowds.built.push(inst);
+                            continue;
+                        }
+                        let flat = bake.by_clip(copy, stance);
+                        let copy = flat.as_ref().unwrap_or(copy);
+                        let mut inst = instance(&crowds.clocks, slots, copy, frame.time_f64, level, shown);
+                        inst.look = look;
+                        crowds.built.push(inst);
+                    }
+                    if level == 0 {
+                        for (copy, first, _) in &crowds.near_characters {
+                            let mut look = look_lanes(copy, meaning, false);
+                            look[3] = first + 1;
+                            crowds.built.push(CrowdInstance {
+                                look,
+                                ..instance(&[], 0, copy, 0.0, 0, 255)
                             });
                         }
-                        crowds.built.push(inst);
                     }
                     let jobs_to = crowds.bodies.jobs.len() as u32;
                     if jobs_to > jobs_from {
@@ -1246,8 +1457,45 @@ pub(super) fn prepare(
             for (level, range) in ranges.iter().take(2).enumerate() {
                 let mid = mid.filter(|_| level == 1);
                 for k in range.clone() {
-                    let i = crowds.levels[level][(k - range.start) as usize].0;
-                    let body = c.copies[i as usize].body as usize;
+                    let k_here = (k - range.start) as usize;
+                    // A level's copies, then (near) the characters.
+                    let copy = match crowds.levels[level].get(k_here) {
+                        Some(&(i, _)) => &c.copies[i as usize],
+                        None => match crowds.near_characters.get(k_here - crowds.levels[level].len()) {
+                            Some((copy, first, i)) => {
+                                let ch = &c.characters[*i as usize];
+                                let row = bytes_of(parts, copy.body as usize);
+                                if level == 0 && !ch.eased.is_empty() {
+                                    crowds.eased_row.clear();
+                                    crowds.eased_row.extend_from_slice(row);
+                                    for part in &ch.eased {
+                                        let Some((m, by)) = ease(
+                                            lib,
+                                            &bake.bake,
+                                            &crowds.bodies,
+                                            *first,
+                                            part,
+                                            &mut crowds.eased_row,
+                                        ) else {
+                                            continue;
+                                        };
+                                        let mut held = crowds.built[k as usize];
+                                        for (at, d) in held.place.iter_mut().zip(by) {
+                                            *at += d;
+                                        }
+                                        held.look[1] |= ((part.mark * 255.0 + 0.5) as u32) << 24;
+                                        crowds.parts.add_mesh(crowds.built.len() as u32, m);
+                                        crowds.built.push(held);
+                                    }
+                                    crowds.parts.add(lib, 0, k, &crowds.eased_row, false, None);
+                                    continue;
+                                }
+                                copy
+                            }
+                            None => continue,
+                        },
+                    };
+                    let body = copy.body as usize;
                     let chosen = bytes_of(parts, body);
                     let named = bytes_of(mid_parts, body);
                     match mid {
@@ -1319,6 +1567,7 @@ pub(super) fn prepare(
         }
         write_part_uniforms(&shared.queue, bake, model);
     }
+    crowds.character_palettes = first_palettes;
     super::body_parts::write_args(&shared.device, &shared.queue, &mut crowds.parts.args);
     if !crowds.built.is_empty() {
         super::write_growable(
@@ -1434,6 +1683,29 @@ fn usable_library<'a>(
     let file = file?;
     let lib = libraries.get(file)?.as_ref().ok()?;
     (lib.bake == bake).then_some((file, lib))
+}
+
+/// Takes `part` out of a character's part bytes: its mesh, and how far from its place it is
+/// drawn, in the world. `first` is the character's first palette entry.
+fn ease(
+    lib: &super::body_parts::GpuLibrary,
+    bake: &engine_assets::crowd::CrowdBake,
+    bodies: &super::bodies::Bodies,
+    first: u32,
+    part: &engine_core::spatial::EasedPart,
+    row: &mut Vec<u8>,
+) -> Option<(u32, [f32; 3])> {
+    let i = lib.places.iter().position(|p| p.name == part.place)?;
+    let s = part.shift;
+    let still = part.lift == 0.0 && [s.x, s.y, s.z] == [0.0; 3];
+    let mesh = engine_assets::part_draw::take_out(&lib.places, row, i, part.layer as usize, still)?;
+    let way = lib.ways.get(mesh as usize)?;
+    let bind = bake.body.as_ref()?.slot_bind.get(way.slot as usize)?;
+    let out = way.out(&bodies.character_slot(first + u32::from(way.slot))?, bind);
+    Some((
+        mesh,
+        std::array::from_fn(|k| out[k] * part.lift + [s.x, s.y, s.z][k]),
+    ))
 }
 
 /// Body `body`'s bytes in `rows` (empty when it has none).

@@ -248,7 +248,10 @@ snapshot (animation runs on one thread); a stability mode.
 
 ## ANI-16 Generated movement for crowd bodies
 
-- Status (ANI-16): open
+- Status (ANI-16): done 2027-01-01, PR 679, level slice
+- Proof (ANI-16): `cargo test -p engine-anim --lib crowd` (legs 0.5 to 2 times, stances 0 to 1, level and sloped: planted feet move 0.35 mm a tick at most at a steady pace, while the gait changes up to 1.2 cm a tick upright and 2.6 cm on all fours, for about 20 ticks; ANI-15's full characters 0; a hand that follows the clip stays within 2 mm of its standing place at a walk); `-p engine-render --lib renderer::bodies` (GPU walk within 1 mm of the CPU's); `-p engine-nav --test crowd_walk` (rows step by the ground they cover, only with `CrowdGait` and a bake with legs, out of the hash); `--test animation walking` (`crowd-walk.png`, 500 knights); stability `crowd-walk`. CPU 500 rows +0.3 ms a tick, 5,000 rows +0.2 ms a tick and +0.3 ms a frame; one baked stance 247 KB; 0838; cloud Linux, lavapipe.
+- Changed (ANI-16): legs are stepped in the compute pass from a closed form instead of 45 baked bands; the upper-body mask became `CrowdGait.arms` and the clip on the bones no leg moves.
+- Unchecked (ANI-16): GPU time on hardware; a body with three pairs of legs; steps and stairs.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: ANI-13, ANI-15.
 - Decision numbers: 0838.
@@ -280,7 +283,10 @@ cost; their largest foot slide is stated against ANI-15's on the same body.
 
 ## ANI-17 The same body up close, with parts that can be touched
 
-- Status (ANI-17): open
+- Status (ANI-17): done 2027-01-01, PR 680, level slice
+- Proof (ANI-17): `cargo test -p engine-anim --test body` (copy to character over nine bodies: a vertex moves 0.14 mm at most at the swap, 1.3 mm in the time after; reach 0.01 mm, look 0.001 degrees on bodies at the ends of their channels; clips at two stances; a clip taking arms or body; 400 rays); `-p engine-anim --lib crowd` (pegs, a leg gone, a hop: characters slide 0, copies 0.49 mm a tick at a steady pace); `-p engine-agent --test body_character` (pictures of five bodies, 4 of 147,456 pixels apart at most; a held part; the operations and the script calls); `engine_budgets::body_character_budgets` (100 characters stepping, reaching and looking: 2.63 ms a tick, 0.17 over plain models; render CPU 1.20 ms, the same); 0839, 0840, 0846; cloud Linux, lavapipe.
+- Changed (ANI-17): the character is drawn as one more near copy of its crowd; the renderer's comparison is copy against character, not a stored picture; pegs and missing legs on copies come from the same plan as on characters, not from baked sets; a peg's knee bends (no stiff knee).
+- Unchecked (ANI-17): GPU time on hardware; picking by a hand in a headset.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: ANI-14, ANI-15.
 - Decision numbers: 0839, 0840, 0846.
@@ -306,15 +312,7 @@ shape, and the game lets a player hold a body, pick a part, ease it out and resh
    leg is not stepped; the footfall pattern is shared among the legs left, the body shifts
    over them and leans less into turns. A short leg keeps the body level by the hips and
    takes shorter contact while its pair takes longer (a limp). One leg left in its pair on
-   an upright body hops. The game writes leg states at the tick, from the record's cut and
-   variant, so the hashed gait state is the same on every machine. Crowd copies (ANI-16) get
-   baked band sets for a short or gone leg, made only for the cases a bake asks for (by
-   pair and kind, one side each): a copy with the case on the other side plays the set
-   mirrored, its left and right joints swapped and the turns reflected across the body's
-   middle plane while the compute pass reads them (no extra bytes, a few operations per
-   joint). Mirroring needs a skeleton whose rest pose is the same on both sides within a
-   stated tolerance and a left and right joint pairing (by a naming rule or listed in the
-   body file); the bake checks both. Bytes per set stated.
+   an upright body hops. The same for crowd copies (ANI-16).
 4. Parts by place (decision 0840): Rust `body_part_at(ray)`, operation `body_pick`, script
    `engine.bodyPick`: the place and variant under a ray or a point, from posed capsules per
    part and then its triangles. Per body up to 16 parts eased along their normal and marked

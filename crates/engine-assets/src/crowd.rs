@@ -130,6 +130,32 @@ impl CrowdBake {
         std::array::from_fn(|i| a[i] + (b[i] - a[i]) * k)
     }
 
+    /// Per clip, the clips that are the same one at other stances (`name@0`, `name@1`), by stance,
+    /// itself among them; empty for a clip without a stance in its name.
+    pub fn stance_bands(&self) -> Vec<Vec<(f32, u32)>> {
+        let parts = |name: &str| {
+            let (plain, at) = name.rsplit_once('@')?;
+            let at: f32 = at.parse().ok()?;
+            (0.0..=1.0).contains(&at).then(|| (plain.to_string(), at))
+        };
+        let named: Vec<Option<(String, f32)>> = self.clips.iter().map(|c| parts(&c.name)).collect();
+        named
+            .iter()
+            .map(|me| {
+                let Some((plain, _)) = me else {
+                    return Vec::new();
+                };
+                let mut list: Vec<(f32, u32)> = named
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, n)| n.as_ref().filter(|n| n.0 == *plain).map(|n| (n.1, i as u32)))
+                    .collect();
+                list.sort_by(|a, b| a.0.total_cmp(&b.0));
+                list
+            })
+            .collect()
+    }
+
     /// The bytes of the bake file.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(64 + self.poses.len() * 48);
@@ -345,6 +371,26 @@ pub struct CardAtlas {
     pub tilts: Vec<[f32; 3]>,
 }
 
+/// The two clips of `bands` (one clip's [`CrowdBake::stance_bands`]) around `stance`, and how far
+/// it is from the first to the second; `None` for a clip baked at one stance.
+pub fn stances_around(bands: &[(f32, u32)], stance: f32) -> Option<(u32, u32, f32)> {
+    if bands.len() < 2 {
+        return None;
+    }
+    let above = bands
+        .iter()
+        .position(|b| b.0 >= stance)
+        .unwrap_or(bands.len() - 1);
+    let (lo, hi) = (bands[above.saturating_sub(1)], bands[above]);
+    let span = hi.0 - lo.0;
+    let k = if span > 0.0 {
+        ((stance - lo.0) / span).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    Some((lo.1, hi.1, k))
+}
+
 impl CardAtlas {
     /// Frames over all clips.
     pub fn frames(&self) -> u32 {
@@ -462,7 +508,10 @@ pub fn card_atlas(bake: &CrowdBake, parts: &[crate::Part]) -> Result<CardAtlas, 
     // up axis at height `y` spans `y cos -+ rho sin` up the cell and `y sin -+ rho cos` toward
     // the camera. Far tighter than the card's whole cylinder: a sword's reach is not at the
     // feet.
-    let angles: Vec<(f32, f32)> = CARD_ELEVATIONS.iter().map(|d| d.to_radians().sin_cos()).collect();
+    let angles: Vec<(f32, f32)> = CARD_ELEVATIONS
+        .iter()
+        .map(|d| libm::sincosf(d.to_radians()))
+        .collect();
     let mut seen = vec![[f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY]; angles.len()];
     // Each part's first slot (a skin's first joint, or its rigid node's slot).
     let mut firsts = Vec::with_capacity(parts.len());

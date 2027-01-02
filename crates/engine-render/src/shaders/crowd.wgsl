@@ -50,7 +50,7 @@ struct CrowdIn {
     // The way the copy stands (decision 0763): xyz a unit vector, +Y on flat ground.
     @location(14) up: vec4<f32>,
     // The look block (decision 0824): x the second colour (8-bit rgb, strength in the top
-    // byte), y the fade (bits 0-7), patch (8-15, 0 none) and place (16-23), z the parts
+    // byte), y the fade (bits 0-7), patch (8-15, 0 none), place (16-23) and shine of its edges (24-31), z the parts
     // hidden, w on meshes a shaped copy's first palette entry plus one (decision 0832; 0: not
     // shaped), on cards the body index.
     @location(15) look: vec4<u32>,
@@ -244,7 +244,8 @@ fn crowd_vertex(in: VsIn, c: CrowdIn, s: CrowdSkin) -> VsOut {
     out.uv = in.uv;
     out.base_color = crowd_second(crowd_part.base_color, c) * vec4<f32>(c.tint.rgb, 1.0);
     out.params = crowd_part.params;
-    out.emissive = vec4<f32>(0.0);
+    // w: how much a held part is marked (decision 0840); no light is given off here.
+    out.emissive = vec4<f32>(0.0, 0.0, 0.0, f32(c.look.y >> 24u) / 255.0);
     out.color = in.color;
     // x, y: patch and place; z: the fade; w: how much is left beside its card.
     let fade = f32(c.look.y & 255u) / 255.0;
@@ -264,7 +265,13 @@ fn crowd_dither(px: vec2<f32>) -> f32 {
 // runs first so the discard leaves every derivative defined.
 @fragment
 fn fs_crowd(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    let color = lit_pixel(in, front, false);
+    var color = lit_pixel(in, front, false);
+    if (in.emissive.w > 0.0) {
+        // A marked part shines at its edges, and a little all over.
+        let facing = abs(dot(normalize(in.normal), normalize(view.eye.xyz - in.world_pos)));
+        let edge = 1.0 - clamp(facing, 0.0, 1.0);
+        color = vec4<f32>(color.rgb + in.emissive.w * (0.06 + 0.9 * edge * edge * edge), color.a);
+    }
     // The share kept: with no fade (z = 1) exactly today's test.
     let kept = in.value.w * in.value.z;
     if (kept < 1.0 && crowd_dither(in.clip.xy) >= kept) {

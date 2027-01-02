@@ -1430,6 +1430,127 @@ fn animation_ragdoll_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package ANI-17 (decisions 0839, 0840, 0846): 100 full characters of a crowd (`BodyCharacter`),
+/// each of its own shape and stance, stepping, with a hand on a point and the head looking at
+/// it. The tick against the same knights stepping and reaching as plain models; the render CPU
+/// of both eyes against the same knights as plain models. Measured on 4 cloud cores: 0.17 ms a
+/// tick over the 2.46 ms of the plain ones; 1.20 ms of render CPU either way.
+const BODY_100_EXTRA_MS: f64 = 0.6;
+const BODY_100_RENDER_MS: f64 = 0.5;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn body_character_budgets() {
+    let gpu = match engine_render::Gpu::headless() {
+        Ok(g) => g,
+        Err(e) if std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1") => {
+            eprintln!("skipping GPU budget: {e}");
+            return;
+        }
+        Err(e) => panic!("GPU required but unavailable: {e}"),
+    };
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let d = dir().join("bodies");
+    std::fs::create_dir_all(d.join("assets")).unwrap();
+    for f in ["knight.glb", "knight-walk.crowd"] {
+        std::fs::copy(repo.join("examples/assets").join(f), d.join("assets").join(f)).unwrap();
+    }
+    let v = |x: f32, y: f32, z: f32| json!({ "x": x, "y": y, "z": z });
+    let place = |t: Value| json!({ "translation": t, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": v(1.0, 1.0, 1.0) });
+    let white = json!({ "r": 1, "g": 1, "b": 1, "a": 1 });
+    let leg = |bones: [&str; 3], pair: u32, tag: &str| json!({ "bones": bones.map(|b| format!("{b}.{tag}")), "pair": pair, "side": if tag == "l" { -1.0 } else { 1.0 } });
+    let (arm, shank) = (["upperarm", "lowerarm", "hand"], ["upperleg", "lowerleg", "foot"]);
+    let legs = [
+        leg(arm, 0, "l"),
+        leg(arm, 0, "r"),
+        leg(shank, 1, "l"),
+        leg(shank, 1, "r"),
+    ];
+    let (mut tick_ms, mut frame_ms) = (Vec::new(), Vec::new());
+    for body in [false, true] {
+        let mut entities = vec![
+            json!({ "id": 1, "name": "camera", "components": {
+                "Camera": { "clear_color": white, "projection": { "Perspective": { "far": 300.0, "fov_y_degrees": 60.0, "near": 0.1 } } },
+                "Transform": place(v(0.0, 1.7, 0.0)) } }),
+            json!({ "id": 2, "name": "crowd", "components": { "CrowdDraw": { "bake": "assets/knight-walk.crowd",
+                "near": 12.0, "mid": 40.0, "far": 0.0, "shadows": false, "copies": [] } } }),
+        ];
+        for i in 0..100u32 {
+            let (x, z) = ((i % 10) as f32 - 4.5, -3.0 - (i / 10) as f32);
+            let point = v(x + 0.35, 0.95, z + 0.3);
+            let chain = |name: &str, kind: &str, bones: &[&str], most: f32| {
+                json!({ "name": name, "kind": kind, "bones": bones, "target": null, "point": point, "pole": null,
+                    "axis": v(0.0, 0.0, 1.0), "max_angle": most, "weight": 1.0, "iterations": 10, "probe": 0.4 })
+            };
+            let mut c = json!({
+                "Transform": place(v(x, 0.0, z)),
+                "Model": { "asset": "assets/knight.glb" },
+                "Animator": { "layers": [ { "clip": "Idle", "time": i as f32 * 0.01, "speed": 1, "looping": true, "weight": 1, "target_weight": 1, "fade": 0 } ] },
+                "AnimGait": { "legs": legs, "hips": "hips", "spine": "spine", "forward": v(0.0, 0.0, 1.0), "stance": 1.0, "weight": 0.4, "probe": 0.4 },
+                "AnimIk": { "hips": "", "chains": [
+                    chain("look", "Look", &["chest", "head"], 60.0),
+                    chain("hand", "Reach", &["upperarm.l", "lowerarm.l", "hand.l"], 180.0) ] } });
+            if body {
+                c["BodyCharacter"] = json!({ "crowd": 2, "shape": [{ "channel": "legs", "value": 0.5 + 0.015 * i as f32 }],
+                    "stance": (i % 5) as f32 / 4.0, "body": 0, "tint": white, "second": white, "patch": 0, "patch_place": 0, "hide": 0 });
+            }
+            entities.push(json!({ "id": 10 + i, "name": format!("knight {i}"), "components": c }));
+        }
+        let scene =
+            json!({ "format": "marionette.scene", "version": 1, "resources": {}, "entities": entities });
+        let path = d.join("bodies.scene.json");
+        std::fs::write(&path, scene.to_string()).unwrap();
+        let mut sim = engine_agent::engine::load_file(&path, "bodies", 1).unwrap();
+        let mut off = engine_render::Offscreen::new(&gpu, 64, 64, 1, d.clone());
+        let (mut ticks, mut frames) = (Vec::new(), Vec::new());
+        for _ in 0..140 {
+            let mut q = sim
+                .world
+                .query_filtered::<&mut engine_core::spatial::Transform, bevy_ecs::prelude::With<engine_core::spatial::Model>>();
+            for mut t in q.iter_mut(&mut sim.world) {
+                t.translation.z += 0.02;
+            }
+            let t = Instant::now();
+            sim.step();
+            ticks.push(t.elapsed().as_secs_f64() * 1000.0);
+        }
+        for _ in 0..22 {
+            sim.step();
+            let t = Instant::now();
+            let frame = engine_render::extract(&sim.world);
+            let extract = t.elapsed().as_secs_f64() * 1000.0;
+            off.render_eyes(&gpu, &frame, None, 2, 0.064).unwrap();
+            frames.push(extract + off.last_timing.record_ms);
+        }
+        let median = |v: &mut Vec<f64>, warm: usize| {
+            let mut v = v.split_off(warm);
+            v.sort_by(f64::total_cmp);
+            v[v.len() / 2]
+        };
+        tick_ms.push(median(&mut ticks, 20));
+        frame_ms.push(median(&mut frames, 2));
+    }
+    println!(
+        "tick: plain {:.3} ms, full characters {:.3} ms",
+        tick_ms[0], tick_ms[1]
+    );
+    println!(
+        "render CPU: plain {:.3} ms, full characters {:.3} ms",
+        frame_ms[0], frame_ms[1]
+    );
+    check(
+        "a shape and stance of its own over plain stepping, 100 knights, per tick",
+        (tick_ms[1] - tick_ms[0]).max(0.0),
+        BODY_100_EXTRA_MS,
+    );
+    check(
+        "100 full characters over plain models, render CPU, both eyes",
+        (frame_ms[1] - frame_ms[0]).max(0.0),
+        BODY_100_RENDER_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package ANI-8 (decision 0466): 10,000 knights drawn from the crowd bake, both eyes of a
 /// headset. The CPU writes one 76-byte instance per copy (52 when measured; 60 with ANI-11's up,
 /// 76 with ANI-12's look block) and records one draw per part and

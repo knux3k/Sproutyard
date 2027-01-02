@@ -2737,13 +2737,82 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "body_set",
         Function::new(
             ctx.clone(),
-            move |ctx: Ctx<'_>, index: f64, channels: Vec<f64>, stance: f64| -> rquickjs::Result<f64> {
+            move |ctx: Ctx<'_>,
+                  index: f64,
+                  channels: Vec<f64>,
+                  stance: f64,
+                  legs: Vec<f32>|
+                  -> rquickjs::Result<f64> {
                 try_world(&ctx, &b, |world, _| {
                     let body = body_of(&channels, stance)
+                        .and_then(|mut b| b.set_legs(&legs).map(|()| b))
                         .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
                     world
                         .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)
                         .set(index.max(0.0) as u32, body)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "body_pick",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>,
+                  id: f64,
+                  from: Vec<f32>,
+                  way: Vec<f32>,
+                  most: f32|
+                  -> rquickjs::Result<Option<String>> {
+                try_world(&ctx, &b, |world, br| {
+                    let Some(&e) = br.ids.get(&(id as u64)) else {
+                        return Err(throw(
+                            &ctx,
+                            format!("script.no_entity: entity {id} does not exist"),
+                        ));
+                    };
+                    // It poses the parts it may meet: a few thousand vertices.
+                    br.charge(Cost::CALL.saturating_mul(64));
+                    let found = match (vec3_of(&from), vec3_of(&way)) {
+                        (Some(f), Some(w)) => engine_anim::body_pick::body_part_at(world, e, f, w, most),
+                        (Some(f), None) => engine_anim::body_pick::body_part_near(world, e, f, most),
+                        _ => Err("a point has x, y and z".into()),
+                    };
+                    let found = found.map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
+                    Ok(found.map(|p| {
+                        let v = |v: engine_core::spatial::Vec3| serde_json::json!({ "x": v.x, "y": v.y, "z": v.z });
+                        serde_json::json!({
+                            "place": p.place, "layer": p.layer, "byte": p.byte, "variant": p.variant,
+                            "distance": p.distance, "point": v(p.point), "normal": v(p.normal),
+                        })
+                        .to_string()
+                    }))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "body_ease",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, id: f64, places: Vec<String>, numbers: Vec<f32>| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let parts = places.into_iter().zip(numbers.as_chunks::<6>().0.iter());
+                    let parts = parts.map(|(place, n)| engine_core::spatial::EasedPart {
+                        place,
+                        layer: n[0].max(0.0) as u32,
+                        lift: n[1],
+                        shift: engine_core::spatial::Vec3::new(n[2], n[3], n[4]),
+                        mark: n[5],
+                    });
+                    let parts = parts.collect();
+                    world
+                        .get_resource_or_insert_with(engine_core::spatial::EasedParts::default)
+                        .set(id as u64, parts)
                         .map(|()| 1.0)
                         .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
                 })
@@ -4947,6 +5016,13 @@ fn destroy_calls(world: &mut World, host: &mut ScriptHost, tick: u64, due: &[(u6
         script_error(world, stage, store, tick, Some(id), path, &message);
     }
     host.restart_if_stuck(world, tick);
+}
+
+fn vec3_of(v: &[f32]) -> Option<engine_core::spatial::Vec3> {
+    match v {
+        [x, y, z] => Some(engine_core::spatial::Vec3::new(*x, *y, *z)),
+        _ => None,
+    }
 }
 
 /// A body from a script's channel bytes (-1 leaves a channel unset) and stance 0 to 1.

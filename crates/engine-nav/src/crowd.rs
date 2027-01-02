@@ -46,6 +46,7 @@ use bevy_reflect::Reflect;
 use engine_core::active::Off;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, SceneRef, SimClock};
 use engine_core::cells::CellAccess;
+use engine_core::gait::{CrowdGaits, CrowdLegs, GaitClock};
 use engine_core::module::{
     BeforeExtract, CrowdAccess, CrowdFilter, CrowdRowLook, CrowdRowPose, CrowdRowView, CrowdTarget,
 };
@@ -337,6 +338,32 @@ struct CrowdRt {
     bodies: BTreeMap<u32, u32>,
     /// Rows that hold a pose (decision 0953), by row. Presentation, saved like the looks.
     poses: BTreeMap<u32, RowPose>,
+    /// Where each row is in its stride, when its draw entity has a `CrowdGait` (decision 0838);
+    /// empty while none has. Presentation and runtime: a loaded crowd starts its strides anew.
+    strides: Vec<RowStride>,
+    /// Rows told how to walk ([`set_row_walk`]). Presentation and runtime, like `bodies`.
+    walks: BTreeMap<u32, CrowdRowWalk>,
+}
+
+/// One row's stride clock and where the row stood when it was last moved on.
+#[derive(Clone, Copy, Debug, Default)]
+struct RowStride {
+    clock: GaitClock,
+    at: [f32; 3],
+    /// Runs: the row was drawn by a crowd with legs last tick.
+    on: bool,
+}
+
+/// How a row whose legs step is drawn beside its steps (decision 0838), see [`set_row_walk`].
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct CrowdRowWalk {
+    /// The clip on the bones its legs leave alone, such as one that carries something; `None`:
+    /// its kind's idle clip.
+    pub clip: Option<u32>,
+    /// How much its front pair of legs follows that clip, 0 to 1 (`CrowdWalk::arms`).
+    pub arms: f32,
+    /// Which way the ground under it faces, in the world; zero: flat.
+    pub ground: Vec3,
 }
 
 /// A row's pose as the crowd keeps it: `CrowdRowPose`, 8 bytes a row that has one.
@@ -922,6 +949,10 @@ fn crowd_tick(world: &mut World) {
     let entities = route::entity_points(world, &wanted);
     update_graphs(&nav, &mut cw, &changed, &specs, tick, &route_settings, &jobs);
 
+    let gaits = world
+        .get_resource::<CrowdGaits>()
+        .filter(|g| !g.0.is_empty())
+        .cloned(); // a few shared handles
     let mut log: Vec<(u64, &'static str, serde_json::Value)> = Vec::new();
     for (id, c) in &specs {
         let Some(rt) = cw.crowds.get_mut(id) else {
@@ -952,6 +983,7 @@ fn crowd_tick(world: &mut World) {
             &mut events,
         );
         step_near(s, rt, c, bands, world, &jobs, dt, tick, &mut events);
+        stride(s, rt, c, gaits.as_ref(), dt);
     }
     if cw.far.is_empty() {
         cw.far = far_groups(&cw, &nav);
@@ -1543,6 +1575,74 @@ fn step_near(
     }
 }
 
+/// How a row stands and moves, for drawing: its up (zero on flat surfaces: +Y), its speed and
+/// the way it goes in radians. On a round surface a row stands on the way out from its centre and
+/// walks in that tangent plane; flat ones stand on +Y (decision 0763).
+fn facing(s: &Surface, r: &Row) -> (Vec3, f32, f32) {
+    let v = qrot(s.rot, r.vel);
+    if s.grid.is_flat() {
+        let speed = (v[0] * v[0] + v[2] * v[2]).sqrt();
+        return (Vec3::default(), speed, v[0].atan2(v[2]));
+    }
+    let u = qrot(s.rot, r.pos);
+    let up = Vec3::new(u[0], u[1], u[2]);
+    let [fx, fz] = engine_core::spatial::up_frame(up);
+    let (along_x, along_z) = (dot(v, fx), dot(v, fz));
+    (
+        up,
+        (along_x * along_x + along_z * along_z).sqrt(),
+        along_x.atan2(along_z),
+    )
+}
+
+/// Moves on the strides of rows drawn with legs that step (decision 0838). Presentation: reads
+/// the rows, writes only their clocks.
+fn stride(s: &Surface, rt: &mut CrowdRt, c: &Crowd, gaits: Option<&CrowdGaits>, dt: f32) {
+    let legs: Vec<Option<&CrowdLegs>> = c
+        .kinds
+        .iter()
+        .map(|k| Some(&**gaits?.0.get(&k.draw?.0)?))
+        .collect();
+    if legs.iter().all(Option::is_none) {
+        rt.strides = Vec::new();
+        return;
+    }
+    rt.strides.resize(rt.rows.len(), RowStride::default());
+    for (i, (r, w)) in rt.rows.iter().zip(&mut rt.strides).enumerate() {
+        let drawn = !matches!(r.status, RowStatus::Free | RowStatus::Out);
+        let Some(legs) = legs.get(r.kind as usize).copied().flatten().filter(|_| drawn) else {
+            w.on = false;
+            continue;
+        };
+        let (_, speed, yaw) = facing(s, r);
+        let heading = (speed > 0.1).then_some(yaw);
+        if !w.on {
+            *w = RowStride {
+                clock: GaitClock {
+                    // Rows out of step: the golden ratio spreads them evenly.
+                    cycle: (i as f32 * 0.618_034).fract(),
+                    speed,
+                    turn: 0.0,
+                    yaw: heading.unwrap_or(0.0),
+                },
+                at: r.pos,
+                on: true,
+            };
+            continue;
+        }
+        // Rows the tick moves cover what they moved; far ones jump a pass at a time.
+        let ground = if r.band <= 1 {
+            len(sub(r.pos, w.at))
+        } else {
+            speed * dt
+        };
+        w.at = r.pos;
+        let body = rt.bodies.get(&(i as u32)).copied().unwrap_or(0);
+        w.clock
+            .advance(legs.of(body), legs.weight, 1.0, ground, heading, dt);
+    }
+}
+
 /// Adds the rows of every `CrowdSpawn` due this tick.
 fn spawn_rows(world: &mut World, nav: &NavWorld, cw: &mut CrowdWorld, tick: u64) {
     let mut spawners: Vec<(Entity, u64, CrowdSpawn)> = world
@@ -1687,6 +1787,7 @@ fn drop_lost_members(world: &mut World, cw: &mut CrowdWorld) {
                 rt.looks.remove(&(i as u32));
                 rt.bodies.remove(&(i as u32));
                 rt.poses.remove(&(i as u32));
+                rt.walks.remove(&(i as u32));
             }
         }
     }
@@ -2360,6 +2461,7 @@ pub fn remove_rows(
                 rt.looks.remove(&(i as u32));
                 rt.bodies.remove(&(i as u32));
                 rt.poses.remove(&(i as u32));
+                rt.walks.remove(&(i as u32));
                 n += 1;
             }
         }
@@ -2614,6 +2716,39 @@ pub fn set_row_pose(
             rt.poses.remove(&row);
         }
     }
+    Ok(())
+}
+
+/// Says how row `row` is drawn while its legs step (decision 0838): the clip on the rest of it,
+/// whether its arms follow that clip, and the slope it stands on; `None` takes it back. Drawing
+/// reads it each frame, the simulation never does; not saved.
+pub fn set_row_walk(
+    world: &mut World,
+    crowd: u64,
+    row: u32,
+    walk: Option<CrowdRowWalk>,
+) -> std::result::Result<(), String> {
+    if walk.is_some_and(|w| !(0.0..=1.0).contains(&w.arms)) {
+        return Err("arms must be 0 to 1".into());
+    }
+    let mut cw = world
+        .get_resource_mut::<CrowdWorld>()
+        .ok_or("the scene has no crowd")?;
+    let rt = cw
+        .crowds
+        .get_mut(&crowd)
+        .ok_or(format!("entity {crowd} has no Crowd"))?;
+    if rt
+        .rows
+        .get(row as usize)
+        .is_none_or(|r| r.status == RowStatus::Free)
+    {
+        return Err(format!("crowd {crowd} has no row {row}"));
+    }
+    match walk {
+        Some(w) => rt.walks.insert(row, w),
+        None => rt.walks.remove(&row),
+    };
     Ok(())
 }
 
@@ -3074,6 +3209,7 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
     let Some(mut q) = world.try_query::<(&SceneId, &Crowd)>() else {
         return;
     };
+    let gaits = world.get_resource::<CrowdGaits>();
     for (id, c) in q.iter(world) {
         let (Some(rt), Some(s)) = (cw.crowds.get(&id.0), nav.surfaces.get(&c.area.0)) else {
             continue;
@@ -3091,29 +3227,31 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
                 continue;
             };
             let p = s.to_world(r.pos);
-            let v = qrot(s.rot, r.vel);
-            // On a round surface a row stands on the way out from its centre and walks in
-            // that tangent plane; flat ones stand on +Y as before (decision 0763).
-            let (up, speed, yaw) = if s.grid.is_flat() {
-                let speed = (v[0] * v[0] + v[2] * v[2]).sqrt();
-                (Vec3::default(), speed, v[0].atan2(v[2]))
-            } else {
-                let u = qrot(s.rot, r.pos);
-                let up = Vec3::new(u[0], u[1], u[2]);
-                let [fx, fz] = engine_core::spatial::up_frame(up);
-                let (along_x, along_z) = (dot(v, fx), dot(v, fz));
-                (
-                    up,
-                    (along_x * along_x + along_z * along_z).sqrt(),
-                    along_x.atan2(along_z),
-                )
-            };
+            let (up, speed, yaw) = facing(s, r);
             let walking = speed > 0.1;
             let look = rt.looks.get(&(i as u32));
             let body = rt.bodies.get(&(i as u32)).copied().unwrap_or(0);
+            let pose = rt.poses.get(&(i as u32));
+            // Legs that step by themselves, where the draw entity's bake has them.
+            let walk = gaits
+                .and_then(|g| g.0.get(&draw))
+                .zip(rt.strides.get(i).filter(|w| w.on && pose.is_none()));
+            let told = rt
+                .walks
+                .get(&(i as u32))
+                .copied()
+                .unwrap_or_else(|| CrowdRowWalk {
+                    arms: walk.map_or(0.0, |(legs, _)| legs.arms_at(legs.of(body).stance)),
+                    ..CrowdRowWalk::default()
+                });
             // A posed row shows its clip at the clip's own speed, whatever its feet do.
-            let (clip, yaw_degrees, rate) = match rt.poses.get(&(i as u32)) {
+            let (clip, yaw_degrees, rate) = match pose {
                 Some(p) => (p.clip, p.yaw_degrees, 1.0),
+                None if walk.is_some() => (
+                    told.clip.unwrap_or(k.idle_clip),
+                    walk.map_or(0.0, |w| w.1.clock.yaw.to_degrees()),
+                    1.0,
+                ),
                 None if walking && k.speed > 0.0 => (k.walk_clip, yaw.to_degrees(), speed / k.speed),
                 None if walking => (k.walk_clip, yaw.to_degrees(), 1.0),
                 None => (k.idle_clip, 0.0, 1.0),
@@ -3136,6 +3274,10 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
                 patch_place: look.map_or(0, |l| u32::from(l.place)),
                 hide: look.map_or(0, |l| l.hide),
                 body,
+                walk: walk.map(|(legs, w)| engine_core::spatial::CrowdWalk {
+                    ground: told.ground,
+                    ..w.clock.walk(legs.of(body), legs.weight, 1.0, told.arms)
+                }),
                 ..CrowdCopy::default()
             });
         }

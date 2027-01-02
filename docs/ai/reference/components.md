@@ -74,6 +74,27 @@ Rust type: `engine_anim::gait::AnimGait`.
 | `stance` | number | yes | 0: every pair of legs carries the body; 1: only the back pair does. |
 | `weight` | number | yes | 0 to 1, how heavy the body moves: longer contact, lower hips, lower steps. |
 
+### `AnimGaitLegs`
+
+Put beside an [`AnimGait`] whose legs are not all whole (decision 0846): pegs and missing legs. The legs left share the steps evenly, the body moves over them and leans less; a leg beside a peg stays down longer (a limp); a body left with one leg that carries hops on it. Write it on the tick: how the body then stands is in the saved and hashed [`AnimGaitState`].
+
+Rust type: `engine_anim::gait::AnimGaitLegs`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `legs` | array of object {leg, length} | yes | Legs not listed are whole. |
+
+### `AnimGaitRelease`
+
+Put beside an [`AnimGait`] to give parts of the body back to the clip (decision 0839): a clip that lies down or flies, arms that hold or wave while the back legs step. Ease the numbers over a few tenths of a second and nothing jumps. Inverse kinematics still runs after it.
+
+Rust type: `engine_anim::gait::AnimGaitRelease`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `body` | number | yes | How much the clip has the whole body, 0 (the gait does) to 1. |
+| `pairs` | array of object {clip, pair} | yes | How much it has single pairs of legs; a pair not listed steps. |
+
 ### `AnimGaitState`
 
 Where an [`AnimGait`] is (decision 0837): written by the engine every tick.
@@ -204,6 +225,24 @@ Rust type: `engine_anim::blend::BlendSpaces`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `spaces` | array of object {name, points, rate, sync, target_x, target_y, x, y} | yes |  |
+
+### `BodyCharacter`
+
+Put on an entity with an `Animator` and a `Model` (the crowd's own model) to make it a body of a crowd up close (decision 0839): its bones take the shape before stepping and inverse kinematics, so legs, reaches and looks work on the stretched body, and it is drawn as a copy of `crowd` is, with its parts, looks and shadows, by its own pose. Saved and hashed: the shape moves the legs, so it is the character's own and never read from the [`BodyTable`].
+
+Rust type: `engine_core::spatial::BodyCharacter`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `body` | integer | yes | Index in the [`BodyTable`] of the body whose parts it wears (0: none). Looks only. |
+| `crowd` | integer | yes | The entity with the [`CrowdDraw`] it belongs to, whose bake was made with `channels`. |
+| `hide` | integer | yes |  |
+| `patch` | integer | yes |  |
+| `patch_place` | integer | yes |  |
+| `second` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `shape` | array of object {channel, value} | yes | Channels that are not at their neutral value. |
+| `stance` | number | yes | 0 all legs carry, 1 only the back pair: read in place of `AnimGait::stance`, and to choose between a clip's stances (`walk@0`, `walk@1`). |
+| `tint` | object {a, b, g, r} | yes | As the same fields of a [`CrowdCopy`]. |
 
 ### `Camera`
 
@@ -453,6 +492,16 @@ Rust type: `engine_core::spatial::CrowdFarMesh`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+
+### `CrowdGait`
+
+Put beside a [`CrowdDraw`] whose bake was made with `gait` (decision 0838): its navigation rows step their own legs, at the length and stance of each one's body, and play their idle clip on the rest. Copies that game code adds do the same with `CrowdCopy::walk`.
+
+Rust type: `engine_core::spatial::CrowdGait`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `arms` | number | yes | How much the front legs of an upright body, its arms, follow the clip, 0 (they swing with the stride) to 1. Less the more the front legs carry; `set_row_walk` overrides it by row. |
 
 ### `CrowdLooks`
 
