@@ -23,6 +23,7 @@ Commands and tests that prove each done part of the engine, one file per area in
 | Windowed play on real screens, present modes, gamepads (decisions 0170 to 0173) | [proofs/window.md](proofs/window.md) |
 | Game meshes, images and shaders (decisions 0180, 0181, 0184) | [proofs/game-meshes.md](proofs/game-meshes.md) |
 | Owner session OWN-1, hardware GPU pass | [proofs/hardware-gpu.md](proofs/hardware-gpu.md) |
+| Full test pass: runs, fixes, mutation sample | [proofs/test-pass.md](proofs/test-pass.md) |
 
 ## Adding a proof
 

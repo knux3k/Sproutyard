@@ -21,6 +21,11 @@ jobs:
       fail-fast: false
       matrix:
         crate: [engine-core, engine-save, engine-net, engine-input, engine-nav]
+        include:
+          # Without the feature the join code is not compiled and every mutant in it survives;
+          # part of what covers it is in engine-relay.
+          - crate: engine-net
+            args: --features join-code --test-package engine-net --test-package engine-relay
     steps:
       - uses: actions/checkout@v4
       - name: Install the mutation tool
@@ -30,6 +35,7 @@ jobs:
         run: |
           set +e
           cargo mutants -p ${{ matrix.crate }} --no-shuffle --timeout-multiplier 3 \
+            ${{ matrix.args }} \
             --output mutants-out
           echo "exit=$?"
       - name: Summarise the survivors

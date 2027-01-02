@@ -119,3 +119,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2027-01-01 | A load parses the scene once (1004). |  |
 | 2027-01-01 | Saves take less of the tick (1006): physics bytes are made on the save's thread and fluid text is shared. 4200 bodies: 4.8 to 1.1 ms. |  |
 | 2027-01-01 | The Android Back key helper is left out of web builds, which have no window code: `cargo clippy -p engine-web --target wasm32-unknown-unknown -- -D warnings` is clean again. |  |
+| 2027-01-01 | Full test pass recorded (proofs/test-pass.md): mutation sample of core, nav and net, tests for the real gaps, the weekly mutation run now compiles the join code. |  |

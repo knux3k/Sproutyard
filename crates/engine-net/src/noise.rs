@@ -389,4 +389,54 @@ mod tests {
         welcome[32] = 1;
         assert_eq!(i.finish(&welcome).err(), Some(Refused::WeakKey));
     }
+
+    /// The window against the plain rule: a counter is taken once, and only while it is
+    /// under `REPLAY_WINDOW` behind the highest one taken.
+    #[test]
+    fn the_replay_window_takes_each_counter_once_while_it_is_recent() {
+        let (mut a, mut b) = pair([7; 32], [7; 32]).unwrap();
+        let msgs: Vec<Vec<u8>> = (0..400)
+            .map(|_| {
+                let mut out = Vec::new();
+                // Nothing inside: the shortest datagram there is.
+                a.seal(b"h", &[], &mut out);
+                out
+            })
+            .collect();
+        let mut taken: Vec<u64> = Vec::new();
+        let mut open = |n: u64| {
+            let fresh = !taken.contains(&n) && taken.iter().all(|&t| t < n + REPLAY_WINDOW);
+            let got = b.open(b"h", &msgs[n as usize]);
+            assert_eq!(got.is_ok(), fresh, "counter {n} after {taken:?}");
+            if fresh {
+                taken.push(n);
+            }
+        };
+        // Out of order and twice over, then the two sides of the window's edge.
+        for n in [
+            0, 2, 1, 2, 0, 1, 5, 3, 5, 3, 4, 80, 17, 16, 17, 16, 79, 81, 18, 17,
+        ] {
+            open(n);
+        }
+        // A jump of exactly the window, of more than it, and a walk that mixes old and new.
+        for n in [145, 81, 82, 300, 145, 236, 237, 300] {
+            open(n);
+        }
+        for i in 0..600u64 {
+            open(300 + (i * 37) % 97);
+        }
+    }
+
+    /// The counter is the nonce: with one nonce for all, the same bytes would seal the same
+    /// way, and a datagram sent again under another counter would open.
+    #[test]
+    fn the_counter_is_the_nonce() {
+        let (mut a, mut b) = pair([7; 32], [7; 32]).unwrap();
+        let (mut first, mut second) = (Vec::new(), Vec::new());
+        a.seal(b"h", b"same", &mut first);
+        a.seal(b"h", b"same", &mut second);
+        assert_ne!(first[8..], second[8..]);
+        first[0] = 9;
+        assert_eq!(b.open(b"h", &first), Err(Refused::Tag));
+    }
 }
