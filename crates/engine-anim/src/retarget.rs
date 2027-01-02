@@ -321,7 +321,7 @@ pub fn retarget(src: &Rig, dst: &Rig, map: &Map, clip: &Clip, fps: f32, name: &s
                 );
                 let goal = add(map.dst_rest_feet[side], travel);
                 let foot = dg.rot(leg[2]);
-                crate::ik::reach(&mut dg, &mut dp, &leg, goal, None);
+                crate::ik::reach(&mut dg, &mut dp, &leg, goal, None, 1.0);
                 // The foot keeps the turn the clip gave it.
                 let lower = dg.rot(leg[1]);
                 dp.rotation[leg[2]] = qnorm(qmul(qconj(lower), foot));

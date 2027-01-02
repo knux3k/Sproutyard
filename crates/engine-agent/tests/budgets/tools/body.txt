@@ -2,5 +2,6 @@
 # 2026-12-24 ANI-13: `body_set` (the body table, decision 0832).
 # 2026-12-24 ANI-14: `body_set` takes a body's `parts` (decision 0834).
 # 2026-12-24 ANI-14: `body_set` checks `parts` against a `library`; bytes for cuts and worn layers (decision 0847).
-all 2500
-all_lean 2000
+# 2027-01-01 ANI-17: two new tools, `body_pick` and `body_ease` (decision 0840), and the `legs` of `body_set` (decision 0846).
+all 5500
+all_lean 4000

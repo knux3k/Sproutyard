@@ -21,6 +21,9 @@
 //! and turn), so the neutral value is exact: geometrically for scales (every step the same share
 //! of the value), linearly for swell and turn (whose ranges may hold 0 and negative values).
 //!
+//! A full character's legs step on these values inside the hashed tick (decision 0839), so the
+//! math here is `+ - * /`, `sqrt` and `libm` only.
+//!
 //! Ownership: [`BodyBake`] owns its tables; [`pose`] borrows it and a record and returns the
 //! palette (one matrix and one swell per slot) as a new `Vec` the caller owns.
 
@@ -112,7 +115,7 @@ impl ShapeChannel {
             return 255;
         }
         let share = if self.kind.geometric() {
-            (n / self.min).ln() / (self.max / self.min).ln()
+            libm::logf(n / self.min) / libm::logf(self.max / self.min)
         } else {
             (n - self.min) / (self.max - self.min)
         };
@@ -138,7 +141,7 @@ impl ShapeChannel {
             (n, self.max, f32::from(b - nb) / f32::from(255 - nb))
         };
         if self.kind.geometric() {
-            lo * (hi / lo).powf(k)
+            lo * libm::powf(hi / lo, k)
         } else {
             lo + (hi - lo) * k
         }
@@ -153,7 +156,7 @@ impl ShapeChannel {
             if hi == lo {
                 0.0
             } else if self.kind.geometric() {
-                (v / lo).ln() / (hi / lo).ln()
+                libm::logf(v / lo) / libm::logf(hi / lo)
             } else {
                 (v - lo) / (hi - lo)
             }
@@ -186,6 +189,8 @@ pub struct BodyBake {
     /// `frames * nodes` rows: rotation x, y, z, w, translation x, y, z, scale x, y, z, 0, 0.
     pub local: Vec<[f32; 12]>,
     pub channels: Vec<ShapeChannel>,
+    /// Legs that step by themselves (decision 0838), when baked with them.
+    pub gait: Option<crate::body_walk::BodyGait>,
 }
 
 /// One body: a byte per channel and a stance (decision 0832). A channel whose bit in `set` is
@@ -196,6 +201,8 @@ pub struct BodyRecord {
     pub channels: [u8; MAX_CHANNELS],
     /// 0 all legs carry, 65,535 only the back pair (read by the stepping packages).
     pub stance: u16,
+    /// Per leg: 0 whole, 1 to 99 a peg of that many percent, 255 gone (decision 0846).
+    pub legs: [u8; 8],
 }
 
 impl BodyRecord {
@@ -306,6 +313,9 @@ impl BodyBake {
         for row in &self.local {
             row.iter().for_each(|&v| f(out, v));
         }
+        if let Some(g) = &self.gait {
+            g.write(out);
+        }
     }
 
     /// Reads the section (after its tag) for a bake of `slots` slots and `frames` frames. Every
@@ -373,7 +383,28 @@ impl BodyBake {
             out.local.push(row);
         }
         out.check(slots, frames)?;
+        if r.left() > 0 {
+            out.gait = Some(crate::body_walk::BodyGait::read(r, &out)?);
+        }
         Ok(out)
+    }
+
+    /// The record of a body whose channels have `values` (by name, others neutral) and a stance
+    /// from 0 to 1. Names the bake lacks are left out.
+    pub fn record<'a>(&self, values: impl Iterator<Item = (&'a str, f32)>, stance: f32) -> BodyRecord {
+        let mut out = BodyRecord {
+            stance: (stance.clamp(0.0, 1.0) * 65535.0 + 0.5) as u16,
+            ..BodyRecord::default()
+        };
+        for (name, v) in values {
+            if let Some(i) = self.channels.iter().position(|c| c.name == name)
+                && i < MAX_CHANNELS
+            {
+                out.set |= 1 << i;
+                out.channels[i] = self.channels[i].byte(v);
+            }
+        }
+        out
     }
 
     /// Per node, its shape under `record`: own length, own girth, the girth axis (zero: both
@@ -428,11 +459,11 @@ impl Default for NodeShape {
     }
 }
 
-fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+pub(crate) fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn qmul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+pub fn qmul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
     [
         a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
         a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
@@ -441,12 +472,12 @@ fn qmul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
     ]
 }
 
-fn axis_angle(axis: [f32; 3], angle: f32) -> [f32; 4] {
+pub(crate) fn axis_angle(axis: [f32; 3], angle: f32) -> [f32; 4] {
     let l = dot(axis, axis).sqrt();
     if l <= 0.0 {
         return [0.0, 0.0, 0.0, 1.0];
     }
-    let (s, c) = (0.5 * angle).sin_cos();
+    let (s, c) = (libm::sinf(0.5 * angle), libm::cosf(0.5 * angle));
     [axis[0] / l * s, axis[1] / l * s, axis[2] / l * s, c]
 }
 
@@ -494,7 +525,7 @@ pub fn own_scale(node: &BodyNode, shape: &NodeShape) -> [f32; 16] {
     m
 }
 
-fn nlerp(a: [f32; 4], b: [f32; 4], k: f32) -> [f32; 4] {
+pub(crate) fn nlerp(a: [f32; 4], b: [f32; 4], k: f32) -> [f32; 4] {
     let s = if a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0.0 {
         -1.0
     } else {
@@ -539,25 +570,55 @@ pub fn local_at(
     ([r[0], r[1], r[2], r[3]], [r[4], r[5], r[6]], [r[7], r[8], r[9]])
 }
 
-/// The palette of one shaped copy: per slot its skin matrix (column-major) and its swell. The
-/// renderer's shaping pass computes the same (decision 0831); tests compare the two.
-pub fn pose(body: &BodyBake, frames: [u32; 4], k: [f32; 3], record: &BodyRecord) -> Vec<([f32; 16], f32)> {
-    let shapes = body.node_shapes(record);
-    let mut global: Vec<[f32; 16]> = Vec::with_capacity(body.nodes.len());
+/// Every node's local pose with its body's shape in it (rotation, offset from its parent,
+/// scale), parents first.
+pub(crate) struct ShapedLocal {
+    pub q: Vec<[f32; 4]>,
+    pub t: Vec<[f32; 3]>,
+    pub s: Vec<[f32; 3]>,
+}
+
+pub(crate) fn shaped_local(
+    body: &BodyBake,
+    frames: [u32; 4],
+    k: [f32; 3],
+    shapes: &[NodeShape],
+) -> ShapedLocal {
+    let n = body.nodes.len();
+    let mut out = ShapedLocal {
+        q: Vec::with_capacity(n),
+        t: Vec::with_capacity(n),
+        s: Vec::with_capacity(n),
+    };
     for (i, node) in body.nodes.iter().enumerate() {
         let (q, t, s) = local_at(body, i, frames, k);
         let sh = &shapes[i];
-        let q = qmul(q, sh.turn);
-        let s = s.map(|v| v * sh.size);
-        let m = match node.parent {
-            Some(p) => {
-                let t = shaped_offset(t, &body.nodes[p as usize], &shapes[p as usize]);
-                mul(&global[p as usize], &trs(t, q, s))
-            }
-            None => trs(t, q, s),
-        };
-        global.push(m);
+        out.q.push(qmul(q, sh.turn));
+        out.s.push(s.map(|v| v * sh.size));
+        out.t.push(match node.parent {
+            Some(p) => shaped_offset(t, &body.nodes[p as usize], &shapes[p as usize]),
+            None => t,
+        });
     }
+    out
+}
+
+/// Every node's place in the model of a shaped local pose, column-major.
+pub(crate) fn places(body: &BodyBake, local: &ShapedLocal) -> Vec<[f32; 16]> {
+    let mut global: Vec<[f32; 16]> = Vec::with_capacity(body.nodes.len());
+    for (i, node) in body.nodes.iter().enumerate() {
+        let m = trs(local.t[i], local.q[i], local.s[i]);
+        global.push(match node.parent {
+            Some(p) => mul(&global[p as usize], &m),
+            None => m,
+        });
+    }
+    global
+}
+
+/// The palette of a shaped local pose: per slot its skin matrix and its swell.
+pub(crate) fn palette(body: &BodyBake, local: &ShapedLocal, shapes: &[NodeShape]) -> Vec<([f32; 16], f32)> {
+    let global = places(body, local);
     body.slot_node
         .iter()
         .zip(&body.slot_bind)
@@ -567,6 +628,13 @@ pub fn pose(body: &BodyBake, frames: [u32; 4], k: [f32; 3], record: &BodyRecord)
             (mul(&mul(&global[n], &own), bind), shapes[n].swell)
         })
         .collect()
+}
+
+/// The palette of one shaped copy: per slot its skin matrix (column-major) and its swell. The
+/// renderer's shaping pass computes the same (decision 0831); tests compare the two.
+pub fn pose(body: &BodyBake, frames: [u32; 4], k: [f32; 3], record: &BodyRecord) -> Vec<([f32; 16], f32)> {
+    let shapes = body.node_shapes(record);
+    palette(body, &shaped_local(body, frames, k, &shapes), &shapes)
 }
 
 #[cfg(test)]
@@ -637,6 +705,7 @@ mod tests {
                 trs([0.0, -2.0, 0.0], [0.0, 0.0, 0.0, 1.0], [1.0; 3]),
             ],
             local: vec![rest(0.0), rest(1.0), rest(1.0)],
+            gait: None,
             channels: vec![
                 ShapeChannel {
                     name: "upper".into(),

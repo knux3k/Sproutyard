@@ -1,0 +1,230 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.68,
+            "r": 0.55
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 40.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 18.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 5.0,
+            "z": 34.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.96,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.5,
+            "y": -1.0,
+            "z": -0.6
+          },
+          "illuminance": 1.1
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.26,
+            "g": 0.42,
+            "r": 0.33
+          },
+          "metallic": 0.0,
+          "roughness": 1.0
+        },
+        "Model": {
+          "asset": "primitive:plane"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 400.0,
+            "y": 1.0,
+            "z": 400.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "NavArea": {
+          "cell": 1.0,
+          "clearance": 0.5,
+          "max_grade": 1.0,
+          "size": {
+            "x": 64.0,
+            "y": 4.0,
+            "z": 64.0
+          },
+          "step_height": 0.5
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "area"
+    },
+    {
+      "components": {
+        "CrowdDraw": {
+          "bake": "assets/knight-walk.crowd",
+          "copies": [],
+          "far": 0.0,
+          "mid": 40.0,
+          "near": 15.0,
+          "shadows": true
+        },
+        "CrowdGait": {
+          "arms": 1.0
+        },
+        "CrowdLooks": {
+          "hide_parts": [
+            "1H_Sword_Offhand",
+            "Badge_Shield",
+            "Rectangle_Shield",
+            "Round_Shield",
+            "Spike_Shield",
+            "1H_Sword",
+            "2H_Sword"
+          ],
+          "patch_count": 0,
+          "patches": "",
+          "places": [],
+          "second_parts": [
+            "Knight_Body",
+            "Knight_LegLeft",
+            "Knight_LegRight",
+            "Knight_ArmLeft",
+            "Knight_ArmRight"
+          ]
+        }
+      },
+      "id": 11,
+      "name": "draw"
+    },
+    {
+      "components": {
+        "Crowd": {
+          "area": 10,
+          "arrive_distance": 1.0,
+          "capacity": 500,
+          "goals": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            }
+          ],
+          "kinds": [
+            {
+              "draw": 11,
+              "idle_clip": 0,
+              "name": "walker",
+              "radius": 0.35,
+              "speed": 0.7,
+              "walk_clip": 0
+            }
+          ],
+          "state": []
+        },
+        "Script": {
+          "path": "scripts/crowd-walk.ts"
+        }
+      },
+      "id": 12,
+      "name": "walkers"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 0.7,
+        "r": 0.6
+      },
+      "intensity": 0.4
+    }
+  },
+  "version": 1
+}

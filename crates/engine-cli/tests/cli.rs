@@ -178,6 +178,7 @@ fn every_example_is_valid_and_canonical() {
         "hand-poses",
         "timeline-intro",
         "knight-crowd",
+        "crowd-walk",
         "levels/level1",
         "levels/level2",
         "levels/hud",

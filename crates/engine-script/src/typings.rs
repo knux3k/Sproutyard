@@ -119,6 +119,31 @@ interface RayHit {
    *  cell (layer, column, row from the top). */
   tile?: { layer: number; x: number; y: number };
 }
+/** A part of a full character, as `engine.bodyPick` found it. */
+interface BodyPart {
+  /** Its place in the crowd's part library, and the layer there: 0 the body's own, 1 worn
+   *  under, 2 worn over. */
+  place: string;
+  layer: number;
+  /** The byte the body has there (`bodyParts`) and that variant's name (0: its surface). */
+  byte: number;
+  variant: string;
+  /** Metres along the ray, or from the point. */
+  distance: number;
+  point: Vec3;
+  normal: Vec3;
+}
+/** A part `engine.bodyEase` holds off its body. */
+interface HeldPart {
+  place: string;
+  layer?: number;
+  /** Metres out of the body (a sleeve: along the limb). */
+  lift?: number;
+  /** Metres from there in the world: where a hand has it. */
+  shift?: Vec3;
+  /** How strongly its edges shine, 0 to 1. */
+  mark?: number;
+}
 /** Options of `engine.debug.*`. */
 interface DebugOptions {
   color?: [number, number, number, number?];
@@ -608,8 +633,17 @@ declare const engine: {
   /** Sets body `index` (1 to 65,535) of the body table (ANI-13): one byte (0 to 255) per shape
    *  channel of the bake that draws it, in the bake's channel order (`null` leaves a channel at
    *  the bake's own value), and a stance from 0 (all legs carry) to 1 (only the back pair).
-   *  `anim_bake_body` lists what each byte means. Presentation only. Returns 1. */
-  bodySet(index: number, channels: (number | null)[], stance?: number): number;
+   *  `legs` is the length of each leg of the bake's `gait` in its order: 1 whole, 0 gone, between
+   *  them a peg (ANI-17); the legs left share the steps. `anim_bake_body` lists what each byte
+   *  means. Presentation only. Returns 1. */
+  bodySet(index: number, channels: (number | null)[], stance?: number, legs?: number[]): number;
+  /** The part of a full character (an entity with a `BodyCharacter`, ANI-17) that a ray from
+   *  `from` along `way` meets first within `most` metres (10), or without `way` the part nearest
+   *  `from`; null when there is none. Reads what is drawn: parts, shape, pose, held parts. */
+  bodyPick(entity: Entity | number, from: Vec3, way?: Vec3 | null, most?: number): BodyPart | null;
+  /** Holds these parts (at most 16) of a full character off its body, and puts back all others.
+   *  What lies under them shows. Looks only: call it as often as a hand moves. Returns 1. */
+  bodyEase(entity: Entity | number, parts: HeldPart[]): number;
   /** Who stands near whom (NAV-9): for each of `rows` (at most 4,096), up to `max` (at most
    *  256) rows of the crowd within `radius` metres, straight through space, nearest first, the
    *  lower row first at equal distance. The row itself, empty slots and taken-out rows are left

@@ -1266,6 +1266,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "crowd-walk",
+      "description": "Crowd copies that step their own legs: 500 CC0 knights with legs of half to twice the length and stances from all fours to upright walk, trot, run and stand across a field, near, mid and as cards.",
+      "kind": "render",
+      "scene": "examples/crowd-walk.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "kit-locomotion",
       "description": "Kit locomotion: a capsule character controller whose knight walks, runs, jumps, falls and lands through the kit's animation graph, scripted input.",
       "kind": "sim",
