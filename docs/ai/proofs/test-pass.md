@@ -39,6 +39,10 @@ caught, 3 missed, 8 unviable. Two of the three change a counter that is never re
 third (one nonce for every datagram) was a real gap and now has a test. The weekly workflow
 now passes the feature and those tests.
 
+`code_link.rs`, measured the same way, gave 254 mutants: 115 caught, 121 missed, 17 unviable,
+1 timeout. Most misses are in its timers and in the handling of relay and peer messages, and
+are not triaged.
+
 Tests added for what was really untested: the colour filter, the flash-rate check, image and
 mesh validation, half-float rounding, 2D occluders (#676), flat-grid clamping, octile costs and
 the replay window and nonce of encrypted sessions. In the functions re-run afterwards, what is left
@@ -48,5 +52,4 @@ behaves the same as the real code, so no test can catch it. Most other misses ar
 
 - Anything that needs a person: listening, a worn headset, a real agent client, two real
   networks, a store client, real phones and other GPUs.
-- `code_link.rs` with the feature on: not measured yet.
 - The rest of the mutants, including `engine-save` and `engine-input`.
