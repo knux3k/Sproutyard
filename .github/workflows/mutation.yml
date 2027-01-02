@@ -21,6 +21,9 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7]
     env:
       CARGO_PROFILE_TEST_OPT_LEVEL: "2"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@v4
       - name: Install the mutation tool
@@ -43,6 +46,7 @@ jobs:
           echo "exit=$?"
           d=mutants-out/mutants.out
           echo "caught $(wc -l < $d/caught.txt), missed $(wc -l < $d/missed.txt), timeout $(wc -l < $d/timeout.txt), unviable $(wc -l < $d/unviable.txt)"
+          echo WHY; grep -h -E "^error|No space left|SIGKILL|SIGSEGV|signal:" $d/log/*.log | cut -c1-300 | sort | uniq -c | head -30; df -h .
           echo CAUGHT; cat $d/caught.txt; echo MISSED; cat $d/missed.txt
       - uses: actions/upload-artifact@v4
         if: always()
