@@ -40,7 +40,7 @@ plays one.
 
 ### Android
 
-An Android package (decisions 0592, 0593) holds `<game>.apk`, licenses, credits, README and
+An Android package (decisions 0592, 0593, 1001) holds `<game>.apk`, licenses, credits, README and
 `game.package.json` (plus `android_id`, `abis`, `min_sdk`, `target_sdk`, `debug_signed`). The
 APK has no Java code: `NativeActivity` loads `lib/<abi>/libengine_android.so` (crate
 `engine-android`), which unpacks `assets/` (manifest, `game.pack`, icon, splash) into the app's
@@ -55,6 +55,12 @@ Signed with the debug key (and debuggable) unless `SPROUTYARD_ANDROID_KEYSTORE`,
 entry scene headless (hash equal to the desktop's) and then in the window, sent home and back,
 writing `files/check-result.json`. The skill page `android.md` of `sproutyard-package-game`
 has the `adb` commands.
+
+A closed game's process ends half a second later. Reopened within that time, the new start ends
+the old process at once and counts on Android to start the game again in a new one (decision
+1001).
+Known fault: in versions up to 0.9.1, and wherever Android does not start it again, that one
+reopen shows nothing and the next works.
 
 ### Google Play
 

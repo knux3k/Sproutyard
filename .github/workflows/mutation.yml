@@ -1,13 +1,9 @@
 name: Mutation run
 
-# Weekly: change the pure crates one small piece at a time and see whether any test notices
-# (decision 0644). A mutant no test kills is a place where a wrong engine would still pass.
-# The tool is installed here only; it is never part of the build. The run reports, it never
-# turns red for survivors: the report is the product. Heavy, so it is never a pull request gate.
+# Temporary, on a throwaway branch: re-run the surviving networking mutants against the
+# network tests of the other crates.
 
 on:
-  schedule:
-    - cron: "17 3 * * 0"
   workflow_dispatch:
 
 permissions:
@@ -15,46 +11,42 @@ permissions:
 
 jobs:
   mutants:
-    name: mutants (${{ matrix.crate }} ${{ matrix.shard }})
+    name: mutants (triage ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      # Two runners at most, so pull requests and main do not queue behind this.
-      max-parallel: 2
+      max-parallel: 4
       matrix:
-        include:
-          - { crate: engine-net, shard: 0/1 }
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     env:
-      # Optimised tests, with debug assertions and overflow checks kept: the slow suites then
-      # finish soon enough to sample these crates at all.
       CARGO_PROFILE_TEST_OPT_LEVEL: "2"
     steps:
       - uses: actions/checkout@v4
       - name: Install the mutation tool
         run: cargo install cargo-mutants --locked --version 27.1.0
-      - name: Mutate ${{ matrix.crate }}
+      - name: Mutate
         shell: bash
         run: |
           set +e
-          cargo mutants -p ${{ matrix.crate }} --no-shuffle --jobs 2 \
-            -f crates/engine-net/src/code_link.rs --features join-code --test-package engine-net --test-package engine-relay -C=--lib -C=--test=join_code --baseline=skip --timeout 300 \
-            --output mutants-out
+          mapfile -t l < .github/triage-mutants.txt
+          a=(); for x in "${l[@]}"; do a+=(-F "$x"); done
+          for f in code_link lockstep session rollback rollback_sim desync; do
+            a+=(-f "crates/engine-net/src/$f.rs")
+          done
+          cargo mutants -p engine-net --no-shuffle --shard ${{ matrix.shard }}/8 \
+            --features join-code "${a[@]}" \
+            --test-package engine-cli --test-package engine-agent --test-package engine-relay \
+            -C=--test=netplay_e2e -C=--test=rollback_play -C=--test=serve_by_code \
+            -C=--test=serve_e2e -C=--test=replication_fields -C=--test=hostile -C=--test=join_code \
+            --baseline=skip --timeout 900 --output mutants-out
           echo "exit=$?"
-      - name: Summarise the survivors
-        if: always()
-        shell: bash
-        run: |
           d=mutants-out/mutants.out
-          {
-            echo "### Mutants: ${{ matrix.crate }}"
-            echo "caught $(wc -l < $d/caught.txt), missed $(wc -l < $d/missed.txt), timeout $(wc -l < $d/timeout.txt), unviable $(wc -l < $d/unviable.txt)"
-            echo '```'; head -c 6000 $d/missed.txt; echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
           echo "caught $(wc -l < $d/caught.txt), missed $(wc -l < $d/missed.txt), timeout $(wc -l < $d/timeout.txt), unviable $(wc -l < $d/unviable.txt)"
+          echo CAUGHT; cat $d/caught.txt; echo MISSED; cat $d/missed.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mutants-${{ strategy.job-index }}
+          name: mutants-${{ matrix.shard }}
           path: mutants-out/mutants.out
           retention-days: 30

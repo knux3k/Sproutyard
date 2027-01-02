@@ -36,6 +36,7 @@ const SCREENS: [(f32, f32); 2] = [(1280.0, 720.0), (3840.0, 2160.0)];
 /// `tests/fixtures/lints/`.
 pub mod codes {
     pub const CAMERA_NONE: &str = "camera.none";
+    pub const CROWD_GAIT_NO_LEGS: &str = "crowd.gait_no_legs";
     pub const CROWD_PARTS_UNUSABLE: &str = "crowd.parts_unusable";
     pub const CAMERA_SEES_NOTHING: &str = "camera.sees_nothing";
     pub const FILE_MISSING: &str = "file.missing";
@@ -57,6 +58,7 @@ pub mod codes {
 pub const CODES: &[&str] = &[
     codes::CAMERA_NONE,
     codes::CAMERA_SEES_NOTHING,
+    codes::CROWD_GAIT_NO_LEGS,
     codes::CROWD_PARTS_UNUSABLE,
     codes::FILE_MISSING,
     codes::INPUT_UNBOUND_ACTION,
@@ -93,6 +95,7 @@ pub fn lint(scene: &Scene, dir: Option<&Path>) -> Vec<Diagnostic> {
         missing_files(&w, &files, &mut out);
         model_no_meshes(&w, &files, &mut out);
         crowd_parts(&w, &mut out);
+        crowd_gait(&w, &mut out);
         unbound_actions(&w, &files, &mut out);
         find_shared_name(&w, &files, &mut out);
     }
@@ -1168,82 +1171,134 @@ fn model_no_meshes(w: &World, _files: &Files, out: &mut Out) {
 /// Largest part library read by the lint (a bounded read, as every lint file read is).
 const PARTS_BYTES: u64 = 64 << 20;
 
-/// A part library (`CrowdParts`, decisions 0833, 0847) that cannot draw on its crowd: missing,
-/// not a library, made for another bake, or holding a part skinned past the bake's joints
-/// (the bake was made again after the library, so the parts no longer meet the surface).
+/// A part library (`CrowdParts`, `CrowdMidParts`; decisions 0833, 0847, 0993) that cannot draw
+/// on its crowd: missing, not a library, made for another bake, holding a part skinned past the
+/// bake's joints (the bake was made again after the library, so the parts no longer meet the
+/// surface), or a middle library whose places do not hold the full one's.
 fn crowd_parts(w: &World, out: &mut Out) {
-    use std::io::Read;
     for i in w.on().take(FILE_LIMIT) {
-        let Some(library) = w
-            .get(i, "CrowdParts")
-            .and_then(|m| m.get("library"))
-            .and_then(Value::as_str)
-        else {
-            continue;
-        };
-        let Some(path) = w.file(library) else {
-            continue;
-        };
         let bake = w
             .get(i, "CrowdDraw")
             .and_then(|d| d.get("bake"))
             .and_then(Value::as_str)
             .unwrap_or("");
-        let problem = (|| -> Result<(), String> {
-            let mut bytes = Vec::new();
-            std::fs::File::open(&path)
-                .and_then(|f| f.take(PARTS_BYTES).read_to_end(&mut bytes))
-                .map_err(|e| format!("part library `{library}` cannot be read: {e}"))?;
-            let lib = engine_assets::parts::PartLibrary::from_bytes(&bytes)
-                .map_err(|e| format!("`{library}` is not a part library: {e}"))?;
-            // The library names its bake from its own folder, the crowd from the scene's.
-            let made_for = match library.rsplit_once('/') {
-                Some((d, _)) if !d.is_empty() => format!("{d}/{}", lib.bake),
-                _ => lib.bake.clone(),
-            };
-            if made_for != bake {
-                return Err(format!(
-                    "part library `{library}` was made for `{made_for}`, but its crowd draws `{bake}`"
-                ));
+        let full = part_library(w, i, "CrowdParts", bake);
+        let mid = part_library(w, i, "CrowdMidParts", bake);
+        let both = match (&full, &mid) {
+            (Some(Ok((_, full))), Some(Ok((file, mid)))) => engine_assets::part_mid::homes(full, mid)
+                .err()
+                .map(|e| format!("`{file}` cannot stand for the full library at mid: {e}")),
+            (None, Some(_)) if w.get(i, "CrowdParts").is_none() => {
+                Some("CrowdMidParts draws nothing without CrowdParts beside it".to_string())
             }
-            let Some(dir) = w.dir else { return Ok(()) };
-            let crowd = engine_assets::crowd::load_crowd_bake(bake, dir)?;
-            if crowd.body.is_none() {
-                return Err(format!(
-                    "`{bake}` has no body section, so `{library}` cannot draw on it"
-                ));
-            }
-            for p in &lib.places {
-                let all = p.variants.iter().chain(&p.worn[0]).chain(&p.worn[1]);
-                for v in all {
-                    if let Some(j) = v
-                        .mesh
-                        .joints
-                        .iter()
-                        .flatten()
-                        .find(|&&j| u32::from(j) >= crowd.joints)
-                    {
-                        return Err(format!(
-                            "part `{}/{}` of `{library}` is skinned to joint slot {j}, but `{bake}` has {}",
-                            p.name, v.name, crowd.joints
-                        ));
-                    }
-                }
-            }
-            Ok(())
-        })();
-        if let Err(message) = problem {
+            _ => None,
+        };
+        let problems = [
+            ("CrowdParts", full.and_then(Result::err)),
+            ("CrowdMidParts", mid.and_then(Result::err).or(both)),
+        ];
+        for (component, problem) in problems {
+            let Some(message) = problem else { continue };
             out.push(warn(
                 codes::CROWD_PARTS_UNUSABLE,
                 w,
                 i,
-                "CrowdParts",
-                "components/CrowdParts/library",
+                component,
+                &format!("components/{component}/library"),
                 message,
                 "make the library again with anim_bake_parts for the crowd's bake",
             ));
         }
     }
+}
+
+/// A `CrowdGait` (decision 0838) that makes nothing step: no `CrowdDraw` beside it, or a bake
+/// made without `gait`.
+fn crowd_gait(w: &World, out: &mut Out) {
+    for i in w.on().take(FILE_LIMIT) {
+        if w.get(i, "CrowdGait").is_none() {
+            continue;
+        }
+        let bake = w
+            .get(i, "CrowdDraw")
+            .and_then(|d| d.get("bake"))
+            .and_then(Value::as_str);
+        let message = match (bake, w.dir) {
+            (None, _) => "CrowdGait does nothing without CrowdDraw beside it".to_string(),
+            // A missing file is another lint's to say.
+            (Some(bake), Some(dir)) if w.file(bake).is_some() => {
+                match engine_assets::crowd::load_crowd_bake(bake, dir) {
+                    Ok(b) if b.body.as_ref().is_none_or(|b| b.gait.is_none()) => {
+                        format!("`{bake}` lists no legs, so its copies play clips and do not step")
+                    }
+                    _ => continue,
+                }
+            }
+            _ => continue,
+        };
+        out.push(warn(
+            codes::CROWD_GAIT_NO_LEGS,
+            w,
+            i,
+            "CrowdGait",
+            "components/CrowdGait",
+            message,
+            "bake the crowd again with anim_bake_crowd's gait, or remove CrowdGait",
+        ));
+    }
+}
+
+/// The library `component` of entity `i` names, read and checked against `bake`; `None` when
+/// there is no such component or its file is missing (another lint says so).
+fn part_library<'a>(
+    w: &'a World,
+    i: usize,
+    component: &str,
+    bake: &str,
+) -> Option<Result<(&'a str, engine_assets::parts::PartLibrary), String>> {
+    use std::io::Read;
+    let library = w.get(i, component)?.get("library")?.as_str()?;
+    let path = w.file(library)?;
+    let read = || {
+        let mut bytes = Vec::new();
+        std::fs::File::open(&path)
+            .and_then(|f| f.take(PARTS_BYTES).read_to_end(&mut bytes))
+            .map_err(|e| format!("part library `{library}` cannot be read: {e}"))?;
+        let lib = engine_assets::parts::PartLibrary::from_bytes(&bytes)
+            .map_err(|e| format!("`{library}` is not a part library: {e}"))?;
+        // The library names its bake from its own folder, the crowd from the scene's.
+        let made_for = match library.rsplit_once('/') {
+            Some((d, _)) if !d.is_empty() => format!("{d}/{}", lib.bake),
+            _ => lib.bake.clone(),
+        };
+        if made_for != bake {
+            return Err(format!(
+                "part library `{library}` was made for `{made_for}`, but its crowd draws `{bake}`"
+            ));
+        }
+        let Some(dir) = w.dir else {
+            return Ok((library, lib));
+        };
+        let crowd = engine_assets::crowd::load_crowd_bake(bake, dir)?;
+        if crowd.body.is_none() {
+            return Err(format!(
+                "`{bake}` has no body section, so `{library}` cannot draw on it"
+            ));
+        }
+        for p in &lib.places {
+            for v in p.variants.iter().chain(&p.worn[0]).chain(&p.worn[1]) {
+                let mut joints = v.mesh.joints.iter().flatten();
+                if let Some(j) = joints.find(|&&j| u32::from(j) >= crowd.joints) {
+                    return Err(format!(
+                        "part `{}/{}` of `{library}` is skinned to joint slot {j}, but `{bake}` has {}",
+                        p.name, v.name, crowd.joints
+                    ));
+                }
+            }
+        }
+        Ok((library, lib))
+    };
+    Some(read())
 }
 
 /// Actions set by the scene itself (buttons) rather than by the action map.

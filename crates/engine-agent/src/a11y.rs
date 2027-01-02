@@ -225,12 +225,19 @@ fn check(agent: &mut Agent, input: CheckInput) -> Result<CheckOutput, Errors> {
             let mut lums = Vec::with_capacity(input.run_ticks as usize);
             for _ in 0..input.run_ticks {
                 sim.run(1);
-                let (lum, _, _) =
-                    with_kept(agent, sim, scene, (RUN_SIZE, 1), &mut kept, |gpu, off, frame| {
+                let (lum, _, _) = with_kept(
+                    agent,
+                    sim,
+                    scene,
+                    None,
+                    (RUN_SIZE, 1),
+                    &mut kept,
+                    |gpu, off, frame| {
                         off.render(gpu, &frame, None)?;
                         off.read_pixels(gpu)
-                    })
-                    .map_err(|e| e.with_file(scene))?;
+                    },
+                )
+                .map_err(|e| e.with_file(scene))?;
                 lums.push(mean_luminance(&lum));
             }
             checked.frames = lums.len();

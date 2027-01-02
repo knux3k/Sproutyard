@@ -347,6 +347,8 @@ pub const RUST_SURFACE: &[(&str, &str)] = &[
     ("Kind", "enum"),
     ("Sim", "struct"),
     ("SimSnapshot", "struct"),
+    ("SavedState", "enum"),
+    ("SharedText", "struct"),
     ("Scene", "struct"),
     ("EventLog", "struct"),
     ("EngineEvent", "struct"),

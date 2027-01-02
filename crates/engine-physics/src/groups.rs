@@ -33,6 +33,7 @@ use engine_core::frame::{CellFrame, CellPoint, CellPosition, FrameAnchor};
 use engine_core::spatial::{Transform, Vec3};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Cells a group's first anchor may move from the group's origin (on any axis) before the
 /// group's world is built again around it. With cells of 1 km and a load radius of 2 km a
@@ -142,8 +143,8 @@ fn empty(world: &mut World, step: &StepInput, track: &mut BodyTracking) -> Optio
     let mode = world.get_resource::<PhysicsSettings>()?.mode;
     let none = BTreeMap::new();
     Some(match mode {
-        PhysicsMode::Dim3 => Physics::D3(Box::new(dims::d3::build(world, &none, &step.dir, track).ok()?)),
-        PhysicsMode::Dim2 => Physics::D2(Box::new(dims::d2::build(world, &none, &step.dir, track).ok()?)),
+        PhysicsMode::Dim3 => Physics::D3(Arc::new(dims::d3::build(world, &none, &step.dir, track).ok()?)),
+        PhysicsMode::Dim2 => Physics::D2(Arc::new(dims::d2::build(world, &none, &step.dir, track).ok()?)),
     })
 }
 
@@ -397,28 +398,51 @@ fn out_of_frame(
     }
 }
 
-/// Snapshot bytes of the groups: the main group's key and origin, the far groups (origin and
-/// world each, length-prefixed), and the written places.
-pub(crate) fn save(groups: &PhysicsGroups) -> Option<Vec<u8>> {
-    #[derive(Serialize)]
-    struct Head<'a> {
-        main: Option<(u64, [i32; 3])>,
-        written: &'a BTreeMap<u64, Written>,
-        far: Vec<(u64, [i32; 3], Vec<u8>)>,
-    }
-    let mut far = Vec::with_capacity(groups.far.len());
-    for (key, g) in &groups.far {
-        far.push((*key, g.origin, crate::physics_bytes(&g.physics)?));
-    }
-    postcard::to_allocvec(&Head {
-        main: groups.main,
-        written: &groups.written,
-        far,
-    })
-    .ok()
+/// What a snapshot keeps of the groups, taken on the tick's thread: references to the far
+/// worlds and a copy of the written places (a few words a body).
+pub(crate) struct Saved {
+    main: Option<(u64, [i32; 3])>,
+    written: BTreeMap<u64, Written>,
+    far: Vec<(u64, [i32; 3], Physics)>,
 }
 
-/// Reads [`save`]'s bytes.
+impl Saved {
+    pub(crate) fn of(g: &PhysicsGroups) -> Self {
+        Self {
+            main: g.main,
+            // The next step replaces the map, so the save needs its own.
+            written: g.written.clone(),
+            far: g
+                .far
+                .iter()
+                .map(|(key, f)| (*key, f.origin, f.physics.clone())) // a reference each
+                .collect(),
+        }
+    }
+
+    /// Snapshot bytes: the main group's key and origin, the written places, and the far
+    /// groups (origin and world each, length-prefixed).
+    pub(crate) fn bytes(&self) -> Option<Vec<u8>> {
+        #[derive(Serialize)]
+        struct Head<'a> {
+            main: Option<(u64, [i32; 3])>,
+            written: &'a BTreeMap<u64, Written>,
+            far: Vec<(u64, [i32; 3], Vec<u8>)>,
+        }
+        let mut far = Vec::with_capacity(self.far.len());
+        for (key, origin, physics) in &self.far {
+            far.push((*key, *origin, crate::physics_bytes(physics)?));
+        }
+        postcard::to_allocvec(&Head {
+            main: self.main,
+            written: &self.written,
+            far,
+        })
+        .ok()
+    }
+}
+
+/// Reads [`Saved::bytes`].
 pub(crate) fn load(bytes: &[u8]) -> Result<PhysicsGroups, postcard::Error> {
     #[derive(Deserialize)]
     struct Head {

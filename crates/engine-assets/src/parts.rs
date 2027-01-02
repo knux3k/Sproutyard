@@ -18,8 +18,16 @@ use crate::MeshData;
 pub const MAX_PLACES: usize = 512;
 /// Most variants of one place.
 pub const MAX_VARIANTS: usize = 255;
-/// The variant name of a cap: closes its place with no part.
+/// The variant name of a cap: closes its place with no part. A place with several caps adds an
+/// ending to it, as `none_a` ([`is_cap`]).
 pub const CAP: &str = "none";
+
+/// Whether variant `name` is a cap: `none`, or `none_` and anything. A cap draws at mid
+/// whatever its size, since the surface in its stead would show the limb it ends.
+pub fn is_cap(name: &str) -> bool {
+    name.strip_prefix(CAP)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('_'))
+}
 /// A body's byte for a place that draws nothing: a limb cut off above it, a chain the body
 /// lacks (decision 0847). Worn parts over it are not drawn either.
 pub const NOTHING: u8 = 255;
@@ -297,7 +305,7 @@ pub struct Sources {
 }
 
 /// The slot that carries most of `mesh`'s weight.
-fn main_joint(mesh: &MeshData) -> Option<u16> {
+pub(crate) fn main_joint(mesh: &MeshData) -> Option<u16> {
     let mut sums: Vec<(u16, f32)> = Vec::new();
     for (js, ws) in mesh.joints.iter().zip(&mesh.weights) {
         for (&j, &w) in js.iter().zip(ws) {
@@ -618,8 +626,10 @@ impl PartLibrary {
             let cap = p
                 .variants
                 .iter()
-                .position(|v| v.name == CAP)
-                .map_or(String::new(), |k| format!(" (its `{CAP}` is variant {})", k + 1));
+                .position(|v| is_cap(&v.name))
+                .map_or(String::new(), |k| {
+                    format!(" (its `{}` is variant {})", p.variants[k].name, k + 1)
+                });
             return Err(format!(
                 "place `{}` shows its surface but `{}` past it draws nothing: give `{}` a cap{cap}",
                 p.name, self.places[q].name, p.name
@@ -903,6 +913,12 @@ mod tests {
             }
         }
         m
+    }
+
+    #[test]
+    fn a_cap_may_carry_an_ending() {
+        let caps = ["none", "none_a_1", "nonesuch", "a_none", ""].map(is_cap);
+        assert_eq!(caps, [true, true, false, false, false]);
     }
 
     #[test]

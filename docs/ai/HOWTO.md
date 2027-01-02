@@ -24,6 +24,8 @@ Run `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings` and `cargo te
    left only in a `Stage` counts as a game's and runs after the engine's sets. Order every
    system inside its set, so `crates/engine-cli/tests/schedule_order.rs` keeps the order.
 3. If it keeps state outside components, implement `Module::save` and `Module::load`.
+   A module with much state can also give `Module::save_later` the work that makes the bytes, for
+   the save's thread to do (decision 1006).
 4. Add a test that runs a scene twice with the same seed and compares `Sim::state_hash`.
 
 ## Add an operation

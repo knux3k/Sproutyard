@@ -55,7 +55,9 @@ mod worldquads;
 
 pub use camera_views::CameraViews;
 pub use debug_view::DebugView;
-pub use extract::{EnvironmentData, FrameData, ProbeData, View, extract, extract_at, extract_blended};
+pub use extract::{
+    EnvironmentData, FrameData, ProbeData, View, extract, extract_at, extract_blended, extract_for,
+};
 pub use gpu::{FrameTiming, Gpu, GpuObjects, Offscreen};
 pub use pace::{MotionHistory, Pacer};
 pub use problems::{MOST_TOLD, Problems};

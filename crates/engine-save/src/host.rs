@@ -38,6 +38,10 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+/// A slot read and migrated for a load: the snapshot, its parsed scene and what the load
+/// will have done.
+type ReadSlot = Result<(engine_core::SimSnapshot, engine_core::scene::Scene, Loaded), Errors>;
+
 /// Event kind that asks for a load.
 pub const LOAD_REQUEST: &str = "load_request";
 /// Event recorded when a load worked.
@@ -476,7 +480,7 @@ impl SaveHost {
             return self.begin_load(sim, slot);
         }
         let (slot_name, asked, read) = self.read_slot(sim, slot);
-        let result = read.and_then(|(snap, loaded)| sim.restore(&snap).map(|()| loaded));
+        let result = read.and_then(|(snap, scene, loaded)| sim.restore_parsed(&snap, scene).map(|()| loaded));
         self.answer(sim, slot_name, asked, result)
     }
 
@@ -494,10 +498,10 @@ impl SaveHost {
         let name = slot_name.clone(); // the build thread's copy of a short name
         let loaded = Arc::new(std::sync::Mutex::new(None));
         let found = Arc::clone(&loaded); // the build thread's half
-        sim.begin_restore_read(Box::new(move || {
-            let (snap, l) = plan.read(&store, &name)?;
+        sim.begin_restore_parsed(Box::new(move || {
+            let (snap, scene, l) = plan.read_parsed(&store, &name)?;
             *found.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(l);
-            Ok(snap)
+            Ok((snap, Some(scene)))
         }));
         self.holding = Some(HeldLoad {
             slot: slot_name,
@@ -538,13 +542,9 @@ impl SaveHost {
 
     /// The slot a load asks for (`None`: the newest that would load), the tick that asked,
     /// and the slot's snapshot read and migrated for `sim`, which is unchanged.
-    fn read_slot(
-        &mut self,
-        sim: &mut Sim,
-        slot: Option<&str>,
-    ) -> (String, u64, Result<(engine_core::SimSnapshot, Loaded), Errors>) {
+    fn read_slot(&mut self, sim: &mut Sim, slot: Option<&str>) -> (String, u64, ReadSlot) {
         let (name, asked, picked) = self.pick_slot(sim, slot);
-        let read = picked.and_then(|()| crate::read_for_load(sim, self.writer.store(), &name));
+        let read = picked.and_then(|()| crate::RestoreFor::of(sim).read_parsed(self.writer.store(), &name));
         (name, asked, read)
     }
 

@@ -272,6 +272,11 @@ component AnimGait.spine: string
 component AnimGait.stance: number
 component AnimGait.weight: number
 component AnimGait: fields
+component AnimGaitLegs.legs: array of object {leg, length}
+component AnimGaitLegs: fields
+component AnimGaitRelease.body: number
+component AnimGaitRelease.pairs: array of object {clip, pair}
+component AnimGaitRelease: fields
 component AnimGaitState.accel: number
 component AnimGaitState.feet: array of object {at, down, planted, swing}
 component AnimGaitState.gait: "Stand" | "Walk" | "Trot" | "Run"
@@ -307,6 +312,16 @@ component AudioSource.volume: number
 component AudioSource: fields
 component BlendSpaces.spaces: array of object {name, points, rate, sync, target_x, target_y, x, y}
 component BlendSpaces: fields
+component BodyCharacter.body: integer
+component BodyCharacter.crowd: integer
+component BodyCharacter.hide: integer
+component BodyCharacter.patch: integer
+component BodyCharacter.patch_place: integer
+component BodyCharacter.second: object {a, b, g, r}
+component BodyCharacter.shape: array of object {channel, value}
+component BodyCharacter.stance: number
+component BodyCharacter.tint: object {a, b, g, r}
+component BodyCharacter: fields
 component Camera.clear_color: object {a, b, g, r}
 component Camera.projection: {Perspective: object {far, fov_y_degrees, near}} | {Orthographic: object {far, height, near}}
 component Camera: fields
@@ -388,6 +403,8 @@ component CrowdDraw.near: number
 component CrowdDraw.shadows: boolean
 component CrowdDraw: fields
 component CrowdFarMesh: fields
+component CrowdGait.arms: number
+component CrowdGait: fields
 component CrowdLooks.hide_parts: array of string
 component CrowdLooks.patch_count: integer
 component CrowdLooks.patches: string
@@ -397,6 +414,8 @@ component CrowdLooks: fields
 component CrowdMember.crowd: integer
 component CrowdMember.row: integer
 component CrowdMember: fields
+component CrowdMidParts.library: string
+component CrowdMidParts: fields
 component CrowdParts.library: string
 component CrowdParts: fields
 component CrowdSpawn.at: object {x, y, z}
@@ -1395,6 +1414,7 @@ error agent.read_only
 error agent.target
 error agent.unknown_operation
 error anim.asset
+error anim.body
 error anim.events
 error anim.events_file
 error anim.gait
@@ -1458,6 +1478,7 @@ error components.parse
 error components.shadows
 error components.shape
 error components.type
+error crowd.gait_no_legs
 error crowd.parts_unusable
 error docs.stale
 error docs.surface_break
@@ -1834,6 +1855,7 @@ op anim_bake_crowd in.channels?: array of ChannelInput
 op anim_bake_crowd in.clips?: array of string
 op anim_bake_crowd in.far?: number | null
 op anim_bake_crowd in.fps?: number | null
+op anim_bake_crowd in.gait?: GaitInput | null
 op anim_bake_crowd in.mid?: number | null
 op anim_bake_crowd in.out?: string | null
 op anim_bake_crowd out.body: BodyInfo | null
@@ -2212,10 +2234,25 @@ op blockout_add out.first_id: integer
 op blockout_add out.last_id: integer
 op blockout_add out.target: string
 op blockout_add: mutating
+op body_ease in.id: integer
+op body_ease in.parts?: array of HeldPart
+op body_ease in.session: string
+op body_ease out.held: integer
+op body_ease: mutating
+op body_pick in.from: array of number
+op body_pick in.id: integer
+op body_pick in.most?: number | null
+op body_pick in.session: string
+op body_pick in.way?: array | null
+op body_pick out.part: PickedPart | null
+op body_pick: read-only
 op body_set in.bake?: string | null
 op body_set in.bytes?: array of integer
 op body_set in.index: integer
+op body_set in.legs?: array of number
 op body_set in.library?: string | null
+op body_set in.mid_library?: string | null
+op body_set in.mid_parts?: array | null
 op body_set in.parts?: array | null
 op body_set in.session: string
 op body_set in.stance?: number | null
@@ -5195,6 +5232,7 @@ rust engine_sdk::Rolloff: enum
 rust engine_sdk::RumbleRequest: struct
 rust engine_sdk::RustStep: type
 rust engine_sdk::SaveModule: struct
+rust engine_sdk::SavedState: enum
 rust engine_sdk::Scatter: struct
 rust engine_sdk::ScatterAccess: struct
 rust engine_sdk::ScatterClimate: struct
@@ -5218,6 +5256,7 @@ rust engine_sdk::SessionOptions: struct
 rust engine_sdk::SessionPhase: enum
 rust engine_sdk::SessionPlayer: struct
 rust engine_sdk::Severity: enum
+rust engine_sdk::SharedText: struct
 rust engine_sdk::Sim: struct
 rust engine_sdk::SimClock: struct
 rust engine_sdk::SimRng: struct
@@ -5305,6 +5344,13 @@ script AnimEvent.entity: entity: number
 script AnimEvent.name: name: string
 script AnimEvent.time: time: number
 script AnimEvent.weight: weight: number
+script BodyPart.byte: byte: number
+script BodyPart.distance: distance: number
+script BodyPart.layer: layer: number
+script BodyPart.normal: normal: Vec3
+script BodyPart.place: place: string
+script BodyPart.point: point: Vec3
+script BodyPart.variant: variant: string
 script CrowdFilter: interface CrowdFilter { goal?: number; kind?: number; tag?: number; near?: [number, number, number, number] }
 script CrowdRow.band: band: number
 script CrowdRow.data: data: [number, number]
@@ -5349,6 +5395,11 @@ script Entity.state: state: Record<string, any>
 script Entity.stopClip: stopClip(clip?: string, options?: { fade?: number }): void
 script Entity.stopOverlay: stopOverlay(name: string, options?: { fade?: number }): void
 script Entity.trigger: trigger(name: string): void
+script HeldPart.layer: layer?: number
+script HeldPart.lift: lift?: number
+script HeldPart.mark: mark?: number
+script HeldPart.place: place: string
+script HeldPart.shift: shift?: Vec3
 script JobArg: type JobArg = number | boolean | string | JobArray | JobArgRef
 script JobArgRef: interface JobArgRef { readonly mode: "write" | "read" | "whole" }
 script JobArray: type JobArray = Float32Array | Float64Array | Int32Array
@@ -5412,8 +5463,11 @@ script engine.addScene: addScene(path: string, tag?: string): void
 script engine.after: after(seconds: number, fn: TimerCallback, arg?: unknown): number
 script engine.afterTicks: afterTicks(ticks: number, fn: TimerCallback, arg?: unknown): number
 script engine.blast: blast(at: Vec3, radius: number, impulse: number, options?: { falloff?: "linear" | "sharp" | "flat"; lift?: number }): void
+script engine.bodyEase: bodyEase(entity: Entity | number, parts: HeldPart[]): number
+script engine.bodyMidParts: bodyMidParts(index: number, parts: number[]): number
 script engine.bodyParts: bodyParts(index: number, parts: number[]): number
-script engine.bodySet: bodySet(index: number, channels: (number | null)[], stance?: number): number
+script engine.bodyPick: bodyPick(entity: Entity | number, from: Vec3, way?: Vec3 | null, most?: number): BodyPart | null
+script engine.bodySet: bodySet(index: number, channels: (number | null)[], stance?: number, legs?: number[]): number
 script engine.cancel: cancel(which?: number | TimerCallback): number
 script engine.cancelSliced: cancelSliced(fn: SliceCallback): number
 script engine.caption: caption(key: string, options?: { text?: string; speaker?: string; importance?: number; seconds?: number; pan?: number }): void

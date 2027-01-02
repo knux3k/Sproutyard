@@ -240,13 +240,12 @@ fn uniform(p: &ParticleDraw, frame: &FrameData, exposure: Option<f32>) -> Emitte
     u
 }
 
-/// Diffuse light reaching a card at `at` that faces the first camera: ambient or sky light,
+/// Diffuse light reaching a card at `at` that faces the eye camera: ambient or sky light,
 /// the suns and the point and spot lights, each with a half-wrapped Lambert term so the
 /// side away from a light is not black (smoke lets light through).
 fn light_at(at: Vec3, frame: &FrameData) -> Vec3 {
     let eye = frame
-        .cameras
-        .first()
+        .eye_camera()
         .map_or(at + Vec3::Z, |c| c.world.w_axis.truncate());
     let n = (eye - at).normalize_or(Vec3::Z);
     let wrap = |l: Vec3| (n.dot(l) * 0.5 + 0.5).max(0.0);

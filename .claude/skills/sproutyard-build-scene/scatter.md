@@ -47,6 +47,6 @@ the `scatter` feature (on in the CLI and Studio; a game adds it).
   - `scatter_set_stage` (filter `item`, `from_stage`, `near` [x, z, r]; `stage`, `limit`) or
     `{row, data}` (two game integers); `scatter_find` `near` or `ray`; `scatter_count`.
     Scripts: `engine.scatterRay` (a hand's ray), `scatterTake`, `scatterPut`, and so on.
-  - Yields and growth speed are the game's. Saves keep one part per changed cell.
+  - Yields and growth speed are the game's. Saves keep changed cells in groups of parts.
     Example: the scatter forest scene.
 - Engine example: the scatter meadow scene (grass, shrubs, stones, wind).

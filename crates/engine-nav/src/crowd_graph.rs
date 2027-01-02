@@ -1300,4 +1300,15 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn a_plain_tile_costs_by_octiles() {
+        let s = SIDE as usize;
+        // Five across and two down: two diagonals and three sides.
+        let (a, b) = (s + 1, 3 * s + 6);
+        assert_eq!(octile(a, b, 10, 14), 2 * 14 + 3 * 10);
+        assert_eq!(octile(b, a, 10, 14), 2 * 14 + 3 * 10);
+        // A diagonal that costs two sides or more is never taken.
+        assert_eq!(octile(a, b, 10, 25), 7 * 10);
+    }
 }

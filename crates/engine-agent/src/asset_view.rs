@@ -541,10 +541,18 @@ fn draw_orbits(
     let look = (Some(CAMERA_ID), studio.mode.debug_view());
     for &o in orbits {
         place_camera(&mut sim, &studio.framing, o);
-        let (pixels, _, g) = with_kept(agent, &sim, SCRATCH, (size, msaa), kept, |gpu, off, frame| {
-            render_debug(gpu, off, frame, look)?;
-            off.read_pixels(gpu)
-        })?;
+        let (pixels, _, g) = with_kept(
+            agent,
+            &sim,
+            SCRATCH,
+            look.0,
+            (size, msaa),
+            kept,
+            |gpu, off, frame| {
+                render_debug(gpu, off, frame, look)?;
+                off.read_pixels(gpu)
+            },
+        )?;
         gpu = g;
         out.push(pixels);
     }

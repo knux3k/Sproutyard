@@ -7,6 +7,7 @@
 pub use glam;
 
 pub mod body;
+pub mod body_walk;
 #[cfg(feature = "text")]
 pub mod card_image;
 #[cfg(feature = "blocks")]
@@ -24,7 +25,9 @@ pub mod inspect;
 pub mod material_map;
 pub mod mips;
 pub mod model_detail;
+pub mod part_draw;
 pub mod part_look;
+pub mod part_mid;
 pub mod parts;
 pub mod piece;
 #[cfg(feature = "text")]

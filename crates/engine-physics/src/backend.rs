@@ -52,9 +52,37 @@ macro_rules! backend {
             pub extra: Extra,
         }
 
+        /// The copy made when the world steps while a save still reads it (decision 1006).
+        /// The shapes stay shared. The pipelines hold only buffers a step fills again, so the
+        /// copy starts with new ones, as a loaded world does.
+        impl Clone for State {
+            fn clone(&self) -> Self {
+                let w = &self.world;
+                Self {
+                    world: PhysicsWorld {
+                        gravity: w.gravity,
+                        integration_parameters: w.integration_parameters,
+                        physics_pipeline: PhysicsPipeline::new(),
+                        collision_pipeline: CollisionPipeline::new(),
+                        islands: w.islands.clone(),
+                        broad_phase: w.broad_phase.clone(),
+                        narrow_phase: w.narrow_phase.clone(),
+                        bodies: w.bodies.clone(),
+                        colliders: w.colliders.clone(),
+                        impulse_joints: w.impulse_joints.clone(),
+                        multibody_joints: w.multibody_joints.clone(),
+                        soft_bodies: w.soft_bodies.clone(),
+                        ccd_solver: CCDSolver::new(),
+                    },
+                    entities: self.entities.clone(),
+                    extra: self.extra.clone(),
+                }
+            }
+        }
+
         /// Joints, game bodies and forces (decisions 0310, 0311). The joints and bodies
         /// themselves live in `world`; these maps name them.
-        #[derive(Serialize, Deserialize, Default)]
+        #[derive(Serialize, Deserialize, Default, Clone)]
         pub struct Extra {
             /// Scene id of the entity with the `Joint` -> its Rapier joint.
             pub joints: BTreeMap<u64, ImpulseJointHandle>,

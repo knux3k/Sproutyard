@@ -17,6 +17,7 @@ serde_json.workspace = true
 libm = "0.2"
 
 [dev-dependencies]
+glam = "0.34"
 engine-physics = { path = "../engine-physics" }
 serde_json.workspace = true
 

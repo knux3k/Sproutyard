@@ -1,0 +1,193 @@
+^crates/engine\-net/src/code_link\.rs:117:5: replace prologue \-> \[u8; 23\] with \[0; 23\]$
+^crates/engine\-net/src/code_link\.rs:117:5: replace prologue \-> \[u8; 23\] with \[1; 23\]$
+^crates/engine\-net/src/code_link\.rs:318:13: delete match arm LinkState::Opening in CodeLink<D>::code$
+^crates/engine\-net/src/code_link\.rs:319:18: replace match guard self\.roomless with false in CodeLink<D>::code$
+^crates/engine\-net/src/code_link\.rs:326:46: replace \|\| with \&\& in CodeLink<D>::stray$
+^crates/engine\-net/src/code_link\.rs:326:9: replace CodeLink<D>::stray \-> bool with false$
+^crates/engine\-net/src/code_link\.rs:333:45: replace \&\& with \|\| in CodeLink<D>::peers$
+^crates/engine\-net/src/code_link\.rs:384:18: replace \+= with \*= in CodeLink<D>::free_id$
+^crates/engine\-net/src/code_link\.rs:384:18: replace \+= with \-= in CodeLink<D>::free_id$
+^crates/engine\-net/src/code_link\.rs:403:40: replace \+= with \*= in CodeLink<D>::send_out$
+^crates/engine\-net/src/code_link\.rs:407:39: replace \+= with \*= in CodeLink<D>::send_out$
+^crates/engine\-net/src/code_link\.rs:435:44: replace \|\| with \&\& in CodeLink<D>::seal_to$
+^crates/engine\-net/src/code_link\.rs:438:32: replace \+= with \*= in CodeLink<D>::seal_to$
+^crates/engine\-net/src/code_link\.rs:438:32: replace \+= with \-= in CodeLink<D>::seal_to$
+^crates/engine\-net/src/code_link\.rs:458:35: replace \|\| with \&\& in CodeLink<D>::add_remote$
+^crates/engine\-net/src/code_link\.rs:464:48: replace != with == in CodeLink<D>::add_remote$
+^crates/engine\-net/src/code_link\.rs:464:63: replace \&\& with \|\| in CodeLink<D>::add_remote$
+^crates/engine\-net/src/code_link\.rs:464:78: replace != with == in CodeLink<D>::add_remote$
+^crates/engine\-net/src/code_link\.rs:467:48: replace == with != in CodeLink<D>::add_remote$
+^crates/engine\-net/src/code_link\.rs:475:41: replace \- with \+ in CodeLink<D>::add_remote$
+^crates/engine\-net/src/code_link\.rs:475:41: replace \- with / in CodeLink<D>::add_remote$
+^crates/engine\-net/src/code_link\.rs:486:53: replace \&\& with \|\| in CodeLink<D>::room_lost$
+^crates/engine\-net/src/code_link\.rs:487:25: replace \&\& with \|\| in CodeLink<D>::room_lost$
+^crates/engine\-net/src/code_link\.rs:496:9: replace CodeLink<D>::session_ready with \(\)$
+^crates/engine\-net/src/code_link\.rs:508:32: replace \+= with \*= in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:508:32: replace \+= with \-= in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:513:20: replace match guard self\.state == LinkState::Opening \|\| \(self\.state == LinkState::Ready \&\& self\.roomless \&\& self\.me == 0\) with true in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:514:36: replace == with != in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:514:56: replace \&\& with \|\| in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:514:73: replace \&\& with \|\| in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:514:84: replace == with != in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:521:46: replace \+ with \* in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:528:18: replace match guard self\.state == LinkState::Joining with true in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:532:46: replace \+ with \* in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:537:35: replace match guard self\.state == LinkState::Ready with true in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:546:21: replace \|\| with \&\& in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:548:40: replace \+= with \*= in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:548:40: replace \+= with \-= in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:560:32: replace \&\& with \|\| in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:565:13: delete match arm FromRelay::Refused\{reason:Refusal::Busy, \.\.\} in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:572:18: replace match guard self\.state == LinkState::Ready with false in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:574:20: replace match guard matches!\(self\.state, LinkState::Opening \| LinkState::Joining\) with true in CodeLink<D>::handle_relay$
+^crates/engine\-net/src/code_link\.rs:584:32: replace \+= with \*= in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:584:32: replace \+= with \-= in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:587:43: replace \|\| with \&\& in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:587:62: replace \|\| with \&\& in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:588:32: replace \+= with \*= in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:594:21: replace match guard h\.kind == kind::HELLO \&\& direct\.is_none\(\) \&\& h\.room == self\.room with false in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:594:21: replace match guard h\.kind == kind::HELLO \&\& direct\.is_none\(\) \&\& h\.room == self\.room with true in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:594:28: replace == with != in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:594:43: replace \&\& with \|\| in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:594:63: replace \&\& with \|\| in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:594:73: replace == with != in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:605:36: replace \+= with \*= in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:605:36: replace \+= with \-= in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:612:44: replace match guard direct\.is_some\(\) with false in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:612:83: replace \+= with \*= in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:612:83: replace \+= with \-= in CodeLink<D>::handle_peer$
+^crates/engine\-net/src/code_link\.rs:621:19: replace < with <= in CodeLink<D>::on_hello$
+^crates/engine\-net/src/code_link\.rs:621:19: replace < with == in CodeLink<D>::on_hello$
+^crates/engine\-net/src/code_link\.rs:621:29: replace \|\| with \&\& in CodeLink<D>::on_hello$
+^crates/engine\-net/src/code_link\.rs:622:32: replace \+= with \*= in CodeLink<D>::on_hello$
+^crates/engine\-net/src/code_link\.rs:622:32: replace \+= with \-= in CodeLink<D>::on_hello$
+^crates/engine\-net/src/code_link\.rs:626:39: replace match guard hello\.as_slice\(\) == body with false in CodeLink<D>::on_hello$
+^crates/engine\-net/src/code_link\.rs:626:39: replace match guard hello\.as_slice\(\) == body with true in CodeLink<D>::on_hello$
+^crates/engine\-net/src/code_link\.rs:626:56: replace == with != in CodeLink<D>::on_hello$
+^crates/engine\-net/src/code_link\.rs:644:44: replace \+= with \*= in CodeLink<D>::on_hello$
+^crates/engine\-net/src/code_link\.rs:644:44: replace \+= with \-= in CodeLink<D>::on_hello$
+^crates/engine\-net/src/code_link\.rs:657:32: replace \+= with \*= in CodeLink<D>::on_welcome$
+^crates/engine\-net/src/code_link\.rs:657:32: replace \+= with \-= in CodeLink<D>::on_welcome$
+^crates/engine\-net/src/code_link\.rs:674:36: replace \+= with \*= in CodeLink<D>::on_welcome$
+^crates/engine\-net/src/code_link\.rs:674:36: replace \+= with \-= in CodeLink<D>::on_welcome$
+^crates/engine\-net/src/code_link\.rs:685:32: replace \+= with \*= in CodeLink<D>::on_sealed$
+^crates/engine\-net/src/code_link\.rs:699:29: replace == with != in CodeLink<D>::on_sealed$
+^crates/engine\-net/src/code_link\.rs:703:47: replace \+= with \*= in CodeLink<D>::on_sealed$
+^crates/engine\-net/src/code_link\.rs:712:40: replace \+= with \*= in CodeLink<D>::on_sealed$
+^crates/engine\-net/src/code_link\.rs:712:40: replace \+= with \-= in CodeLink<D>::on_sealed$
+^crates/engine\-net/src/code_link\.rs:738:48: replace > with == in CodeLink<D>::run_timers$
+^crates/engine\-net/src/code_link\.rs:738:48: replace > with >= in CodeLink<D>::run_timers$
+^crates/engine\-net/src/code_link\.rs:758:45: replace \+ with \* in CodeLink<D>::run_timers$
+^crates/engine\-net/src/code_link\.rs:762:24: replace >= with < in CodeLink<D>::run_timers$
+^crates/engine\-net/src/code_link\.rs:769:53: replace \+ with \* in CodeLink<D>::run_timers$
+^crates/engine\-net/src/code_link\.rs:769:53: replace \+ with \- in CodeLink<D>::run_timers$
+^crates/engine\-net/src/code_link\.rs:778:53: replace \+ with \* in CodeLink<D>::run_timers$
+^crates/engine\-net/src/code_link\.rs:778:53: replace \+ with \- in CodeLink<D>::run_timers$
+^crates/engine\-net/src/code_link\.rs:785:42: replace \|\| with \&\& in CodeLink<D>::run_timers$
+^crates/engine\-net/src/code_link\.rs:786:50: replace \|\| with \&\& in CodeLink<D>::run_timers$
+^crates/engine\-net/src/code_link\.rs:786:89: replace < with <= in CodeLink<D>::run_timers$
+^crates/engine\-net/src/code_link\.rs:786:89: replace < with == in CodeLink<D>::run_timers$
+^crates/engine\-net/src/code_link\.rs:786:89: replace < with > in CodeLink<D>::run_timers$
+^crates/engine\-net/src/code_link\.rs:788:29: replace \&\& with \|\| in CodeLink<D>::run_timers$
+^crates/engine\-net/src/code_link\.rs:788:40: replace != with == in CodeLink<D>::run_timers$
+^crates/engine\-net/src/code_link\.rs:807:28: replace match guard me > member with true in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:807:31: replace > with >= in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:821:25: replace \+ with \* in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:829:28: replace \|\| with \&\& in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:829:51: replace \|\| with \&\& in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:829:58: replace < with <= in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:829:58: replace < with == in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:829:58: replace < with > in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:833:24: replace match guard now\.saturating_sub\(r\.direct_heard\) > DIRECT_LOST with false in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:833:59: replace > with == in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:833:59: replace > with >= in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:836:36: replace \+ with \* in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:836:36: replace \+ with \- in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:839:36: replace \+ with \* in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:843:64: replace < with <= in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:843:64: replace < with == in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:843:64: replace < with > in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:849:26: replace != with == in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:849:39: replace \&\& with \|\| in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:849:48: replace != with == in CodeLink<D>::remote_timers$
+^crates/engine\-net/src/code_link\.rs:867:24: replace > with >= in <impl Datagram for CodeLink<D>>::send_to$
+^crates/engine\-net/src/code_link\.rs:87:9: replace KeySource::next_key \-> \[u8; 32\] with \[0; 32\]$
+^crates/engine\-net/src/code_link\.rs:87:9: replace KeySource::next_key \-> \[u8; 32\] with \[1; 32\]$
+^crates/engine\-net/src/code_link\.rs:883:32: replace >= with < in <impl Datagram for CodeLink<D>>::send_to$
+^crates/engine\-net/src/code_link\.rs:885:36: replace \+= with \*= in <impl Datagram for CodeLink<D>>::send_to$
+^crates/engine\-net/src/code_link\.rs:885:36: replace \+= with \-= in <impl Datagram for CodeLink<D>>::send_to$
+^crates/engine\-net/src/code_link\.rs:91:16: replace \+= with \*= in KeySource::next_key$
+^crates/engine\-net/src/code_link\.rs:98:5: replace psk_of \-> \[u8; 32\] with \[0; 32\]$
+^crates/engine\-net/src/code_link\.rs:98:5: replace psk_of \-> \[u8; 32\] with \[1; 32\]$
+^crates/engine\-net/src/desync\.rs:119:62: replace < with <= in DesyncRecorder::checkpoint$
+^crates/engine\-net/src/desync\.rs:235:11: replace \^= with \|= in fnv$
+^crates/engine\-net/src/desync\.rs:327:9: replace DesyncBundle::encoded_len \-> usize with 0$
+^crates/engine\-net/src/desync\.rs:337:24: replace > with >= in DesyncBundle::decode$
+^crates/engine\-net/src/desync\.rs:91:33: replace > with >= in DesyncRecorder::frame$
+^crates/engine\-net/src/lockstep\.rs:1071:67: delete ! in Host::name_slot$
+^crates/engine\-net/src/lockstep\.rs:1164:44: replace != with == in Host::drop_peer$
+^crates/engine\-net/src/lockstep\.rs:1250:70: replace \&\& with \|\| in Host::handle$
+^crates/engine\-net/src/lockstep\.rs:127:31: replace \* with \+$
+^crates/engine\-net/src/lockstep\.rs:1304:20: delete ! in Host::handle$
+^crates/engine\-net/src/lockstep\.rs:1471:39: replace \|\| with \&\& in Host::resume$
+^crates/engine\-net/src/lockstep\.rs:1476:32: replace < with <= in Host::resume$
+^crates/engine\-net/src/lockstep\.rs:1558:46: replace \+ with \* in Host::next_frame$
+^crates/engine\-net/src/lockstep\.rs:1751:57: replace > with >= in Host::finish_snapshot$
+^crates/engine\-net/src/lockstep\.rs:1837:31: replace \+ with \- in Host::flush$
+^crates/engine\-net/src/lockstep\.rs:1838:25: replace < with <= in Host::flush$
+^crates/engine\-net/src/lockstep\.rs:2004:9: replace Client::names \-> \&BTreeMap<u8, String> with Box::leak\(Box::new\(BTreeMap::from_iter\(\[\(1, String::new\(\)\)\]\)\)\)$
+^crates/engine\-net/src/lockstep\.rs:2082:20: replace > with >= in Client::frames_due$
+^crates/engine\-net/src/lockstep\.rs:210:5: replace is_default_behind \-> bool with true$
+^crates/engine\-net/src/lockstep\.rs:2136:21: replace \&\& with \|\| in Client::poll$
+^crates/engine\-net/src/lockstep\.rs:2254:36: replace match guard n <= MAX_SNAPSHOT_BYTES with true in Client::handle$
+^crates/engine\-net/src/lockstep\.rs:2315:65: replace == with != in Client::handle$
+^crates/engine\-net/src/lockstep\.rs:2345:13: delete match arm \(CH_CONTROL, Some\(BYE\)\) in Client::handle$
+^crates/engine\-net/src/lockstep\.rs:2443:24: replace != with == in Client::into_host$
+^crates/engine\-net/src/lockstep\.rs:2485:26: replace > with >= in Client::into_host$
+^crates/engine\-net/src/lockstep\.rs:2520:9: replace Client::leave with \(\)$
+^crates/engine\-net/src/lockstep\.rs:2553:24: replace \+ with \- in Client::flush$
+^crates/engine\-net/src/lockstep\.rs:343:5: replace clean_name \-> String with String::new\(\)$
+^crates/engine\-net/src/lockstep\.rs:354:5: replace read_name \-> Option<String> with None$
+^crates/engine\-net/src/lockstep\.rs:384:16: replace \| with \^ in encode_stream$
+^crates/engine\-net/src/lockstep\.rs:527:56: replace / with % in later_line$
+^crates/engine\-net/src/lockstep\.rs:571:32: replace == with != in send_frames$
+^crates/engine\-net/src/lockstep\.rs:581:48: replace > with >= in send_frames$
+^crates/engine\-net/src/lockstep\.rs:665:5: replace unknown_actions \-> BTreeMap<u16, f32> with BTreeMap::from_iter\(\[\(0, \-1\.0\)\]\)$
+^crates/engine\-net/src/lockstep\.rs:671:17: replace >> with << in mix$
+^crates/engine\-net/src/lockstep\.rs:941:17: replace \^ with \| in Host::new_token$
+^crates/engine\-net/src/lockstep\.rs:948:24: replace match guard t != 0 with true in Host::add_remote$
+^crates/engine\-net/src/rollback\.rs:112:56: replace > with >= in RollbackConfig::check$
+^crates/engine\-net/src/rollback\.rs:415:39: replace == with != in RollbackSession::frame$
+^crates/engine\-net/src/rollback\.rs:544:52: replace > with < in RollbackSession::handle$
+^crates/engine\-net/src/rollback\.rs:572:36: replace \- with / in RollbackSession::read_inputs$
+^crates/engine\-net/src/rollback\.rs:586:21: replace \&\& with \|\| in RollbackSession::read_inputs$
+^crates/engine\-net/src/rollback\.rs:598:19: replace < with <= in RollbackSession::read_inputs$
+^crates/engine\-net/src/rollback\.rs:630:32: replace \+ with \* in RollbackSession::flush$
+^crates/engine\-net/src/rollback_sim\.rs:114:63: replace < with > in RollbackSim::step$
+^crates/engine\-net/src/rollback_sim\.rs:286:17: replace >> with << in mix$
+^crates/engine\-net/src/session\.rs:1015:26: replace \|\| with \&\& in Session::say_goodbye$
+^crates/engine\-net/src/session\.rs:1050:51: replace \* with \+ in settings$
+^crates/engine\-net/src/session\.rs:1058:9: delete field build from struct LockstepConfig expression in settings$
+^crates/engine\-net/src/session\.rs:333:9: replace Session::rejoin \-> bool with true$
+^crates/engine\-net/src/session\.rs:366:18: replace match guard self\.playing with true in Session::phase$
+^crates/engine\-net/src/session\.rs:383:9: replace Session::code \-> Option<\&str> with Some\("xyzzy"\)$
+^crates/engine\-net/src/session\.rs:400:9: replace Session::compared \-> \(u64, u64\) with \(1, 0\)$
+^crates/engine\-net/src/session\.rs:410:33: replace match guard self\.playing with false in Session::slot$
+^crates/engine\-net/src/session\.rs:439:9: replace Session::actions \-> Option<\&'a ActionState> with None$
+^crates/engine\-net/src/session\.rs:474:9: replace Session::frame with \(\)$
+^crates/engine\-net/src/session\.rs:495:12: delete ! in Session::run_tick$
+^crates/engine\-net/src/session\.rs:515:37: replace \&\& with \|\| in Session::run_tick$
+^crates/engine\-net/src/session\.rs:536:48: replace match guard Some\(slot\) != here with false in Session::run_tick$
+^crates/engine\-net/src/session\.rs:557:39: replace > with < in Session::catch_up$
+^crates/engine\-net/src/session\.rs:560:34: replace > with == in Session::catch_up$
+^crates/engine\-net/src/session\.rs:562:71: replace < with == in Session::catch_up$
+^crates/engine\-net/src/session\.rs:582:18: replace \+= with \*= in Session::ticked$
+^crates/engine\-net/src/session\.rs:622:17: replace \+= with \*= in Session::advance$
+^crates/engine\-net/src/session\.rs:652:33: replace match guard c\.should_hash\(sim\.tick\(\)\) with true in Session::settle$
+^crates/engine\-net/src/session\.rs:710:33: replace match guard !sim\.building\(\) \&\& sim\.held_scene_change\(\)\.is_none\(\) with false in Session::poll$
+^crates/engine\-net/src/session\.rs:758:9: replace Session::start with \(\)$
+^crates/engine\-net/src/session\.rs:820:12: delete ! in Session::poll_client$
+^crates/engine\-net/src/session\.rs:862:17: delete match arm SessionEvent::Promoted\{\.\.\} in Session::poll_client$
+^crates/engine\-net/src/session\.rs:912:21: delete ! in Session::arrive$
+^crates/engine\-net/src/session\.rs:925:31: replace \+ with \- in Session::flush$
+^crates/engine\-net/src/session\.rs:966:9: replace Session::hang_up with \(\)$

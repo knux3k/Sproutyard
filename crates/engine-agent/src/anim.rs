@@ -86,11 +86,24 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "body_set",
-            "Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies \
-             that name it: `values` by channel name of the body bake `bake`, or raw `bytes` \
-             (-1 unset), `stance` 0-1, `parts` (a variant byte per place, ANI-14). Never hashed.",
+            "Set body `index` (1-65,535) of the body table, for copies naming it: `values` by \
+             channel name of bake `bake`, or raw `bytes` (-1 unset), `stance` 0-1, `parts` \
+             (a variant per place). Never hashed.",
             true,
             body_set,
+        ),
+        op(
+            "body_pick",
+            "The part of BodyCharacter `id` a ray (`from`, `way`) meets, or nearest `from` without \
+             `way`, within `most` metres (10).",
+            false,
+            body_pick,
+        ),
+        op(
+            "body_ease",
+            "Hold `parts` of BodyCharacter `id` off its body (at most 16; none: all back). Looks only.",
+            true,
+            body_ease,
         ),
         op(
             "anim_graph_check",
@@ -730,6 +743,68 @@ pub struct BakeCrowdInput {
     /// Shape channels (package ANI-13): with any, the bake gets a body section.
     #[serde(default)]
     pub channels: Vec<ChannelInput>,
+    /// Legs that step by themselves, for `CrowdGait`.
+    pub gait: Option<GaitInput>,
+}
+
+/// The legs, as `AnimGait` names them.
+#[derive(Deserialize, JsonSchema)]
+pub struct GaitInput {
+    pub legs: Vec<GaitLegInput>,
+    pub hips: String,
+    #[serde(default)]
+    pub spine: String,
+    // +Z when left out. Plain comments here and below: the listing has a byte budget, and the
+    // skill page says the same.
+    pub forward: Option<[f32; 3]>,
+    /// 0 (all legs carry) to 1 (only the back pair).
+    #[serde(default)]
+    pub stance: f32,
+    pub weight: Option<f32>,
+    /// Those baked for far cards (default: `stance`).
+    #[serde(default)]
+    pub stances: Vec<f32>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct GaitLegInput {
+    /// Upper, lower, end.
+    pub bones: Vec<String>,
+    /// 0 the front.
+    pub pair: u32,
+    // Negative for one side.
+    pub side: f32,
+    /// Where the knee points (default: as at rest).
+    pub bend: Option<[f32; 3]>,
+}
+
+impl GaitInput {
+    fn spec(&self) -> engine_anim::crowd::GaitSpec {
+        let base = engine_anim::AnimGait::default();
+        engine_anim::crowd::GaitSpec {
+            gait: engine_anim::AnimGait {
+                legs: self
+                    .legs
+                    .iter()
+                    .map(|l| engine_anim::GaitLeg {
+                        bones: l.bones.clone(),
+                        pair: l.pair,
+                        side: l.side,
+                    })
+                    .collect(),
+                hips: self.hips.clone(),
+                spine: self.spine.clone(),
+                forward: self
+                    .forward
+                    .map_or(base.forward, |[x, y, z]| engine_core::spatial::Vec3::new(x, y, z)),
+                stance: self.stance,
+                weight: self.weight.unwrap_or(base.weight),
+                probe: base.probe,
+            },
+            bends: self.legs.iter().map(|l| l.bend).collect(),
+            stances: self.stances.clone(),
+        }
+    }
 }
 
 /// One shape channel of a body bake (decision 0831).
@@ -854,10 +929,11 @@ fn bake_crowd(agent: &mut Agent, input: BakeCrowdInput) -> Result<BakeCrowdOutpu
             depth: c.depth,
         })
         .collect();
-    let made = if specs.is_empty() {
+    let gait = input.gait.as_ref().map(GaitInput::spec);
+    let made = if specs.is_empty() && gait.is_none() {
         engine_anim::crowd::bake(&rig, &model, &settings)
     } else {
-        engine_anim::crowd::bake_body(&rig, &model, &settings, &specs)
+        engine_anim::crowd::bake_body(&rig, &model, &settings, &specs, gait.as_ref())
     };
     let bake = made.map_err(|m| {
         Errors::from(
@@ -1162,6 +1238,9 @@ pub struct BodySetInput {
     pub bytes: Vec<i32>,
     /// 0 (all legs carry) to 1 (only the back pair).
     pub stance: Option<f32>,
+    /// Length of each `gait` leg of the bake, in order: 1 whole, 0 gone, between a peg.
+    #[serde(default)]
+    pub legs: Vec<f32>,
     /// Variant byte per place of a part library (decision 0834): 0 the surface, `k` the
     /// place's `k`-th variant as `anim_bake_parts` lists them, 255 nothing (decision 0847).
     /// Then one byte per place for the under layer and one for the over layer (0 none).
@@ -1169,6 +1248,10 @@ pub struct BodySetInput {
     /// The part library (relative to the project root) to check `parts` against: a byte past
     /// a place's list, or a hole where a limb ends with no cap, is refused.
     pub library: Option<String>,
+    /// The same bytes over the places of the crowd's `CrowdMidParts` library (decision 0993).
+    pub mid_parts: Option<Vec<u8>>,
+    /// The library to check `mid_parts` against.
+    pub mid_library: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -1227,7 +1310,15 @@ fn body_set(agent: &mut Agent, input: BodySetInput) -> Result<BodySetOutput, Err
         return Err(bad(format!("stance {stance} is outside 0 to 1")));
     }
     body.stance = (stance * 65535.0).round() as u16;
-    if let (Some(parts), Some(file)) = (&input.parts, &input.library) {
+    body.set_legs(&input.legs).map_err(bad)?;
+    let rows = [
+        (&input.parts, &input.library),
+        (&input.mid_parts, &input.mid_library),
+    ];
+    for (parts, file) in rows {
+        let (Some(parts), Some(file)) = (parts, file) else {
+            continue;
+        };
         let path = agent.resolve(file)?;
         let bytes = std::fs::read(&path).map_err(|e| bad(format!("`{file}`: {e}")))?;
         let lib = engine_assets::parts::PartLibrary::from_bytes(&bytes)
@@ -1236,17 +1327,16 @@ fn body_set(agent: &mut Agent, input: BodySetInput) -> Result<BodySetOutput, Err
     }
     crate::edit::load_pending(agent, &input.session)?;
     let s = crate::session::get_mut(agent, &input.session)?;
-    s.sim
+    let mut table = s
+        .sim
         .world
-        .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)
-        .set(input.index, body)
-        .map_err(bad)?;
+        .get_resource_or_insert_with(engine_core::spatial::BodyTable::default);
+    table.set(input.index, body).map_err(bad)?;
     if let Some(parts) = &input.parts {
-        s.sim
-            .world
-            .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)
-            .set_parts(input.index, parts)
-            .map_err(bad)?;
+        table.set_parts(input.index, parts).map_err(bad)?;
+    }
+    if let Some(parts) = &input.mid_parts {
+        table.set_mid_parts(input.index, parts).map_err(bad)?;
     }
     s.log("edit", format!("body {}", input.index));
     let bytes = (0..body.channels.len())
@@ -1263,6 +1353,133 @@ fn body_set(agent: &mut Agent, input: BodySetInput) -> Result<BodySetOutput, Err
         index: input.index,
         bytes: bytes[..last].to_vec(),
     })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct BodyPickInput {
+    pub session: String,
+    pub id: u64,
+    pub from: [f32; 3],
+    pub way: Option<[f32; 3]>,
+    pub most: Option<f32>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct BodyPickOutput {
+    pub part: Option<PickedPart>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct PickedPart {
+    pub place: String,
+    /// 0 the body's own, 1 worn under, 2 worn over.
+    pub layer: u32,
+    /// The byte the body has there (`body_set` `parts`) and its variant's name (0: surface).
+    pub byte: u8,
+    pub variant: String,
+    pub distance: f32,
+    pub point: [f32; 3],
+    pub normal: [f32; 3],
+}
+
+fn body_pick(agent: &mut Agent, input: BodyPickInput) -> Result<BodyPickOutput, Errors> {
+    // Held parts and the body table live in a session.
+    let target = WorldTarget {
+        session: Some(input.session),
+        ..WorldTarget::default()
+    };
+    with_world(agent, &target, |_, sim, _| {
+        let world = &mut sim.world;
+        let e = entity_of(world, input.id)?;
+        let v = |p: [f32; 3]| engine_core::spatial::Vec3::new(p[0], p[1], p[2]);
+        let (from, most) = (v(input.from), input.most.unwrap_or(10.0));
+        let found = match input.way {
+            Some(way) => engine_anim::body_pick::body_part_at(world, e, from, v(way), most),
+            None => engine_anim::body_pick::body_part_near(world, e, from, most),
+        };
+        let found =
+            found.map_err(|m| Errors::from(Diagnostic::error(codes::BAD_INPUT, m).entity(input.id)))?;
+        let a = |v: engine_core::spatial::Vec3| [v.x, v.y, v.z];
+        Ok(BodyPickOutput {
+            part: found.map(|p| PickedPart {
+                point: a(p.point),
+                normal: a(p.normal),
+                place: p.place,
+                layer: p.layer,
+                byte: p.byte,
+                variant: p.variant,
+                distance: p.distance,
+            }),
+        })
+    })
+}
+
+/// The entity with scene id `id`.
+fn entity_of(world: &mut bevy_ecs::world::World, id: u64) -> Result<bevy_ecs::entity::Entity, Errors> {
+    let mut q = world.query::<(bevy_ecs::entity::Entity, &engine_core::scene::SceneId)>();
+    let found = q.iter(world).find(|(_, s)| s.0 == id).map(|(e, _)| e);
+    found.ok_or_else(|| {
+        Errors::from(Diagnostic::error(codes::NO_ENTITY, format!("no entity {id}")).entity(id))
+    })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct BodyEaseInput {
+    pub session: String,
+    pub id: u64,
+    #[serde(default)]
+    pub parts: Vec<HeldPart>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct HeldPart {
+    pub place: String,
+    /// 1 worn under, 2 worn over.
+    #[serde(default)]
+    pub layer: u32,
+    /// Metres out of the body.
+    #[serde(default)]
+    pub lift: f32,
+    /// Metres from there in the world.
+    #[serde(default)]
+    pub shift: [f32; 3],
+    /// Its edges shine, 0 to 1.
+    #[serde(default)]
+    pub mark: f32,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct BodyEaseOutput {
+    pub held: usize,
+}
+
+fn body_ease(agent: &mut Agent, input: BodyEaseInput) -> Result<BodyEaseOutput, Errors> {
+    crate::edit::load_pending(agent, &input.session)?;
+    let s = crate::session::get_mut(agent, &input.session)?;
+    let e = entity_of(&mut s.sim.world, input.id)?;
+    let bad = |m: String| Errors::from(Diagnostic::error(codes::BAD_INPUT, m).entity(input.id));
+    if s.sim
+        .world
+        .get::<engine_core::spatial::BodyCharacter>(e)
+        .is_none()
+    {
+        return Err(bad("it has no BodyCharacter".into()));
+    }
+    let held = input.parts.len();
+    let parts = input.parts.into_iter().map(|p| engine_core::spatial::EasedPart {
+        place: p.place,
+        layer: p.layer,
+        lift: p.lift,
+        shift: engine_core::spatial::Vec3::new(p.shift[0], p.shift[1], p.shift[2]),
+        mark: p.mark,
+    });
+    s.sim
+        .world
+        .get_resource_or_insert_with(engine_core::spatial::EasedParts::default)
+        .set(input.id, parts.collect())
+        .map_err(bad)?;
+    s.log("edit", format!("body parts held off {}", input.id));
+    Ok(BodyEaseOutput { held })
 }
 
 #[derive(Deserialize, JsonSchema)]

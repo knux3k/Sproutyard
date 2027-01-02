@@ -175,8 +175,8 @@ macro_rules! dispatch {
     };
     (mut $world:expr, $f:ident($($a:expr),*)) => {
         match $world.get_resource_mut::<Physics>().as_deref_mut() {
-            Some(Physics::D3(s)) => Some(crate::dims::d3::$f(s, $($a),*)),
-            Some(Physics::D2(s)) => Some(crate::dims::d2::$f(s, $($a),*)),
+            Some(Physics::D3(s)) => Some(crate::dims::d3::$f(std::sync::Arc::make_mut(s), $($a),*)),
+            Some(Physics::D2(s)) => Some(crate::dims::d2::$f(std::sync::Arc::make_mut(s), $($a),*)),
             None => None,
         }
     };
@@ -208,8 +208,8 @@ pub fn add_bodies(world: &mut World, bodies: &[(u64, &GameBody)]) -> Vec<Result<
     let out = bodies
         .iter()
         .map(|&(key, body)| match &mut p {
-            Physics::D3(s) => crate::dims::d3::add_game(s, key, body, &dir, meshes),
-            Physics::D2(s) => crate::dims::d2::add_game(s, key, body, &dir, meshes),
+            Physics::D3(s) => crate::dims::d3::add_game(std::sync::Arc::make_mut(s), key, body, &dir, meshes),
+            Physics::D2(s) => crate::dims::d2::add_game(std::sync::Arc::make_mut(s), key, body, &dir, meshes),
         })
         .collect();
     world.insert_resource(p);

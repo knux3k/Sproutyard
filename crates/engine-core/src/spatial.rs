@@ -744,8 +744,8 @@ pub struct BulkDrawContext {
     /// from the tick before to the latest tick; a hook that keeps its copies' previous places
     /// blends them the same way. Without it frames draw the latest tick and `alpha` is 1.
     pub alpha: f32,
-    /// World position of the camera the frame is drawn from (the first camera by scene id;
-    /// the head for a headset), or `None` without a camera. Lets a hook skip far copies,
+    /// World position of the camera the frame is drawn from (the one named to the tool, else
+    /// the first by scene id that draws into the window, decision 1002), or `None` without a camera. Lets a hook skip far copies,
     /// pick a level of detail or turn flat copies toward the viewer.
     pub eye: Option<[f32; 3]>,
     /// The direction that camera looks (unit length), when there is one.
@@ -824,6 +824,79 @@ pub struct CrowdCopy {
     /// 0832). Set by crowd hooks, like `up`.
     #[reflect(ignore)]
     pub body: u32,
+    /// Steps the copy's legs by themselves (decision 0838), with a bake made with `gait`; the
+    /// copy's clip then moves only the bones the walk leaves alone. `None` (the default) plays
+    /// clips alone. Set by crowd hooks, like `up`.
+    #[reflect(ignore)]
+    pub walk: Option<CrowdWalk>,
+}
+
+impl CrowdCopy {
+    /// How the ground that faces `normal` in the world rises along the copy's own X and Z, in
+    /// metres a metre (decision 0838). Zero is level; steeper than 60 degrees counts as 60,
+    /// since no leg stands on more.
+    pub fn slope(&self, normal: Vec3) -> [f32; 2] {
+        use crate::vmath::{cross, dot, len};
+        let n = [normal.x, normal.y, normal.z];
+        let l = len(n);
+        if l.partial_cmp(&1e-12) != Some(std::cmp::Ordering::Greater) {
+            return [0.0; 2];
+        }
+        let [fx, fz] = up_frame(self.up);
+        let (x, y, z) = (dot(n, fx), dot(n, cross(fz, fx)).max(0.5 * l), dot(n, fz));
+        let (sin, cos) = libm::sincosf(self.yaw_degrees.to_radians());
+        [-(x * cos - z * sin) / y, -(x * sin + z * cos) / y]
+    }
+
+    /// The copy's transform, column-major: its yaw about its up, stood on that up, its scale,
+    /// then its position, as the vertex stage places it.
+    pub fn transform(&self) -> [f32; 16] {
+        let [fx, fz] = up_frame(self.up);
+        let up = crate::vmath::cross(fz, fx);
+        let (sin, cos) = libm::sincosf(self.yaw_degrees.to_radians());
+        let s = self.scale;
+        let x = |i: usize| s * (fx[i] * cos - fz[i] * sin);
+        let z = |i: usize| s * (fx[i] * sin + fz[i] * cos);
+        let p = self.position;
+        [
+            x(0),
+            x(1),
+            x(2),
+            0.0, //
+            s * up[0],
+            s * up[1],
+            s * up[2],
+            0.0, //
+            z(0),
+            z(1),
+            z(2),
+            0.0, //
+            p.x,
+            p.y,
+            p.z,
+            1.0,
+        ]
+    }
+}
+
+/// Where a crowd copy is in its stride (decision 0838), in its model's units; made by
+/// [`crate::gait::GaitClock::walk`].
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct CrowdWalk {
+    /// Share of the stride done, 0 to 1.
+    pub cycle: f32,
+    /// Ground covered forward, and radians turned, in one stride.
+    pub stride: f32,
+    pub spin: f32,
+    /// Froude number: picks how it steps, from standing to running.
+    pub froude: f32,
+    /// How much the front pair of legs plays the clip, 0 to 1, in place of stepping or swinging
+    /// with the stride: 1 for a copy that holds something. They still go along with the body.
+    pub arms: f32,
+    /// Which way the ground under the copy faces, in the world; zero (the default) is flat, along
+    /// the copy's `up`. Feet go onto that plane through the copy's position, so `up` stays free to
+    /// lean the body. Steps and edges are not seen.
+    pub ground: Vec3,
 }
 
 /// One body (package ANI-13, decision 0832): a byte per shape channel of the bake that draws
@@ -835,6 +908,99 @@ pub struct Body {
     pub set: u32,
     pub channels: [u8; 32],
     pub stance: u16,
+    /// Per leg of a bake made with `gait`, in its order (decision 0846): 0 whole, 1 to 99 a peg
+    /// that long in percent of the whole leg, [`Self::GONE`] no leg. The others share its work.
+    /// What the body shows there is its parts' matter.
+    pub legs: [u8; 8],
+}
+
+impl Body {
+    /// No leg there.
+    pub const GONE: u8 = 255;
+
+    /// The byte of [`Self::legs`] for a leg `length` of its whole self long: 1 whole, 0 gone.
+    pub fn leg_byte(length: f32) -> u8 {
+        if length >= 1.0 {
+            0
+        } else if length > 0.0 {
+            (length * 100.0).round().clamp(1.0, 99.0) as u8
+        } else {
+            Self::GONE
+        }
+    }
+
+    /// Sets [`Self::legs`] from lengths, 0 to 1 each; legs past the list are whole.
+    pub fn set_legs(&mut self, lengths: &[f32]) -> std::result::Result<(), String> {
+        if lengths.len() > self.legs.len() {
+            return Err(format!("at most {} legs", self.legs.len()));
+        }
+        self.legs = [0; 8];
+        for (b, &l) in self.legs.iter_mut().zip(lengths) {
+            if !(0.0..=1.0).contains(&l) {
+                return Err(format!("leg length {l} is outside 0 to 1"));
+            }
+            *b = Self::leg_byte(l);
+        }
+        Ok(())
+    }
+}
+
+/// One part of a full character held off its body (decision 0840).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct EasedPart {
+    /// The place of the crowd's part library, and the layer there: 0 the body's own part, 1
+    /// under it, 2 over it.
+    pub place: String,
+    pub layer: u32,
+    /// Metres out of the body: along the part's normal, or along the limb for one that goes
+    /// round it (a sleeve).
+    pub lift: f32,
+    /// Metres from there in the world: where a hand holds it.
+    pub shift: Vec3,
+    /// How strongly its edges shine, 0 to 1.
+    pub mark: f32,
+}
+
+/// Parts of full characters ([`BodyCharacter`]) lifted off or marked, by the character's scene
+/// id. Looks only: a runtime resource, never saved or hashed, that may change every frame and
+/// shows on that frame. Parts a body does not show are left out.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct EasedParts(std::collections::BTreeMap<u64, Vec<EasedPart>>);
+
+impl EasedParts {
+    /// Most parts of one body.
+    pub const MAX: usize = 16;
+
+    /// The parts of `entity` that are held off it now (none: all go back).
+    pub fn set(&mut self, entity: u64, parts: Vec<EasedPart>) -> std::result::Result<(), String> {
+        if parts.len() > Self::MAX {
+            return Err(format!(
+                "{} parts; a body holds at most {}",
+                parts.len(),
+                Self::MAX
+            ));
+        }
+        for p in &parts {
+            let size = [p.lift, p.shift.x, p.shift.y, p.shift.z];
+            if p.layer > 2 || !(0.0..=1.0).contains(&p.mark) || size.iter().any(|v| !v.is_finite()) {
+                return Err(format!(
+                    "part `{}`: the layer is 0, 1 or 2, the mark 0 to 1 and the rest numbers",
+                    p.place
+                ));
+            }
+        }
+        if parts.is_empty() {
+            self.0.remove(&entity);
+        } else {
+            self.0.insert(entity, parts);
+        }
+        Ok(())
+    }
+
+    /// Those of `entity`.
+    pub fn of(&self, entity: u64) -> &[EasedPart] {
+        self.0.get(&entity).map_or(&[], Vec::as_slice)
+    }
 }
 
 /// Every body by index (package ANI-13, decision 0832). Presentation, like the copies that
@@ -849,6 +1015,9 @@ pub struct BodyTable {
     /// own piece of the body surface, `k` its `k`-th variant in name order. Empty: every place
     /// draws the surface.
     parts: std::sync::Arc<Vec<Vec<u8>>>,
+    /// The same for the crowd's middle library (decision 0993); empty: the body draws at mid
+    /// as its `parts` say.
+    mid_parts: std::sync::Arc<Vec<Vec<u8>>>,
     version: u64,
 }
 
@@ -881,7 +1050,7 @@ impl BodyTable {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.bodies.len() <= 1 && self.parts.len() <= 1
+        self.bodies.len() <= 1 && self.parts.len() <= 1 && self.mid_parts.len() <= 1
     }
 
     /// Changes on every write: the renderer sends the table again when it differs.
@@ -902,6 +1071,25 @@ impl BodyTable {
     /// so at most three times [`Self::MAX_PLACES`] bytes (decision 0847). The body's shape is
     /// set apart with [`Self::set`].
     pub fn set_parts(&mut self, index: u32, variants: &[u8]) -> std::result::Result<(), String> {
+        Self::set_row(&mut self.parts, index, variants)?;
+        self.version += 1;
+        Ok(())
+    }
+
+    /// Sets body `index`'s bytes over the places of its crowd's middle library
+    /// ([`CrowdMidParts`], decision 0993), laid out as [`Self::set_parts`] lays them out. No
+    /// bytes take the row away: the body then draws at mid from [`CrowdParts`]' library.
+    pub fn set_mid_parts(&mut self, index: u32, variants: &[u8]) -> std::result::Result<(), String> {
+        Self::set_row(&mut self.mid_parts, index, variants)?;
+        self.version += 1;
+        Ok(())
+    }
+
+    fn set_row(
+        rows: &mut std::sync::Arc<Vec<Vec<u8>>>,
+        index: u32,
+        variants: &[u8],
+    ) -> std::result::Result<(), String> {
         if index == 0 || index > Self::MAX {
             return Err(format!("body index {index} is outside 1 to {}", Self::MAX));
         }
@@ -912,13 +1100,12 @@ impl BodyTable {
                 Self::MAX_PLACES
             ));
         }
-        let list = std::sync::Arc::make_mut(&mut self.parts);
+        let list = std::sync::Arc::make_mut(rows);
         if list.len() <= index as usize {
             list.resize(index as usize + 1, Vec::new());
         }
         list[index as usize].clear();
         list[index as usize].extend_from_slice(variants);
-        self.version += 1;
         Ok(())
     }
 
@@ -931,6 +1118,16 @@ impl BodyTable {
     pub fn shared_parts(&self) -> std::sync::Arc<Vec<Vec<u8>>> {
         std::sync::Arc::clone(&self.parts)
     }
+
+    /// Body `index`'s bytes for the middle library (empty when none were set).
+    pub fn mid_parts(&self, index: u32) -> &[u8] {
+        self.mid_parts.get(index as usize).map_or(&[], Vec::as_slice)
+    }
+
+    /// The middle library's lists, shared (no copy).
+    pub fn shared_mid_parts(&self) -> std::sync::Arc<Vec<Vec<u8>>> {
+        std::sync::Arc::clone(&self.mid_parts)
+    }
 }
 
 /// Put beside a [`CrowdDraw`] whose bake has a body (decision 0834): its near and mid copies
@@ -939,6 +1136,65 @@ impl BodyTable {
 /// copies keep the bake's model.
 #[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
 pub struct CrowdParts {
+    pub library: String,
+}
+
+/// One shape value of a [`BodyCharacter`]: a channel of its crowd's bake, by name.
+#[derive(Reflect, Debug, Clone, PartialEq, Default)]
+pub struct BodyShape {
+    pub channel: String,
+    /// In the channel's own unit (a scale, a turn in degrees); rounded to the byte a copy holds.
+    pub value: f32,
+}
+
+/// Put on an entity with an `Animator` and a `Model` (the crowd's own model) to make it a body of
+/// a crowd up close (decision 0839): its bones take the shape before stepping and inverse
+/// kinematics, so legs, reaches and looks work on the stretched body, and it is drawn as a copy
+/// of `crowd` is, with its parts, looks and shadows, by its own pose. Saved and hashed: the shape
+/// moves the legs, so it is the character's own and never read from the [`BodyTable`].
+#[derive(Component, Reflect, Debug, Clone, PartialEq)]
+pub struct BodyCharacter {
+    /// The entity with the [`CrowdDraw`] it belongs to, whose bake was made with `channels`.
+    pub crowd: crate::builtin::SceneRef,
+    /// Channels that are not at their neutral value.
+    pub shape: Vec<BodyShape>,
+    /// 0 all legs carry, 1 only the back pair: read in place of `AnimGait::stance`, and to choose
+    /// between a clip's stances (`walk@0`, `walk@1`).
+    pub stance: f32,
+    /// Index in the [`BodyTable`] of the body whose parts it wears (0: none). Looks only.
+    pub body: u32,
+    /// As the same fields of a [`CrowdCopy`].
+    pub tint: Color,
+    pub second: Color,
+    pub patch: u32,
+    pub patch_place: u32,
+    pub hide: u32,
+}
+
+impl Default for BodyCharacter {
+    fn default() -> Self {
+        let plain = CrowdCopy::default();
+        Self {
+            crowd: crate::builtin::SceneRef(0),
+            shape: Vec::new(),
+            stance: 0.0,
+            body: 0,
+            tint: plain.tint,
+            second: plain.second,
+            patch: 0,
+            patch_place: 0,
+            hide: 0,
+        }
+    }
+}
+
+/// Put beside [`CrowdParts`] (decision 0993): copies between `near` and `mid` draw from this
+/// library instead, made for the same bake with fewer, larger places (a whole limb), so they
+/// cost fewer instances; its pieces draw as given, small ones too. Each body names its variants there in a row of its own
+/// ([`BodyTable::set_mid_parts`]); a body with parts and no such row draws as without this
+/// component. A limb a body ends stays ended.
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct CrowdMidParts {
     pub library: String,
 }
 
@@ -990,6 +1246,7 @@ impl Default for CrowdCopy {
             patch_place: 0,
             hide: 0,
             body: 0,
+            walk: None,
         }
     }
 }
@@ -1035,6 +1292,16 @@ impl Default for CrowdDraw {
 /// renderer draws from the bake, cross-faded with the mid mesh just past `mid`.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
 pub struct CrowdFarMesh;
+
+/// Put beside a [`CrowdDraw`] whose bake was made with `gait` (decision 0838): its navigation
+/// rows step their own legs, at the length and stance of each one's body, and play their idle
+/// clip on the rest. Copies that game code adds do the same with `CrowdCopy::walk`.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct CrowdGait {
+    /// How much the front legs of an upright body, its arms, follow the clip, 0 (they swing with
+    /// the stride) to 1. Less the more the front legs carry; `set_row_walk` overrides it by row.
+    pub arms: f32,
+}
 
 /// Put beside a [`CrowdDraw`] to say what its copies' look values mean (decision 0824): which
 /// of the model's parts (glTF node names) take a copy's second colour, the parts each bit of a
@@ -1121,7 +1388,8 @@ pub struct WorldQuads {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct QuadContext {
     pub alpha: f32,
-    /// World position of the first camera (the viewer), for sorting and range checks.
+    /// World position of the camera the frame is drawn from (as
+    /// [`BulkDrawContext::eye`]; zero without one), for sorting and range checks.
     pub eye: [f32; 3],
 }
 

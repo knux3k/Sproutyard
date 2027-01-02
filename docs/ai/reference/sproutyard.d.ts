@@ -32,6 +32,31 @@ interface RayHit {
    *  cell (layer, column, row from the top). */
   tile?: { layer: number; x: number; y: number };
 }
+/** A part of a full character, as `engine.bodyPick` found it. */
+interface BodyPart {
+  /** Its place in the crowd's part library, and the layer there: 0 the body's own, 1 worn
+   *  under, 2 worn over. */
+  place: string;
+  layer: number;
+  /** The byte the body has there (`bodyParts`) and that variant's name (0: its surface). */
+  byte: number;
+  variant: string;
+  /** Metres along the ray, or from the point. */
+  distance: number;
+  point: Vec3;
+  normal: Vec3;
+}
+/** A part `engine.bodyEase` holds off its body. */
+interface HeldPart {
+  place: string;
+  layer?: number;
+  /** Metres out of the body (a sleeve: along the limb). */
+  lift?: number;
+  /** Metres from there in the world: where a hand has it. */
+  shift?: Vec3;
+  /** How strongly its edges shine, 0 to 1. */
+  mark?: number;
+}
 /** Options of `engine.debug.*`. */
 interface DebugOptions {
   color?: [number, number, number, number?];
@@ -505,6 +530,10 @@ declare const engine: {
    *  body lacks); then a byte per place for the under and over worn layers (0 none).
    *  Presentation only. Returns 1. */
   bodyParts(index: number, parts: number[]): number;
+  /** The same bytes over the places of the crowd's middle library (`CrowdMidParts`), drawn
+   *  between `near` and `mid`; `[]` takes them away, and the body draws there from its
+   *  `bodyParts`. A limb `bodyParts` ends stays ended. Returns 1. */
+  bodyMidParts(index: number, parts: number[]): number;
   /** A row's body (ANI-13): draws the row with body `body` of the body table (`bodySet`); 0
    *  takes it away. Presentation only, never in the state hash, not saved: set it again after a
    *  load. Returns 1. */
@@ -517,8 +546,17 @@ declare const engine: {
   /** Sets body `index` (1 to 65,535) of the body table (ANI-13): one byte (0 to 255) per shape
    *  channel of the bake that draws it, in the bake's channel order (`null` leaves a channel at
    *  the bake's own value), and a stance from 0 (all legs carry) to 1 (only the back pair).
-   *  `anim_bake_body` lists what each byte means. Presentation only. Returns 1. */
-  bodySet(index: number, channels: (number | null)[], stance?: number): number;
+   *  `legs` is the length of each leg of the bake's `gait` in its order: 1 whole, 0 gone, between
+   *  them a peg (ANI-17); the legs left share the steps. `anim_bake_body` lists what each byte
+   *  means. Presentation only. Returns 1. */
+  bodySet(index: number, channels: (number | null)[], stance?: number, legs?: number[]): number;
+  /** The part of a full character (an entity with a `BodyCharacter`, ANI-17) that a ray from
+   *  `from` along `way` meets first within `most` metres (10), or without `way` the part nearest
+   *  `from`; null when there is none. Reads what is drawn: parts, shape, pose, held parts. */
+  bodyPick(entity: Entity | number, from: Vec3, way?: Vec3 | null, most?: number): BodyPart | null;
+  /** Holds these parts (at most 16) of a full character off its body, and puts back all others.
+   *  What lies under them shows. Looks only: call it as often as a hand moves. Returns 1. */
+  bodyEase(entity: Entity | number, parts: HeldPart[]): number;
   /** Who stands near whom (NAV-9): for each of `rows` (at most 4,096), up to `max` (at most
    *  256) rows of the crowd within `radius` metres, straight through space, nearest first, the
    *  lower row first at equal distance. The row itself, empty slots and taken-out rows are left
@@ -776,6 +814,30 @@ type AnimGait = {
   stance: number;
   /** 0 to 1, how heavy the body moves: longer contact, lower hips, lower steps. */
   weight: number;
+};
+
+/** Put beside an [`AnimGait`] whose legs are not all whole (decision 0846): pegs and missing legs. The legs left share the steps evenly, the body moves over them and leans less; a leg beside a peg stays down longer (a limp); a body left with one leg that carries hops on it. Write it on the tick: how the body then stands is in the saved and hashed [`AnimGaitState`]. */
+type AnimGaitLegs = {
+  /** Legs not listed are whole. */
+  legs: Array<{
+    /** Its place in [`AnimGait::legs`]. */
+    leg: number;
+    /** 1 whole, 0 gone, between them a peg: where on the leg's own bones it touches the ground, as a share of the whole leg (kept to a hundredth). Nothing rests on one under 0.6. */
+    length: number;
+  }>;
+};
+
+/** Put beside an [`AnimGait`] to give parts of the body back to the clip (decision 0839): a clip that lies down or flies, arms that hold or wave while the back legs step. Ease the numbers over a few tenths of a second and nothing jumps. Inverse kinematics still runs after it. */
+type AnimGaitRelease = {
+  /** How much the clip has the whole body, 0 (the gait does) to 1. */
+  body: number;
+  /** How much it has single pairs of legs; a pair not listed steps. */
+  pairs: Array<{
+    /** 0 steps, 1 follows the clip. */
+    clip: number;
+    /** [`GaitLeg::pair`]. */
+    pair: number;
+  }>;
 };
 
 /** Where an [`AnimGait`] is (decision 0837): written by the engine every tick. */
@@ -1112,6 +1174,39 @@ type Bloom = {
   intensity: number;
   /** Brightness (linear, before exposure) where glow starts; 1.0 is a good default. */
   threshold: number;
+};
+
+/** Put on an entity with an `Animator` and a `Model` (the crowd's own model) to make it a body of a crowd up close (decision 0839): its bones take the shape before stepping and inverse kinematics, so legs, reaches and looks work on the stretched body, and it is drawn as a copy of `crowd` is, with its parts, looks and shadows, by its own pose. Saved and hashed: the shape moves the legs, so it is the character's own and never read from the [`BodyTable`]. */
+type BodyCharacter = {
+  /** Index in the [`BodyTable`] of the body whose parts it wears (0: none). Looks only. */
+  body: number;
+  /** The entity with the [`CrowdDraw`] it belongs to, whose bake was made with `channels`. */
+  crowd: number;
+  hide: number;
+  patch: number;
+  patch_place: number;
+  /** Linear RGBA color, each channel 0..1. */
+  second: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Channels that are not at their neutral value. */
+  shape: Array<{
+    channel: string;
+    /** In the channel's own unit (a scale, a turn in degrees); rounded to the byte a copy holds. */
+    value: number;
+  }>;
+  /** 0 all legs carry, 1 only the back pair: read in place of `AnimGait::stance`, and to choose between a clip's stances (`walk@0`, `walk@1`). */
+  stance: number;
+  /** As the same fields of a [`CrowdCopy`]. */
+  tint: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
 };
 
 /** Which variant of a game this run is (`release`, `demo`, `dev` or any name the game's `package.variants` gives). A packaged variant's host puts it in the world before the first tick, from the package's manifest; a run from the game folder has none. A script reads it with `engine.resource("BuildVariant")`. Session peers carry the name and refuse a peer of another variant. */
@@ -1497,6 +1592,12 @@ type CrowdDraw = {
 /** Put beside a [`CrowdDraw`] to draw its far copies with the far mesh instead of image cards (decision 0469). Without it, copies past `mid` are two-triangle cards from an atlas the renderer draws from the bake, cross-faded with the mid mesh just past `mid`. */
 type CrowdFarMesh = Record<string, never>;
 
+/** Put beside a [`CrowdDraw`] whose bake was made with `gait` (decision 0838): its navigation rows step their own legs, at the length and stance of each one's body, and play their idle clip on the rest. Copies that game code adds do the same with `CrowdCopy::walk`. */
+type CrowdGait = {
+  /** How much the front legs of an upright body, its arms, follow the clip, 0 (they swing with the stride) to 1. Less the more the front legs carry; `set_row_walk` overrides it by row. */
+  arms: number;
+};
+
 /** Put beside a [`CrowdDraw`] to say what its copies' look values mean (decision 0824): which of the model's parts (glTF node names) take a copy's second colour, the parts each bit of a copy's hide mask hides, and the patches a copy may wear. Without it, a copy draws only its fade; its second colour, patch and hide mask are ignored. */
 type CrowdLooks = {
   /** Up to 32 part names: bit `k` of a copy's `hide` hides the parts named here at `k`. */
@@ -1520,6 +1621,11 @@ type CrowdMember = {
   /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
   crowd: number;
   row: number;
+};
+
+/** Put beside [`CrowdParts`] (decision 0993): copies between `near` and `mid` draw from this library instead, made for the same bake with fewer, larger places (a whole limb), so they cost fewer instances; its pieces draw as given, small ones too. Each body names its variants there in a row of its own ([`BodyTable::set_mid_parts`]); a body with parts and no such row draws as without this component. A limb a body ends stays ended. */
+type CrowdMidParts = {
+  library: string;
 };
 
 /** Put beside a [`CrowdDraw`] whose bake has a body (decision 0834): its near and mid copies draw as the parts of `library` (a `*.parts` file made by `anim_bake_parts` for that bake, relative to the scene), each place the variant its body names, all in a few draws. Far copies keep the bake's model. */
@@ -5849,6 +5955,8 @@ interface Components {
   AngularVelocity: AngularVelocity;
   AnimEvents: AnimEvents;
   AnimGait: AnimGait;
+  AnimGaitLegs: AnimGaitLegs;
+  AnimGaitRelease: AnimGaitRelease;
   AnimGaitState: AnimGaitState;
   AnimGraph: AnimGraph;
   AnimGraphState: AnimGraphState;
@@ -5861,6 +5969,7 @@ interface Components {
   AudioListener: AudioListener;
   AudioSource: AudioSource;
   BlendSpaces: BlendSpaces;
+  BodyCharacter: BodyCharacter;
   Camera: Camera;
   CameraTarget: CameraTarget;
   CameraView: CameraView;
@@ -5882,8 +5991,10 @@ interface Components {
   Crowd: Crowd;
   CrowdDraw: CrowdDraw;
   CrowdFarMesh: CrowdFarMesh;
+  CrowdGait: CrowdGait;
   CrowdLooks: CrowdLooks;
   CrowdMember: CrowdMember;
+  CrowdMidParts: CrowdMidParts;
   CrowdParts: CrowdParts;
   CrowdSpawn: CrowdSpawn;
   Decal: Decal;

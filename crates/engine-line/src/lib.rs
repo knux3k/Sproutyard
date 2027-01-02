@@ -252,7 +252,7 @@ fn trail_record(step: Option<Res<FixedStep>>, mut trails: Query<Recording, Witho
     }
 }
 
-/// The quad draw hook (public for the budget test): every line, link and trail as ribbons facing the first camera.
+/// The quad draw hook (public for the budget test): every line, link and trail as ribbons facing the camera the frame is drawn from.
 pub fn line_hook(world: &World, ctx: &QuadContext, out: &mut Vec<WorldQuads>) {
     let eye = ctx.eye;
     let mut quads = WorldQuads {

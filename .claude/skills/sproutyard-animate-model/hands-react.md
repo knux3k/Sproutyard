@@ -45,3 +45,16 @@ parameters in `AnimParams` (script `setParam`, a graph, or `component_set`):
 - Use a number parameter for a flinch, not a graph trigger (triggers clear before it reads).
 - Layers run after overlays, before `AnimIk`, so a reach still lands. Refused: code
   `anim.react`.
+
+## A shaped crowd body up close: touch it, hold a part (0839, 0840)
+
+`BodyCharacter` beside `Model` and `Animator` draws a character as its `crowd` (the `CrowdDraw`
+entity) draws copies: `shape`, `stance`, looks, and the parts of table body `body`. `AnimGait`
+and `AnimIk` act on the shaped bones. To swap a copy, insert what
+`engine_anim::body::character_of` returns, with `swap_layers`.
+
+- `engine.bodyPick(e, from, way)` (`body_pick`): the part a ray meets; without `way`, the nearest.
+- `engine.bodyEase(e, [{place, layer, lift, shift, mark}])` (`body_ease`): holds parts off the
+  body, looks only; a call without one puts it back.
+- `AnimGaitRelease`: a clip takes the body or a pair of legs, 0 to 1.
+- Pegs and lost legs (0846): `AnimGaitLegs`; copies: `legs` of `body_set`.

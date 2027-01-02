@@ -36,6 +36,7 @@ const INPUTS: &[(&str, &str)] = &[
     ("observe_tree", r#"{"session":"$session"}"#),
     ("observe_query", r#"{"session":"$session"}"#),
     ("anim_pose", r#"{"scene":"$scene","id":1}"#),
+    ("body_pick", r#"{"session":"$session","id":1,"from":[0,1,3]}"#),
     (
         "observe_explain",
         r#"{"scene":"$scene","id":1,"question":"visible"}"#,

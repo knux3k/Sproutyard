@@ -153,6 +153,7 @@ engine-path = { path = "../engine-path" }
 engine-tilemap = { path = "../engine-tilemap" }
 engine-timeline = { path = "../engine-timeline" }
 engine-physics = { path = "../engine-physics" }
+engine-fluid = { path = "../engine-fluid" }
 engine-providers = { path = "../engine-providers" }
 engine-l10n = { path = "../engine-l10n" }
 engine-ask = { path = "../engine-ask" }

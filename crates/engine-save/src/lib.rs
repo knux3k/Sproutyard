@@ -45,6 +45,7 @@ use bevy_reflect::Reflect;
 use engine_core::module::{Module, SceneDir};
 use engine_core::parts::{Part, PartFns, PartMigrate};
 use engine_core::scene::Scene;
+use engine_core::sim::module_bytes;
 use engine_core::{Diagnostic, Errors, Registry, Sim, SimSnapshot, StateCapture};
 use std::sync::Arc;
 
@@ -200,6 +201,7 @@ impl Pending {
             rng,
             modules,
         } = self.state;
+        let modules = module_bytes(modules);
         let mut scene = capture.into_scene(registry);
         check_values(registry, &scene)?;
         let parts = if registry.parts().is_empty() {
@@ -348,8 +350,8 @@ pub fn load(sim: &mut Sim, store: &SaveStore, slot: &str) -> Result<Loaded, Erro
 
 /// Restores `sim` from a decoded save (see [`load`]).
 pub fn restore(sim: &mut Sim, file: SaveFile) -> Result<Loaded, Errors> {
-    let (snap, loaded) = prepare_restore(sim, file)?;
-    sim.restore(&snap)?;
+    let (snap, scene, loaded) = RestoreFor::of(sim).prepare_parsed(file)?;
+    sim.restore_parsed(&snap, scene)?;
     Ok(loaded)
 }
 
@@ -393,8 +395,16 @@ impl RestoreFor {
 
     /// The snapshot to restore from `file` and the [`Loaded`] a restore of it reports.
     pub fn prepare(&self, file: SaveFile) -> Result<(SimSnapshot, Loaded), Errors> {
-        let (snap, from, exact) =
-            prepare_with_parts(file, &self.current, &self.migrations, &self.names, &self.parts)?;
+        let (mut snap, scene, loaded) = self.prepare_parsed(file)?;
+        snap.scene = scene.to_text();
+        Ok((snap, loaded))
+    }
+
+    /// [`Self::prepare`] for a load: the scene stays parsed and the snapshot's `scene` text
+    /// is empty, for [`Sim::restore_parsed`] (decision 1004).
+    fn prepare_parsed(&self, file: SaveFile) -> Result<(SimSnapshot, Scene, Loaded), Errors> {
+        let (snap, scene, from, exact) =
+            prepare_scene(file, &self.current, &self.migrations, &self.names, &self.parts)?;
         let loaded = Loaded {
             tick: snap.tick,
             from_version: from,
@@ -402,7 +412,19 @@ impl RestoreFor {
             exact,
             recovered: None,
         };
-        Ok((snap, loaded))
+        Ok((snap, scene, loaded))
+    }
+
+    /// [`Self::read`] for a load, as [`Self::prepare_parsed`].
+    pub(crate) fn read_parsed(
+        &self,
+        store: &SaveStore,
+        slot: &str,
+    ) -> Result<(SimSnapshot, Scene, Loaded), Errors> {
+        let (file, recovered) = store.read(slot)?;
+        let (snap, scene, mut loaded) = self.prepare_parsed(file)?;
+        loaded.recovered = recovered;
+        Ok((snap, scene, loaded))
     }
 
     /// Reads `slot` from `store` and prepares it: what [`read_for_load`] does, with nothing
@@ -432,12 +454,26 @@ pub fn prepare(
 /// version, each module's parts are migrated from their own version and joined back into it
 /// (decision 0623). A part whose module has no part functions here is refused.
 pub fn prepare_with_parts(
-    mut file: SaveFile,
+    file: SaveFile,
     current: &SaveFormat,
     migrations: &Migrations,
     modules: &[&'static str],
     part_fns: &[PartFns],
 ) -> Result<(SimSnapshot, u32, bool), Errors> {
+    let (mut snap, scene, from, exact) = prepare_scene(file, current, migrations, modules, part_fns)?;
+    snap.scene = scene.to_text();
+    Ok((snap, from, exact))
+}
+
+/// [`prepare_with_parts`] without writing the scene back to text: the snapshot's `scene` is
+/// empty.
+fn prepare_scene(
+    mut file: SaveFile,
+    current: &SaveFormat,
+    migrations: &Migrations,
+    modules: &[&'static str],
+    part_fns: &[PartFns],
+) -> Result<(SimSnapshot, Scene, u32, bool), Errors> {
     let h = &file.header;
     if h.game != current.game {
         return Err(Diagnostic::error(
@@ -464,7 +500,8 @@ pub fn prepare_with_parts(
     let parts = std::mem::take(&mut file.parts);
     let (mut snap, all_modules) = file.into_snapshot(modules)?;
     let mut exact = all_modules;
-    let mut scene = engine_core::scene::parse(&snap.scene)?;
+    // Taken, so the text is freed as soon as it is parsed.
+    let mut scene = engine_core::scene::parse(&std::mem::take(&mut snap.scene))?;
     if from < current.version {
         migrations.apply(&mut scene, from, current.version)?;
         // Module bytes are of the old version; the scene folder still holds (decision 0888).
@@ -478,8 +515,7 @@ pub fn prepare_with_parts(
     if let Some(saved) = scene.resources.get_mut("SaveFormat") {
         *saved = format_json(current);
     }
-    snap.scene = scene.to_text();
-    Ok((snap, from, exact))
+    Ok((snap, scene, from, exact))
 }
 
 /// Refuses a save made with packs (`id@version` or `id`) that `active` lacks, or has in
