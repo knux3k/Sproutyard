@@ -62,8 +62,14 @@ copy plays clips, and a clip fits one leg length at one pace.
   lower by the difference.
 - CPU, 500 rows, release, cloud container: tick 1.45 to 1.72 ms, frame extract 0.29 to 0.35
   ms. 5,000 rows: tick 4.5 to 4.7 ms, extract 1.0 to 1.3 ms. Measured.
-- The pass on a software driver: 2.2 to 2.8 ms for the 500 of the example, 14.2 to 14.8 ms for
-  5,000. That shows the share that stepping adds, not a GPU time, which is not yet measured.
+- Rows step on all cores from 1,024 rows on, each row's clock depending on itself alone. 5,000
+  rows, 4 cloud cores, four runs each: a tick is 4.72 ms on one thread and 4.19 ms on all, 3.73
+  ms without stepping; same state hash.
+- GPU, RTX 2080, Vulkan, `bench --headset` (2160x2160 an eye), two runs each: the shaping pass
+  takes 0.36 ms with stepping and 0.27 without for the 500 of the example (a frame 7.1 and 6.8
+  ms), 0.52 and 0.40 ms for 5,000 near and middle copies (`mid` 1000, 16 million triangles, 41
+  and 39 ms a frame: a worst case for the pass, not a scene to build). On that PC's processor, 5,000
+  rows on one thread cost 1.0 ms a tick and 0.5 ms a frame more with stepping. No shadows drawn.
 - Memory: 96 bytes a copy for the pass (48 before), 247 KB a baked stance for 51 nodes.
 
 ## Left out

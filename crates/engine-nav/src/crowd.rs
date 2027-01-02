@@ -983,7 +983,7 @@ fn crowd_tick(world: &mut World) {
             &mut events,
         );
         step_near(s, rt, c, bands, world, &jobs, dt, tick, &mut events);
-        stride(s, rt, c, gaits.as_ref(), dt);
+        stride(s, rt, c, gaits.as_ref(), &jobs, dt);
     }
     if cw.far.is_empty() {
         cw.far = far_groups(&cw, &nav);
@@ -1596,8 +1596,9 @@ fn facing(s: &Surface, r: &Row) -> (Vec3, f32, f32) {
 }
 
 /// Moves on the strides of rows drawn with legs that step (decision 0838). Presentation: reads
-/// the rows, writes only their clocks.
-fn stride(s: &Surface, rt: &mut CrowdRt, c: &Crowd, gaits: Option<&CrowdGaits>, dt: f32) {
+/// the rows, writes only their clocks. In parallel for many rows: a row's clock depends on
+/// nothing but its own.
+fn stride(s: &Surface, rt: &mut CrowdRt, c: &Crowd, gaits: Option<&CrowdGaits>, jobs: &Jobs, dt: f32) {
     let legs: Vec<Option<&CrowdLegs>> = c
         .kinds
         .iter()
@@ -1608,16 +1609,18 @@ fn stride(s: &Surface, rt: &mut CrowdRt, c: &Crowd, gaits: Option<&CrowdGaits>, 
         return;
     }
     rt.strides.resize(rt.rows.len(), RowStride::default());
-    for (i, (r, w)) in rt.rows.iter().zip(&mut rt.strides).enumerate() {
+    let (rows, before, bodies) = (&rt.rows, &rt.strides, &rt.bodies);
+    let next = |i: usize| {
+        let (r, mut w) = (&rows[i], before[i]);
         let drawn = !matches!(r.status, RowStatus::Free | RowStatus::Out);
         let Some(legs) = legs.get(r.kind as usize).copied().flatten().filter(|_| drawn) else {
             w.on = false;
-            continue;
+            return w;
         };
         let (_, speed, yaw) = facing(s, r);
         let heading = (speed > 0.1).then_some(yaw);
         if !w.on {
-            *w = RowStride {
+            return RowStride {
                 clock: GaitClock {
                     // Rows out of step: the golden ratio spreads them evenly.
                     cycle: (i as f32 * 0.618_034).fract(),
@@ -1628,7 +1631,6 @@ fn stride(s: &Surface, rt: &mut CrowdRt, c: &Crowd, gaits: Option<&CrowdGaits>, 
                 at: r.pos,
                 on: true,
             };
-            continue;
         }
         // Rows the tick moves cover what they moved; far ones jump a pass at a time.
         let ground = if r.band <= 1 {
@@ -1637,10 +1639,16 @@ fn stride(s: &Surface, rt: &mut CrowdRt, c: &Crowd, gaits: Option<&CrowdGaits>, 
             speed * dt
         };
         w.at = r.pos;
-        let body = rt.bodies.get(&(i as u32)).copied().unwrap_or(0);
+        let body = bodies.get(&(i as u32)).copied().unwrap_or(0);
         w.clock
             .advance(legs.of(body), legs.weight, 1.0, ground, heading, dt);
-    }
+        w
+    };
+    let moved = jobs.map_chunks_when(rows.len(), 512, rows.len() >= PARALLEL_ROWS, |r| {
+        r.map(next).collect::<Vec<_>>()
+    });
+    rt.strides.clear();
+    rt.strides.extend(moved.into_iter().flatten());
 }
 
 /// Adds the rows of every `CrowdSpawn` due this tick.

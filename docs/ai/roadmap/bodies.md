@@ -249,9 +249,9 @@ snapshot (animation runs on one thread); a stability mode.
 ## ANI-16 Generated movement for crowd bodies
 
 - Status (ANI-16): done 2027-01-01, PR 679, level slice
-- Proof (ANI-16): `cargo test -p engine-anim --lib crowd` (legs 0.5 to 2 times, stances 0 to 1, level and sloped: planted feet move 0.35 mm a tick at most at a steady pace, while the gait changes up to 1.2 cm a tick upright and 2.6 cm on all fours, for about 20 ticks; ANI-15's full characters 0; a hand that follows the clip stays within 2 mm of its standing place at a walk); `-p engine-render --lib renderer::bodies` (GPU walk within 1 mm of the CPU's); `-p engine-nav --test crowd_walk` (rows step by the ground they cover, only with `CrowdGait` and a bake with legs, out of the hash); `--test animation walking` (`crowd-walk.png`, 500 knights); stability `crowd-walk`. CPU 500 rows +0.3 ms a tick, 5,000 rows +0.2 ms a tick and +0.3 ms a frame; one baked stance 247 KB; 0838; cloud Linux, lavapipe.
+- Proof (ANI-16): `cargo test -p engine-anim --lib crowd` (legs 0.5 to 2 times, stances 0 to 1, level and sloped: planted feet move 0.35 mm a tick at most at a steady pace, while the gait changes up to 1.2 cm a tick upright and 2.6 cm on all fours, for about 20 ticks; ANI-15's full characters 0; a hand that follows the clip stays within 2 mm of its standing place at a walk); `-p engine-render --lib renderer::bodies` (GPU walk within 1 mm of the CPU's); `-p engine-nav --test crowd_walk` (rows step by the ground they cover, only with `CrowdGait` and a bake with legs, out of the hash); `--test animation walking` (`crowd-walk.png`, 500 knights); stability `crowd-walk`. CPU 500 rows +0.3 ms a tick, 5,000 rows +0.5 ms a tick and a frame; RTX 2080 +0.09 ms for 500, +0.12 for 5,000; one baked stance 247 KB; 0838.
 - Changed (ANI-16): legs are stepped in the compute pass from a closed form instead of 45 baked bands; the upper-body mask became `CrowdGait.arms` and the clip on the bones no leg moves.
-- Unchecked (ANI-16): GPU time on hardware; a body with three pairs of legs; steps and stairs.
+- Unchecked (ANI-16): a body with three pairs of legs; steps and stairs.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: ANI-13, ANI-15.
 - Decision numbers: 0838.

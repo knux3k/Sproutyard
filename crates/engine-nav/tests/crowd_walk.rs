@@ -36,6 +36,11 @@ fn tf(x: f32, z: f32) -> Value {
 
 /// 20 rows walking 40 m to one goal, drawn by entity `DRAW` from `bake`.
 fn field(bake: &str, gait: Option<f32>) -> Sim {
+    field_of(bake, gait, 20, 1)
+}
+
+/// The same with `rows` rows, its jobs on `threads` threads.
+fn field_of(bake: &str, gait: Option<f32>, rows: u32, threads: usize) -> Sim {
     let mut draw = json!({ "CrowdDraw": {
         "bake": bake, "near": 8.0, "mid": 25.0, "far": 0.0, "shadows": false, "copies": [] } });
     if let Some(arms) = gait {
@@ -51,12 +56,12 @@ fn field(bake: &str, gait: Option<f32>) -> Sim {
                 "Transform": tf(0.0, 0.0) } },
             { "id": DRAW, "name": "draw", "components": draw },
             { "id": CROWD, "name": "crowd", "components": { "Crowd": {
-                "area": 10, "capacity": 30, "arrive_distance": 3.0, "state": [],
+                "area": 10, "capacity": rows + 10, "arrive_distance": 3.0, "state": [],
                 "goals": [ { "x": 0.0, "y": 0.0, "z": 20.0 } ],
                 "kinds": [ { "name": "walker", "speed": 1.0, "radius": 0.3, "draw": DRAW,
                              "walk_clip": 0, "idle_clip": 0 } ] } } },
             { "id": 101, "name": "spawn", "components": { "CrowdSpawn": {
-                "crowd": CROWD, "count": 20, "per_tick": 20, "at": { "x": 0.0, "y": 0.0, "z": -20.0 },
+                "crowd": CROWD, "count": rows, "per_tick": rows, "at": { "x": 0.0, "y": 0.0, "z": -20.0 },
                 "spread": 6.0, "goal": 0, "kind": 0, "tag": 1 } } }
         ]
     });
@@ -69,7 +74,7 @@ fn field(bake: &str, gait: Option<f32>) -> Sim {
         examples,
     )
     .unwrap();
-    sim.world.insert_resource(Jobs::with_threads(1));
+    sim.world.insert_resource(Jobs::with_threads(threads));
     sim
 }
 
@@ -179,6 +184,23 @@ fn a_row_strides_by_the_ground_it_covers_and_its_own_legs() {
         stride(4),
         stride(3)
     );
+}
+
+#[test]
+fn many_rows_step_the_same_on_any_number_of_threads() {
+    let [mut one, mut four] = [1, 4].map(|threads| field_of(LEGS, Some(0.0), 1_500, threads));
+    for sim in [&mut one, &mut four] {
+        run(sim, 40);
+    }
+    let (a, b) = (copies(&one), copies(&four));
+    assert_eq!(a.len(), 1_500);
+    assert!(
+        a.iter()
+            .filter(|c| c.walk.is_some_and(|w| w.stride > 0.1))
+            .count()
+            > 500
+    );
+    assert!(a == b, "the same strides on one thread and four");
 }
 
 #[test]
