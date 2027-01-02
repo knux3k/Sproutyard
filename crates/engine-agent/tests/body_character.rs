@@ -2,6 +2,8 @@
 //! 0840, 0846): the picture of a walking copy and the picture of the character that took over
 //! from it are compared pixel by pixel, and parts are held off the body.
 
+#![cfg(all(feature = "anim", feature = "script"))]
+
 use bevy_ecs::entity::Entity;
 use engine_agent::Agent;
 use engine_anim::body::character_of;
