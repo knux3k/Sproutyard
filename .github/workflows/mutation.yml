@@ -35,7 +35,7 @@ jobs:
             a+=(-f "crates/engine-net/src/$f.rs")
           done
           cargo mutants -p engine-net --no-shuffle --shard ${{ matrix.shard }}/8 \
-            --features join-code "${a[@]}" \
+            --features engine-net/join-code "${a[@]}" \
             --test-package engine-cli --test-package engine-agent --test-package engine-relay \
             -C=--test=netplay_e2e -C=--test=rollback_play -C=--test=serve_by_code \
             -C=--test=serve_e2e -C=--test=replication_fields -C=--test=hostile -C=--test=join_code \
